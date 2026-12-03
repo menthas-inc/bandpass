@@ -2,6 +2,11 @@ package dev.bandpass.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,6 +49,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.bandpass.R
+import dev.bandpass.data.LikeLink
 import dev.bandpass.data.RecRow
 import dev.bandpass.feed.RecEmpty
 import dev.bandpass.feed.RecEntry
@@ -61,6 +67,8 @@ data class RecsState(
     val heading: String, val standing: RecStanding, val view: RecView, val selection: RecSelection, val hidden: Int,
     /** Spec 020 AC-25: a list the person asked for by a press. Its heading takes focus on arrival and the line under it is a polite live region. */
     val announce: Boolean = false,
+    /** Spec 027 AC-11: which screen this is. Two lists on the back stack keep their own place by it, and a heading takes focus once a screen, not once a wording. */
+    val key: String = heading,
 )
 
 /**
@@ -79,14 +87,14 @@ fun RecList(
     onLike: ((RecRow) -> Unit)? = null,
 ) {
     var sheet by rememberSaveable { mutableStateOf(false) }
-    val list = rememberListPosition("recs:${s.heading}", ready = s.view.rows.isNotEmpty())
+    val list = rememberListPosition("recs:${s.key}", ready = s.view.rows.isNotEmpty())
     BackHandler(sheet) { sheet = false }
     if (sheet) { RecSheet(s, onSelect, onClearHidden) { sheet = false }; return }
     val sel = s.selection
     val live = if (s.announce) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier
-    // Outside the list: an item scrolled back into view would take focus again. Keyed on the heading, so a new press's list does too.
+    // Outside the list: an item scrolled back into view would take focus again. Keyed on the screen, so each list's heading takes it on arrival, and not again when the answer's words replace the phone's (027 AC-11).
     val focus = remember { FocusRequester() }
-    if (s.announce) LaunchedEffect(s.heading) { withFrameNanos { }; runCatching { focus.requestFocus() } }
+    if (s.announce) LaunchedEffect(s.key) { withFrameNanos { }; runCatching { focus.requestFocus() } }
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), state = list, contentPadding = bottomRoom()) {
         item {
             Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -147,7 +155,7 @@ private fun RecRowView(
         onHide?.let { hide -> CustomAccessibilityAction("Not for me") { scope.launch { hide(r) }; true } },
     )
     val row = @Composable {
-        ListRow(RowView(r.key, r.title, r.artist, r.artId, r.reason, heard = e.heard), { heart(r) }, isPlaying, isStarting, { onOpen(r) }, { onPlay(r) }, { onQueue(r) }, { onMarkHeard(r) }, actions, onLike?.let { { it(r) } })
+        ListRow(RowView(r.key, r.title, r.artist, r.artId, r.reason, heard = e.heard, album = r.type == "a"), { heart(r) }, isPlaying, isStarting, { onOpen(r) }, { onPlay(r) }, { onQueue(r) }, { onMarkHeard(r) }, actions, onLike?.let { { it(r) } })
     }
     if (onHide == null) { row(); return }
     // To the left only, and past half the row. A drag from the screen's edge is the system's back and never reaches here.
@@ -185,6 +193,29 @@ private fun RecSheet(s: RecsState, onSelect: ((RecSelection) -> RecSelection) ->
             SwitchRow("New to me", c.newToMe, sel.newToMe) { onSelect { it.copy(newToMe = !it.newToMe) } }
             SwitchRow("New releases only", c.newOnly, sel.newOnly) { onSelect { it.copy(newOnly = !it.newOnly) } }
             HiddenLine(s.hidden, onClearHidden)
+        }
+    }
+}
+
+/**
+ * Spec 027 AC-11: the last Like this requests made on this phone, newest first. Nothing of a list is kept, so a row is a
+ * name and a time, and a press asks the server again.
+ */
+@Composable
+fun RecentScreen(links: List<LikeLink>, now: Long, onBack: () -> Unit, onOpen: (LikeLink) -> Unit) {
+    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), state = rememberListPosition("recent", ready = links.isNotEmpty()), contentPadding = bottomRoom()) {
+        item {
+            Row(Modifier.padding(horizontal = 8.dp)) { IconAction(R.drawable.ic_back, "Back", onBack) }
+            Text("Recent lists", style = t("screenTitle"), modifier = pad.semantics { heading() })
+            if (links.isEmpty()) Placeholder("No lists yet. Like this on a release makes one.")
+        }
+        items(links, key = { it.id }) { l ->
+            Column(Modifier.fillMaxWidth().defaultMinSize(minHeight = sz("row")).clickable(role = Role.Button) { onOpen(l) }.padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center) {
+                Text(l.title, style = t("rowTitle"), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // The feed's own ages ("5 h ago"), less its "Updated".
+                Text(listOf(l.artist, FeedModel.age(l.at, now).removePrefix("Updated ")).filter { it.isNotEmpty() }.joinToString(" · "),
+                    style = t("secondary"), color = Tide.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }

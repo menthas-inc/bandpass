@@ -81,6 +81,19 @@ class LikeSyncTest {
         assertEquals("Eviltitle next line", page.items[0].title); assertEquals(200, page.items[0].artist.length); assertEquals(3L, page.items[0].k)
     }
 
+    /** 027 AC-10, AC-12: the answer names what it answered, in the server's own words; an artist's or a label's answer names nothing. */
+    @Test fun theAnswersWordsForTheSeedAreReadCleanedAndCutAndAnotherShapeIsNoAnswer() {
+        val head = """"built_at":1728000000,"version":"like@020.1","known":6,"looked":6,"thin":false"""
+        val named = Wire.likePage(with(good, """$head,"seed":{"title":"Colour\ngrade","artist":"Tirzah","later":1}"""))!!
+        assertEquals("Colour grade" to "Tirzah", named.seedTitle to named.seedArtist)
+        val long = Wire.likePage(with(good, """$head,"seed":{"title":"${"x".repeat(300)}"}"""))!!
+        assertEquals(200 to "", long.seedTitle.length to long.seedArtist)                    // drawn as every word of the server's is; no artist is no artist
+        assertEquals("" to "", Wire.likePage(with(good))!!.let { it.seedTitle to it.seedArtist })
+        for (bad in listOf(""""seed":"Colourgrade"""", """"seed":{}""", """"seed":{"title":7}""", """"seed":{"title":""}""", """"seed":{"title":"${"x".repeat(301)}"}""",
+            """"seed":{"title":"T","artist":["Tirzah"]}""", """"seed":{"title":"T","artist":"${"y".repeat(301)}"}""", """"seed":null"""))
+            assertNull(bad, Wire.likePage(with(good, "$head,$bad")))
+    }
+
     /** A play from the list is logged with the server's ranking version, when the plays' own pattern takes it (AC-20). */
     @Test fun theListsCodeIsTheVersionOnlyWhenThePlayLogTakesIt() {
         assertEquals("like@020.1", Wire.listCode("like@020.1"))

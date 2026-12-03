@@ -22,9 +22,11 @@ data class LikeSeed(
     /** An artist's or label's own band id, whose releases the list leaves out; 0 for a release. */
     val band: Long = 0,
 ) {
-    val heading get() = if (band > 0 || artist.isEmpty()) "Like $title" else "Like $title by $artist"
+    val heading get() = when { title.isEmpty() -> "Like this"; band > 0 || artist.isEmpty() -> "Like $title"; else -> "Like $title by $artist" }
     /** Whose buyer lists a thin seed reads, a call each: the release sent, or the three newest of a set (AC-9). */
     val readable get() = seeds.take(3)
+    /** The seed under the words the server's answer gave for what it answered (027 AC-12); an artist or a label, and an answer with no words, keep the phone's own. */
+    fun named(title: String, artist: String): LikeSeed = if (band > 0 || title.isEmpty()) this else copy(title = title, artist = artist)
 
     companion object {
         /** [albumId]: the album a track release belongs to, when known. [album]: its title when known, which names the seed whenever the album is what is asked by. */
@@ -38,8 +40,8 @@ data class LikeSeed(
 
 /** What a press came to: a list, or which of the reasons there is none. */
 sealed interface LikeOutcome {
-    /** [builtAt]: the server's night, in milliseconds. [origin]: the code its plays are logged with, or "". */
-    data class Listed(val rows: List<RecRow>, val builtAt: Long, val origin: String) : LikeOutcome
+    /** [builtAt]: the server's night, in milliseconds. [origin]: the code its plays are logged with, or "". [title], [artist]: the answer's words for the seed, or "". */
+    data class Listed(val rows: List<RecRow>, val builtAt: Long, val origin: String, val title: String = "", val artist: String = "") : LikeOutcome
     /** [retry]: whether asking again can help; a refused token asks nothing more (AC-26). */
     enum class None(val retry: Boolean) : LikeOutcome { Away(true), Refused(false), TooMany(true), NoData(true), Busy(true), NotEnough(false), AllYours(false) }
     /** A thin seed whose buyer lists Bandcamp would not give, with nothing else to show: said in Bandcamp's terms, not as Bandpass's data being short. */
@@ -55,6 +57,8 @@ sealed interface LikeOutcome {
 data class LikeList(
     val heading: String, val seed: LikeSeed?, val link: dev.bandpass.bandcamp.SeedLink? = null, val asking: String? = Like.ASKING,
     val rows: List<RecRow> = emptyList(), val builtAt: Long = 0, val origin: String = "", val line: String? = null, val retry: Boolean = false,
+    /** Spec 027: the link record this list was asked for, which is also its screen's address. */
+    val id: String = "",
 )
 
 object Like {
@@ -112,14 +116,14 @@ object Like {
         }
         if (page.items.isEmpty()) return LikeOutcome.None.NotEnough
         val rows = cut(page)
-        return if (rows.isEmpty()) LikeOutcome.None.AllYours else LikeOutcome.Listed(rows, page.builtAt, Wire.listCode(page.version))
+        return if (rows.isEmpty()) LikeOutcome.None.AllYours else LikeOutcome.Listed(rows, page.builtAt, Wire.listCode(page.version), page.seedTitle, page.seedArtist)
     }
 
     /**
      * The answer as the list's rows (AC-11, AC-8), in this order: an artist's or label's own releases out; what the person
      * owns ([mine]) and hid out; three a band and three a label a page of twenty; 200 kept. A row needs its band and its lead
      * track, as 021's rows do.
-     * shortcut: a single (type `t`) is left out, because a list row is keyed as an album (RecRow.key); give the row a type when singles are missed.
+     * shortcut: a single (type `t`) is still left out. A list row can be a track since 025 slice 4 (RecRow.type); let singles through here when they are missed.
      */
     fun rows(page: LikePage, seed: LikeSeed, mine: Set<String>, hidden: Set<String>): List<RecRow> {
         val kept = page.items.filter { it.type == "a" && it.band > 0 && it.track > 0 && (seed.band == 0L || (it.band != seed.band && it.label != seed.band)) && it.key !in mine && it.key !in hidden }

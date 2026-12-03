@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
@@ -257,6 +258,25 @@ class LikeScreenTest {
         assertTrue(!compose.onNodeWithText("Colourgrade").hasLongPress()); noLike()
     }
 
+    // ---- 027 AC-11: Recent lists, the links to the last requests ----
+    private val links = listOf(dev.bandpass.data.LikeLink("0123456789abcdef", "a100", "a", 0, "Colourgrade", "Tirzah", 100_000_000L - 5 * 3_600_000L), dev.bandpass.data.LikeLink("fedcba9876543210", "a3,a2", "b", 9, "Warp Records", "", 100_000_000L - 30 * 60_000L))
+
+    @Test fun recentListsDrawsEachLinkWithItsNameItsArtistAndItsAgeAndAPressOpensIt() {
+        var opened: String? = null; var back = 0
+        compose.setContent { RecentScreen(links, now = 100_000_000L, onBack = { back++ }, onOpen = { opened = it.id }) }
+        compose.onNode(hasText("Recent lists") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)).assertIsDisplayed()
+        compose.onNodeWithText("Colourgrade").assertIsDisplayed(); compose.onNodeWithText("Tirzah · 5 h ago").assertIsDisplayed()
+        compose.onNodeWithText("30 min ago").assertIsDisplayed()                                 // an artist or a label has no second name
+        compose.onNode(hasText("Warp Records") and SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick)).assertHeightIsAtLeast(48.dp).performClick()
+        assertEquals("fedcba9876543210", opened)
+        compose.onNodeWithContentDescription("Back").performClick(); assertEquals(1, back)
+    }
+
+    @Test fun recentListsWithNoLinkSaysSo() {
+        compose.setContent { RecentScreen(emptyList(), now = 0, onBack = {}, onOpen = {}) }
+        compose.onNodeWithText("No lists yet. Like this on a release makes one.").assertIsDisplayed()
+    }
+
     // ---- the list screen (AC-25, AC-26) ----
     private val polite = SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
 
@@ -303,20 +323,43 @@ class LikeScreenTest {
         compose.onNode(polite and hasText("2 of 2 albums")).assertIsDisplayed()
     }
 
-    /** The UX review: a second press from the list replaces it in place, and the new heading takes focus too. */
-    @Test fun aNewHeadingTakesFocusAgain() {
-        var heading by mutableStateOf("Like Colourgrade by Tirzah")
+    private val focused = SemanticsMatcher.expectValue(SemanticsProperties.Focused, true)
+
+    /** 027 AC-11: a list is its own screen. Its heading takes focus on arrival, and not again when the answer's words replace the phone's. */
+    @Test fun aNewScreensHeadingTakesFocusAndARenamedOneDoesNotTakeItAgain() {
+        var screen by mutableStateOf("focus-1" to "Like Gravity by Tirzah")
         lateinit var focusManager: androidx.compose.ui.focus.FocusManager
         compose.setContent {
             focusManager = androidx.compose.ui.platform.LocalFocusManager.current
-            RecList(RecsState(heading, RecStanding(null, list = true), Recs.view(rows, RecSelection(), RecFacts()), RecSelection(), 0, announce = true), heart = {}, playing = null, starting = null,
+            RecList(RecsState(screen.second, RecStanding(null, list = true), Recs.view(rows, RecSelection(), RecFacts()), RecSelection(), 0, announce = true, key = screen.first), heart = {}, playing = null, starting = null,
                 onBack = {}, onRetry = {}, onSelect = {}, onOpen = {}, onPlay = {}, onQueue = {}, onMarkHeard = {}, onHide = null, onClearHidden = {})
         }
-        compose.onNodeWithText("Album 2").assertIsDisplayed()
-        compose.onNodeWithText("Like Colourgrade by Tirzah").assertIsFocused()
+        compose.onNodeWithText("Like Gravity by Tirzah").assertIsFocused()
         compose.runOnIdle { focusManager.clearFocus(force = true) }                              // the person moved on down the list
-        compose.runOnIdle { heading = "Like Album 2 by Artist 2" }
-        compose.onNodeWithText("Like Album 2 by Artist 2").assertIsFocused()
+        compose.runOnIdle { screen = "focus-1" to "Like Colourgrade by Tirzah" }                  // the answer named the album the track was folded into
+        compose.onNodeWithText("Like Colourgrade by Tirzah").assertIsDisplayed()
+        assertTrue(compose.onAllNodes(focused).fetchSemanticsNodes().isEmpty())
+        compose.runOnIdle { screen = "focus-2" to "Like Colourgrade by Tirzah" }                  // another screen, as it happens with the same words
+        compose.onNodeWithText("Like Colourgrade by Tirzah").assertIsFocused()
+    }
+
+    /** 027 AC-11: two lists on the back stack keep their own place, whatever their headings say. */
+    @Test fun twoListsKeepTheirOwnPlace() {
+        val many = (1..60).map { RecRow(it, 100L + it, it.toLong(), "Album $it", "Artist $it", 0, 5, "", false) }
+        var key by mutableStateOf("place-1")
+        compose.setContent {
+            RecList(RecsState("Like this", RecStanding(null, list = true), Recs.view(many, RecSelection(), RecFacts()), RecSelection(), 0, announce = true, key = key), heart = {}, playing = null, starting = null,
+                onBack = {}, onRetry = {}, onSelect = {}, onOpen = {}, onPlay = {}, onQueue = {}, onMarkHeard = {}, onHide = null, onClearHidden = {})
+        }
+        val list = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex))
+        list.performScrollToIndex(41)                                                            // two items above the rows: Album 40 leads
+        compose.onNodeWithText("Album 40").assertIsDisplayed()
+        compose.runOnIdle { key = "place-2" }
+        compose.onNodeWithText("Album 1").assertIsDisplayed()                                    // the other list starts at its own top
+        list.performScrollToIndex(11)
+        compose.runOnIdle { key = "place-1" }
+        compose.onNodeWithText("Album 40").assertIsDisplayed()                                   // back where it was left
+        assertTrue(compose.onAllNodesWithText("Album 10").fetchSemanticsNodes().isEmpty())
     }
 
     /** 021's own screen is as it was: its heading does not take focus, and its note is not announced. */

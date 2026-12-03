@@ -139,13 +139,16 @@ data class Mine(
 /**
  * v6 (021): one album of a list of recommendations with the words that draw it, in the list's order by [rank]. The server's
  * nightly list is kept here as last fetched; 0 and "" stand for what the list did not hold. Never a URL.
+ * 025 AC-18: a row with no album is a track sold on its own, and its [trackId] is the item itself.
  */
 @Entity(tableName = "rec")
 data class RecRow(
     @PrimaryKey val rank: Int, val albumId: Long, val bandId: Long, val title: String, val artist: String,
     val artId: Long, val trackId: Long, val reason: String, val isNew: Boolean,
 ) {
-    val key get() = "a$albumId"
+    val type get() = if (albumId > 0) "a" else "t"
+    val itemId get() = if (albumId > 0) albumId else trackId
+    val key get() = "$type$itemId"
     /** A row needs its title, its band and its lead track (021 feature spec item 4). */
     val drawable get() = title.isNotEmpty() && bandId > 0 && trackId > 0
 }
@@ -157,6 +160,15 @@ data class RecRow(
  */
 @Entity(tableName = "negative", primaryKeys = ["kind", "id"])
 data class Negative(val kind: String, val id: String, val mine: Boolean, val seen: Boolean)
+
+/**
+ * v8 (027): one of the last twenty Like this requests made on this phone: what was asked by, and the words that name it.
+ * Never a result: a list is asked for again each time. [seeds]: the item keys asked by, comma-separated. [kind]: `a` or `t`
+ * for a release, `b` for an artist or a label, whose own id is [bandId] (0 for a release). [title] is empty until an answer
+ * named the seed; such a record is an address and is not listed.
+ */
+@Entity(tableName = "like_link")
+data class LikeLink(@PrimaryKey val id: String, val seeds: String, val kind: String, val bandId: Long, val title: String, val artist: String, val at: Long)
 
 @Entity(tableName = "pacing")
 data class PacingRow(@PrimaryKey val id: Int = 0, val hourKey: Long, val hourCount: Int, val dayKey: Long, val dayCount: Int, val pausedUntil: Long)
@@ -306,6 +318,18 @@ interface NegativeDao {
 }
 
 @Dao
+interface LikeLinkDao {
+    @Query("SELECT * FROM like_link WHERE title != '' ORDER BY at DESC, id") fun listed(): Flow<List<LikeLink>>
+    @Query("SELECT * FROM like_link WHERE id = :id") suspend fun one(id: String): LikeLink?
+    /** The record of the same seed: an artist or a label by its own id, a release by what it is asked by. */
+    @Query("SELECT * FROM like_link WHERE bandId = :band AND (:band > 0 OR seeds = :seeds) LIMIT 1") suspend fun same(band: Long, seeds: String): LikeLink?
+    @Upsert suspend fun put(row: LikeLink)
+    @Query("UPDATE like_link SET title = :title, artist = :artist WHERE id = :id") suspend fun name(id: String, title: String, artist: String)
+    @Query("DELETE FROM like_link WHERE id = :id") suspend fun drop(id: String)
+    @Query("DELETE FROM like_link WHERE id NOT IN (SELECT id FROM like_link ORDER BY at DESC, id LIMIT :keep)") suspend fun trim(keep: Int)
+}
+
+@Dao
 interface PacingDao {
     @Query("SELECT * FROM pacing WHERE id = 0") suspend fun get(): PacingRow?
     @Query("SELECT * FROM pacing WHERE id = 0") fun flow(): Flow<PacingRow?>
@@ -322,11 +346,11 @@ class ReadListsAgain : androidx.room.migration.AutoMigrationSpec {
     entities = [
         FeedItem::class, FeedStory::class, FeedRun::class, ReleaseRow::class, BuyersRow::class, Heard::class, Plays::class, QueueRow::class, Mine::class, PacingRow::class,
         Fan::class, CollectionRow::class, CollectionRead::class, FollowedBandRow::class, BandRow::class,
-        Playlist::class, PlaylistTrack::class, Listen::class, RecRow::class, Negative::class, QueuedAction::class,
+        Playlist::class, PlaylistTrack::class, Listen::class, RecRow::class, Negative::class, QueuedAction::class, LikeLink::class,
     ],
     version = Db.VERSION,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4, spec = ReadListsAgain::class), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4, spec = ReadListsAgain::class), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8)],
 )
 abstract class Db : RoomDatabase() {
     abstract fun feed(): FeedDao
@@ -339,9 +363,10 @@ abstract class Db : RoomDatabase() {
     abstract fun playlists(): PlaylistDao
     abstract fun recs(): RecDao
     abstract fun negatives(): NegativeDao
+    abstract fun likes(): LikeLinkDao
 
     companion object {
-        const val VERSION = 7
+        const val VERSION = 8
         @Volatile private var instance: Db? = null
         fun get(context: Context): Db = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, Db::class.java, "bandpass.db").build().also { instance = it }
