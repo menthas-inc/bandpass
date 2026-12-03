@@ -24,7 +24,9 @@ const PORT = Number(process.env.PORT ?? 8787);
 const handedOver = readMarker(DATA);
 if (handedOver === null) fs.mkdirSync(path.join(DATA, "snapshots"), { recursive: true });
 
-const db = new DatabaseSync(path.join(DATA, "crawl.db"), handedOver === null ? {} : { readOnly: true });
+// After the handover nothing here reads the crawl's database (every route that did is answered by after.mjs), so it is not
+// opened at all: the Mac's copy may be gone (the person deleted it on 2026-12-02, once the server and the bucket held it).
+const db = handedOver === null ? new DatabaseSync(path.join(DATA, "crawl.db")) : null;
 if (handedOver === null) db.exec("pragma journal_mode = wal; pragma synchronous = normal;");
 const saved = handedOver !== null ? null : (() => { try { db.exec("create table if not exists kv(k text primary key, v text not null)"); const r = db.prepare("select v from kv where k = 'rate'").get(); return r ? JSON.parse(r.v) : null; } catch { return null; } })();
 const rate = saved ? RateController.from(saved) : new RateController();

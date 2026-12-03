@@ -86,3 +86,20 @@ test("with the marker the service opens the crawl's database read-only and its f
   assert.deepEqual(fs.readdirSync(dir).filter((f) => f.startsWith("crawl.db")).sort(), ["crawl.db"]);   // no -wal, no -shm: nothing opened it to write
   fs.rmSync(dir, { recursive: true }); fs.rmSync(home, { recursive: true });
 });
+
+// 2026-12-02, the person's word: the Mac's copy of the crawl's database is deleted. The service is the page; it must come up without the file.
+test("with the marker and no crawl.db at all the service still starts and serves the page", { timeout: 30_000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bpa-")); const home = fs.mkdtempSync(path.join(os.tmpdir(), "bph-"));
+  fs.writeFileSync(path.join(dir, "HANDED_OVER"), "838824");
+  const port = 20_000 + Math.floor(Math.random() * 20_000);
+  const child = spawn(process.execPath, [fileURLToPath(new URL("./server.mjs", import.meta.url))], { env: { PATH: process.env.PATH, HOME: home, PORT: String(port), BANDPASS_CRAWL_DATA: dir }, stdio: ["ignore", "pipe", "pipe"] });
+  try {
+    let up = false; for (let i = 0; i < 100 && !up; i++) { await new Promise((r) => setTimeout(r, 100)); up = await fetch(`http://127.0.0.1:${port}/api/next`).then(() => true, () => false); }
+    assert.ok(up, "the service did not start");
+    assert.equal((await fetch(`http://127.0.0.1:${port}/api/next`)).status, 410);
+    assert.equal((await fetch(`http://127.0.0.1:${port}/`)).status, 200);
+    assert.equal((await fetch(`http://127.0.0.1:${port}/api/state`)).status, 404);
+  } finally { child.kill(); await new Promise((r) => child.on("exit", r)); }
+  assert.deepEqual(fs.readdirSync(dir), ["HANDED_OVER"]);   // and it made no database of its own
+  fs.rmSync(dir, { recursive: true }); fs.rmSync(home, { recursive: true });
+});

@@ -80,6 +80,10 @@ Track: Mac, Background (extension).
 
 Nothing is drawn on bandcamp.com, so there is no `docs/usability/024` file. The operator's page is checked in B.4 and B.5.
 
+## The Mac's copy, deleted (2026-12-02, the person's word)
+
+After the handover the person asked for the database on their device to be deleted, and chose all three copies, permanently, having been told what only the Mac held (the private items the upload stripped, the job and call history) and that no restore from the bucket had been run. Deleted from `~/bandpass-research-data`: `crawl.db` with its journal files (9.3 GB), `snapshots/` (one 9.2 GB copy) and `before-cursor-fill-20261119/` (6.2 GB). Before it: every answer through 838,824 was on the server and the bucket's sealed copy reached 838,999. Kept: `upload.db` (the ledger), `HANDED_OVER*`, and the folders that are not the database. The Mac's service no longer opens the database at all after the marker (`ml/crawler/server.mjs`; a test starts it without the file). This supersedes 006 AC-34 and its not-before-2026-12-18: there is nothing left to let go of. What reads `crawl.db` and now cannot: `upload.mjs report`, `trial.mjs`, `let-go.mjs`, `backlog.mjs`, `compact.mjs`, `cursor-fill.mjs`.
+
 ## Open after the build
 
 - The reader that skips disputed answers (the person's call, 2026-12-02): built when a worker's key is known to have leaked.

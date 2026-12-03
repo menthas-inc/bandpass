@@ -70,7 +70,7 @@ Short list. Add to it when something costs real time.
 - Enforced principles, the gate: `docs/constitution/principles.md`
 - Stack, architecture, decisions: `docs/tech/`
 - Host page ground truth: `research/`
-- **The research dataset is irreplaceable: never delete, move, overwrite or clean it, and ask the person before any command that could.** `ml/data` is a symlink to `~/bandpass-research-data` (`crawl.db`, exports, snapshots: weeks of rate-limited crawling). A `git clean -x` here removes only the symlink; recreate it with `ln -s ~/bandpass-research-data ml/data`.
+- **The crawl's answers live on the server and in the locked bucket, not on the Mac.** `ml/data` is a symlink to `~/bandpass-research-data`. Its `crawl.db`, its snapshot and the November backup clone were deleted on 2026-12-02 at the person's word, after the handover (spec 024), with every answer through 838,824 on the server and sealed in `bandpass-archive`. What is left there (the upload's ledger `upload.db`, `dataset`, `exports`, `policies`, `graph`, `scenes`, `recs`, `logs`) is still not to be deleted, moved or cleaned without asking. A `git clean -x` here removes only the symlink; recreate it with `ln -s ~/bandpass-research-data ml/data`.
 - Design: `design/` and the design decision log `design/decisions.md`
 - Workflows: `/plan-feature`, `/implement`, `/tweak`, `/review`, `/usability-test`, `/capture-page`, `/research`
 - Reviewer personas: `.claude/agents/`

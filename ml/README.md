@@ -9,7 +9,7 @@ Agents research better recommendation models for Bandpass on data the person own
 - **The crawl runs off the Mac since 2026-12-02** (spec 024, `docs/specs/024-crawl-off-the-mac/`):
   - **the queue, its adaptive rate, the planner and the listed fans' read are on the Bandpass server** (`server/queue.mjs`, `rate.mjs`, `crawl.mjs`, `planner.mjs`); every answer is stored there under the next id, from 838,825 on;
   - **the worker is on the Whatbox slot** (`crawler/worker/`): a small program beside a real, logged-out Chrome in a container, one call for one job. Bandcamp answers anything that is not a browser with a challenge page, so the calls come from Chrome;
-  - **the Mac's service** (`crawler/server.mjs`, launchd `com.bandpass.crawl`) holds no queue: it serves the dashboard at <http://127.0.0.1:8787> and passes its asks to the server with the operator's key; `data/crawl.db` is frozen at answer 838,824 (`data/HANDED_OVER`) and never written again;
+  - **the Mac's service** (`crawler/server.mjs`, launchd `com.bandpass.crawl`) holds no queue: it serves the dashboard at <http://127.0.0.1:8787> and passes its asks to the server with the operator's key; the Mac's own `data/crawl.db` was deleted on 2026-12-02 after the handover at answer 838,824 (`data/HANDED_OVER`): the answers are on the server and in the `bandpass-archive` bucket;
   - nothing here calls Bandcamp but the worker's Chrome.
 - **Compute:** `bin/py` runs Python in the `bandpass-ml` Docker image, CPU only. Build it with `docker build -t bandpass-ml ml/docker`.
 - **Shared helpers:** `lib/bpdata.py` and `lib/evalkit.py` (`bin/py lib/evalkit.py` runs the self-check).
