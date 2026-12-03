@@ -2,6 +2,8 @@
 
 Status: built 2026-10-19 at the person's request. Development build only, like 015: the scores come from the laptop.
 
+> **Superseded by 026 slice A (built 2026-12-03):** Your scenes is no longer an order on a fan's collection tab; Your taste stands in its place, and a stored choice of Your scenes reads as purchase order with its filters kept. The scenes, their nightly file and the server's `/scenes` route stay (`docs/specs/026-sort-by-taste/`).
+
 ## Why
 
 The person shares one scene with many fans whose other scenes they don't care for. Overlap alone can't tell those apart. The offline study (`ml/research/lead/scenes/RESULT.md`) found co-purchase communities at three nested altitudes and scored albums by mixing them: P(broad) P(mid | broad) P(niche | mid). Forward in time this beat any single level (recall@100 5.14 against 4.56 for the niche level alone). The person wants a fan's collection sorted by their own scenes, to see what of it lands where they listen.

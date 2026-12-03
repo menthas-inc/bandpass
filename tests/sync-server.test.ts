@@ -85,7 +85,6 @@ describe("006: the extension's sync against the real server", () => {
       const lists = new ServerLists({ server: origin });
       expect(await lists.get("recs")).toEqual({ ok: true, data: list, fromCache: false });
       expect(await lists.get("recs")).toEqual({ ok: true, data: list, fromCache: false });
-      expect(await lists.get("scenes")).toEqual({ ok: false, why: "none" });
     });
     await on("phone", async (sync) => { await sync.connect(other); expect(await new ServerLists({ server: origin }).get("recs")).toEqual({ ok: false, why: "none" }); });
   });

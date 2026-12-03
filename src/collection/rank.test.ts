@@ -52,10 +52,12 @@ describe("rankCollection (013 H4)", () => {
     expect(keys(rankCollection(items, c, sel({}, { following: true })))).toEqual(["a1", "a3", "t4", "a5"]);
     expect(keys(rankCollection(items, c, sel({}, { purchasable: true })))).not.toContain("a5");
   });
-  it("016: Your scenes, closest first; a track by its album; the unscored last both ways", () => {
-    const scenes = new Map([[1, 0.2], [2, 0.9], [5, 0.5]]);
-    expect(keys(rankCollection(items, ctx({ scenes }), sel({ order: "scenes" })))).toEqual(["a2", "t4", "a5", "a1", "a3"]);
-    expect(keys(rankCollection(items, ctx({ scenes }), sel({ order: "scenes", reversed: true })))).toEqual(["a1", "a5", "a2", "t4", "a3"]);
-    expect(keys(rankCollection(items, ctx(), sel({ order: "scenes" })))).toEqual(["a1", "a2", "a3", "t4", "a5"]);   // no scores: purchase order
+  it("026: Your taste, closest first; a track by its album's score and a stand-alone track by its own; the unscored last both ways, in purchase order", () => {
+    const taste = new Map([["a1", 200], ["a2", 900], ["a5", 500]]);
+    expect(keys(rankCollection(items, ctx({ taste }), sel({ order: "taste" })))).toEqual(["a2", "t4", "a5", "a1", "a3"]);            // t4 is on album 2
+    expect(keys(rankCollection(items, ctx({ taste }), sel({ order: "taste", reversed: true })))).toEqual(["a1", "a5", "a2", "t4", "a3"]);
+    expect(keys(rankCollection(items, ctx(), sel({ order: "taste" })))).toEqual(["a1", "a2", "a3", "t4", "a5"]);                        // no scores: purchase order
+    const single = [...items, it_(9, { key: "t9", type: "t", albumId: 0 })];
+    expect(keys(rankCollection(single, ctx({ taste: new Map([["t9", 700], ["a1", 200], ["t4", 999]]) }), sel({ order: "taste" })))).toEqual(["t9", "a1", "a2", "a3", "t4", "a5"]);   // t4's own key is never looked up: it is its album's
   });
 });

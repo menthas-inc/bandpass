@@ -5,7 +5,8 @@
 import { browser } from "wxt/browser";
 import { artBox, bandCards, bandColumn, extrasMountPoint, findMusicGrid, gridCards, interceptBandPlay, loadPendingArt, observeGrid, openFeatured, reorderGrid, treatBandCard, type BandCard } from "../host/bandpage";
 import { mountRow, ORDER_NAMES } from "../collection/controls";
-import { sceneOrder } from "./scenes";
+import { TASTE, loadTaste, tasteKey, tasteOffered, tasteOrder } from "../taste/client";
+import type { TasteWhy } from "../sync/lists";
 import { newSeed, shuffled } from "../shuffle";
 import { HOST_STORY_COLUMN_WIDTH } from "../host/feed";
 import { pauseHostAudio } from "../host/takeover";
@@ -32,7 +33,7 @@ import { startEnrichment, type CardTracks } from "../wishlist/enrichment";
 import { startCards, type CardView, type CartState } from "../wishlist/cards";
 import { watchLikeOn } from "../recommend/likeOn";
 import { paletteFromColor, type Palette } from "../wishlist/palette";
-import { BAND_ORIGIN } from "../recommend/metrics";
+import { BAND_ORIGIN, TASTE_ORIGIN } from "../recommend/metrics";
 
 export interface BandPageContext { fanId: number; /** The page's own origin, checked by the caller against the subdomain pattern. */ origin: string }
 export interface BandPageHooks {
@@ -41,8 +42,8 @@ export interface BandPageHooks {
   connect?(name: string): ClientPort;
   near?(li: HTMLElement): "near" | "far" | "gone";
   trusted?(e: Event): boolean;
-  /** 017: the person's scene percentiles by album id (development build); null when the laptop did not answer. */
-  scenes?(): Promise<Map<number, number> | null | "none">;
+  /** 026: Your taste: whether this build offers the order row (it has a server), and the ask over the worker's port; tests hand in a fake. */
+  taste?: { offered: boolean; load: typeof loadTaste };
 }
 export interface BandPageHandles { stop(): void; setBackground(on: boolean): void }
 
@@ -226,7 +227,7 @@ export function startBandPage(doc: Document, settings: Pick<Settings, "enabled" 
       if (c.tracks.some((t) => t.trackId === startTrackId)) { client.command({ command: "playTrack", trackId: startTrackId }); return; }
     }
     // The page names no featured track: every card plays from its first streamable track, as the recommendations do.
-    void client.play(card, cards(), { expand: true, startTrackId, anyTrack: true, origin: BAND_ORIGIN });
+    void client.play(card, cards(), { expand: true, startTrackId, anyTrack: true, origin: `${BAND_ORIGIN}${tasteApplied() ? TASTE_ORIGIN : ""}` });
   };
 
   // ---- views ----
@@ -308,36 +309,59 @@ export function startBandPage(doc: Document, settings: Pick<Settings, "enabled" 
       for (const [key, c] of observed) if (!present.has(key)) enrichment.unobserve(c);
       for (const c of cardList) enrichment.observe(c);
       observed = present;
-      scenesSync();
+      orderSync();
     } catch { /* the page keeps working */ }
   };
-  // 017: Your scenes (development build): a row above the grid, and the grid's own cards moved into the person's scene
-  // order. The takeover is named in the spec; Bandcamp's order, switch-off and leaving put every node back (BP-1).
-  let scenesSync: () => void = () => undefined;
-  if (hooks.scenes && grid.parentElement) {
+  // 017, 026: a row above the grid (a build with a server): Bandcamp's order, Random, and Your taste (in the place of 017's
+  // order). The grid's own cards are moved into the chosen order; the takeover is named in the spec, and Bandcamp's order,
+  // switch-off and leaving put every node back (BP-1). Your taste is chosen at the press and applied when its scores land, so
+  // until then the grid and the mark stay as they were (026 AC-4); a failure leaves them as they were too.
+  let orderSync: () => void = () => undefined;
+  let tasteApplied: () => boolean = () => false;
+  const tasteDeps = hooks.taste ?? { offered: tasteOffered(), load: loadTaste };
+  if (tasteDeps.offered && grid.parentElement) {
     const row = mountRow(doc, grid.parentElement, grid);
-    let order: "bandcamp" | "random" | "scenes" = "bandcamp"; let reversed = false; let announce = ""; let seed = 0;
-    let scores: Map<number, number> | null = null; let failed = false; let none = false;
+    type Order = "bandcamp" | "random" | "taste";
+    let chosen: Order = "bandcamp"; let applied: Order = "bandcamp"; let reversed = false; let announce = ""; let seed = 0;
+    /** Recommendations off: the row does not offer Your taste, and nothing is asked (026, switch-off). */
+    let recommend = false;
+    let scores: ReadonlyMap<string, number> = new Map(); let state: "idle" | "asking" | "sorted" | TasteWhy = "idle"; let ctl: AbortController | null = null; let askedKeys = "";
     let restore: (() => void) | null = null; let sortedKeys = ""; let stopArt: (() => void) | null = null;
-    const keysNow = () => gridCards(grid, ctx.origin).map((c) => c.key).sort().join();
+    const shownCards = () => gridCards(grid, ctx.origin);
+    const keysNow = () => shownCards().map((c) => c.key).sort().join();
+    const scored = () => shownCards().reduce((n, c) => n + (scores.has(tasteKey(c)) ? 1 : 0), 0);
     const BANDCAMP = { forward: "Bandcamp's order", reversed: "Bandcamp's order" };
-    const render = () => row.render({
-      orders: [{ id: "bandcamp", label: "Bandcamp's order", names: BANDCAMP }, { id: "random", label: "Random", names: ORDER_NAMES.random, shuffle: true }, { id: "scenes", label: "Your scenes", names: ORDER_NAMES.scenes }],
-      order, reversed, announce,
-      // Said only once Your scenes is the chosen order: a row nobody asked about stays quiet (the live pass, 2026-11-19).
-      ...(order !== "scenes" || scores ? {} : { status: none ? "No scenes yet. The server builds them overnight." : failed ? "Your scenes did not load: the service did not answer" : "Loading your scenes" }),
-      onOrder: (id, e) => {
-        if (hooks.trusted && !hooks.trusted(e)) return;
-        if (id === order) { if (id === "scenes") reversed = !reversed; } else { order = id === "scenes" ? "scenes" : id === "random" ? "random" : "bandcamp"; reversed = false; }
-        if (order === "random") seed = newSeed();   // pressed, or pressed again: a new shuffle (2026-11-10)
-        announce = order === "bandcamp" ? "Bandcamp's order" : ORDER_NAMES[order][reversed ? "reversed" : "forward"];
-        apply();
-      },
-    });
+    const TASTE_NAMES = { forward: TASTE.direction(false), reversed: TASTE.direction(true) };
+    const render = () => {
+      // Said only once Your taste is the chosen order: a row nobody asked about stays quiet (the live pass, 2026-11-19).
+      const line = chosen !== "taste" ? null : state === "asking" ? { text: TASTE.asking } : state === "sorted" ? (scored() ? null : { text: TASTE.noneScored })
+        : state === "away" || state === "too-many" ? { text: TASTE.failed(state), action: { label: TASTE.retry, onPress: (e: Event) => { if (!hooks.trusted || hooks.trusted(e)) void ask(); } } }
+        : state === "idle" ? null : { text: TASTE.failed(state) };
+      row.render({
+        orders: [{ id: "bandcamp", label: "Bandcamp's order", names: BANDCAMP }, { id: "random", label: "Random", names: ORDER_NAMES.random, shuffle: true }, ...(recommend ? [{ id: "taste", label: TASTE.label, names: TASTE_NAMES }] : [])],
+        order: applied, reversed: applied === "taste" && reversed, announce,
+        ...(applied === "taste" && state === "sorted" && scored() ? { status: TASTE.sorted(scored(), shownCards().length) } : {}),
+        ...(line ? { lines: [line] } : {}),
+        onOrder: (id, e) => {
+          if (hooks.trusted && !hooks.trusted(e)) return;
+          if (id === "taste") {
+            if (!recommend) return;
+            // Pressed while it is what the grid is in: the other way round, with no ask. Pressed before it ever applied: asked (again).
+            if (applied === "taste") { reversed = !reversed; announce = TASTE.direction(reversed); apply(); return; }
+            chosen = "taste"; reversed = false; void ask(); return;
+          }
+          ctl?.abort(); ctl = null; if (state !== "sorted") state = "idle";
+          chosen = applied = id === "random" ? "random" : "bandcamp"; reversed = false;
+          if (applied === "random") seed = newSeed();   // pressed, or pressed again: a new shuffle (2026-11-10)
+          announce = applied === "bandcamp" ? "Bandcamp's order" : ORDER_NAMES.random.forward;
+          apply();
+        },
+      });
+    };
     const apply = () => {
       try {
         restore?.(); restore = null; sortedKeys = ""; stopArt?.(); stopArt = null;
-        const shown = order === "random" ? shuffled(gridCards(grid, ctx.origin), (c) => c.key, seed) : order === "scenes" && scores ? sceneOrder(gridCards(grid, ctx.origin), scores, reversed) : null;
+        const shown = applied === "random" ? shuffled(shownCards(), (c) => c.key, seed) : applied === "taste" ? tasteOrder(shownCards(), tasteKey, scores, reversed) : null;
         if (shown) {
           const lis = shown.map((c) => c.li);
           restore = reorderGrid(grid, lis); sortedKeys = keysNow();
@@ -346,10 +370,32 @@ export function startBandPage(doc: Document, settings: Pick<Settings, "enabled" 
       } catch { /* Bandcamp's order stands */ }
       render();
     };
-    // Cards the grid gains while sorted are sorted in; our own moves change no keys and pass.
-    scenesSync = () => { if ((order === "random" || (order === "scenes" && scores)) && keysNow() !== sortedKeys) apply(); };
-    void hooks.scenes().catch(() => null).then((m) => { if (m === "none") none = true; else if (m) scores = m; else failed = true; apply(); });
-    cleanups.push(() => { stopArt?.(); restore?.(); restore = null; row.unmount(); });
+    /** One ask for the grid's cards, by the keys their scores are looked up by; what the worker already holds comes back at once. */
+    const ask = async () => {
+      if (!recommend) return;
+      ctl?.abort(); const mine = new AbortController(); ctl = mine; state = "asking"; announce = TASTE.asking; askedKeys = keysNow(); render();
+      const live = () => ctl === mine && !mine.signal.aborted;
+      const end = await tasteDeps.load(shownCards().map(tasteKey), (s) => {
+        if (!live()) return;
+        scores = new Map(s);
+        if (scores.size && chosen === "taste") { applied = "taste"; apply(); }
+      }, { signal: mine.signal }).catch((): "away" => "away");
+      if (!live()) return;
+      ctl = null;
+      if (end === "cancelled") { state = "idle"; return; }
+      if (end === "done") { state = "sorted"; announce = scored() ? TASTE.sorted(scored(), shownCards().length) : TASTE.noneScored; }
+      else { state = end; announce = TASTE.failed(end); }
+      apply();
+    };
+    tasteApplied = () => applied === "taste";
+    // Cards the grid gains while sorted are sorted in (and, under Your taste, asked for first); our own moves change no keys and pass.
+    orderSync = () => {
+      if (applied === "random" && keysNow() !== sortedKeys) apply();
+      else if (chosen === "taste" && (applied === "taste" || state === "asking") && keysNow() !== askedKeys) void ask();
+    };
+    cleanups.push(onSettingsChanged((s) => { const on = s.enabled && s.recommend; if (on === recommend) return; recommend = on; if (!on && chosen === "taste") { ctl?.abort(); ctl = null; state = "idle"; chosen = applied = "bandcamp"; reversed = false; apply(); } else render(); }));
+    void getSettings().then((s) => { recommend = s.enabled && s.recommend; render(); }).catch(() => undefined);
+    cleanups.push(() => { ctl?.abort(); stopArt?.(); restore?.(); restore = null; row.unmount(); });
     render();
   }
   cleanups.push(observeGrid(grid, sync));

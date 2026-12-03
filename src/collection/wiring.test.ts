@@ -287,5 +287,112 @@ describe("the collection tab (013 H10)", () => {
     expect(row().textContent).not.toContain("Reading");
     expect(row().textContent).toContain("3 of 3 shown");
   });
+
+  describe("026 A8: Your taste on the collection tab", () => {
+    type Pending = { keys: string[]; onScores: (s: ReadonlyMap<string, number>) => void; end: (how: string) => void; signal?: AbortSignal };
+    let asks: Pending[];
+    const taste = () => ({ offered: true, load: vi.fn((keys: readonly string[], onScores: (s: ReadonlyMap<string, number>) => void, o?: { signal?: AbortSignal }) => new Promise<string>((resolve) => { asks.push({ keys: [...keys], onScores, end: resolve, ...(o?.signal ? { signal: o.signal } : {}) }); })) });
+    beforeEach(async () => { asks = []; await fakeBrowser.storage.local.set({ settings: { enabled: true, background: true, recommend: true, buyAtMinimum: true } }); });
+    const chosen = () => { const b = row().querySelector<HTMLElement>("[role=radio][aria-checked=true]"); return b?.getAttribute("aria-label") ?? b?.textContent ?? ""; };
+    /** The first three cards of Bandpass's grid, as the fan page was handed them. */
+    const order = () => (standIn() ? (fan.setStandIn.mock.calls.at(-1)![0] as { cards(): GridCard[] } | null)?.cards().slice(0, 3).map((c) => `T${c.key.slice(1)}`) ?? [] : []);
+
+    it("a press asks once for the whole collection's keys and keeps the grid and the mark as they were while it asks; the grid is sorted as the scores land; a second press reverses without asking", async () => {
+      page(165); const src = source(165); const t = taste();
+      start(src, { taste: t });
+      await tick(10);
+      expect(row().textContent).toContain("Your taste");
+      press(row(), /^Supporters/);
+      await tick();
+      expect(order()).toEqual(["T2", "T165", "T164"]);
+      press(row(), /^Your taste/);
+      await tick();
+      expect(t.load).toHaveBeenCalledTimes(1);
+      expect(asks[0]!.keys.length).toBe(165); expect(asks[0]!.keys.slice(0, 2)).toEqual(["a165", "a164"]);
+      expect(chosen()).toContain("Supporters"); expect(order()).toEqual(["T2", "T165", "T164"]);   // AC-4: the mark and the grid stay on the order the list is in
+      expect(row().textContent).toContain("Sorting by your taste…");
+      asks[0]!.onScores(new Map([["a1", 900], ["a7", 100], ["a9", 500]]));
+      await tick();
+      expect(chosen()).toBe("Closest to your taste first"); expect(order()).toEqual(["T1", "T9", "T7"]);
+      asks[0]!.end("done");
+      await tick();
+      expect(row().textContent).toContain("Sorted by your taste, 3 of 165 scored");
+      expect(row().textContent).not.toContain("Sorting by your taste…");
+      expect(fan.setStandIn.mock.calls.at(-1)![0]).toMatchObject({ taste: true });      // the fan page's plays then say so in their origin
+      expect((await getCollSelection(1)).order).toBe("taste");
+      press(row(), /taste/i);
+      await tick();
+      expect(t.load).toHaveBeenCalledTimes(1);
+      expect(order()).toEqual(["T7", "T9", "T1"]);                                     // furthest first; the unscored still after
+      expect((await getCollSelection(1)).reversed).toBe(true);
+      press(row(), /^Supporters/);
+      await tick();
+      expect(fan.setStandIn.mock.calls.at(-1)![0]).not.toHaveProperty("taste");
+    });
+    it("another order pressed while asking drops the answer: the ask is cancelled, and scores that still arrive move nothing", async () => {
+      page(165); const src = source(165); const t = taste();
+      start(src, { taste: t });
+      await tick(10);
+      press(row(), /^Your taste/);
+      await tick();
+      press(row(), /^Supporters/);
+      await tick();
+      expect(asks[0]!.signal?.aborted).toBe(true);
+      asks[0]!.onScores(new Map([["a1", 900]])); asks[0]!.end("cancelled");
+      await tick();
+      expect(chosen()).toContain("Supporters"); expect(order()).toEqual(["T2", "T165", "T164"]);
+      expect(row().textContent).not.toContain("your taste…");
+    });
+    it("States: not connected, a press changes nothing and the row says so, and the choice stays stored; the server away says so with Try again, which asks again; none scored keeps the list's own order", async () => {
+      page(165); const src = source(165); const t = taste();
+      start(src, { taste: t });
+      await tick(10);
+      press(row(), /^Your taste/); await tick();
+      asks[0]!.end("not-connected"); await tick();
+      expect(row().textContent).toContain("Your taste needs the Bandpass server.");
+      expect(chosen()).toContain("Purchase order"); expect(standIn()).toBeNull();        // Bandcamp's own grid, untouched
+      expect((await getCollSelection(1)).order).toBe("taste");
+      press(row(), /^Your taste/); await tick();                                         // pressed again: asked again, not reversed
+      expect(t.load).toHaveBeenCalledTimes(2); expect((await getCollSelection(1)).reversed).toBe(false);
+      asks[1]!.end("away"); await tick();
+      expect(row().textContent).toContain("Your taste: the server did not answer");
+      press(row(), "Try again"); await tick();
+      expect(t.load).toHaveBeenCalledTimes(3);
+      asks[2]!.onScores(new Map()); asks[2]!.end("done"); await tick();
+      expect(row().textContent).toContain("Nothing here has a score yet.");
+      expect(chosen()).toContain("Purchase order"); expect(standIn()).toBeNull();
+    });
+    it("a stored choice of Your taste asks once the collection is read; a stored Your scenes is purchase order; a build with no server offers no Your taste and a stored choice of it draws the list's own order", async () => {
+      await setCollSelection(1, { ...DEFAULT_COLL_SELECTION, order: "taste" });
+      page(165); const src = source(165); const t = taste();
+      start(src, { taste: t });
+      await tick(12);
+      expect(t.load).toHaveBeenCalledTimes(1); expect(asks[0]!.keys.length).toBe(165);
+      handle!.stop(); handle = null;
+      await fakeBrowser.storage.local.set({ "selection:collection:1": { order: "scenes", reversed: false, filters: DEFAULT_COLL_SELECTION.filters } });
+      page(165); const none = { offered: false, load: vi.fn() };
+      start(source(165), { taste: none });
+      await tick(12);
+      expect(row().textContent).not.toContain("Your taste"); expect(row().textContent).not.toContain("Your scenes");
+      expect(chosen()).toContain("Purchase order"); expect(standIn()).toBeNull();
+      handle!.stop(); handle = null;
+      await setCollSelection(1, { ...DEFAULT_COLL_SELECTION, order: "taste" });
+      page(165);
+      start(source(165), { taste: none });
+      await tick(12);
+      expect(none.load).not.toHaveBeenCalled(); expect(chosen()).toContain("Purchase order"); expect(standIn()).toBeNull();
+      expect((await getCollSelection(1)).order).toBe("taste");
+      // Recommendations off: the same. No row offers it and nothing is asked; on again, the stored choice is asked for.
+      handle!.stop(); handle = null;
+      await fakeBrowser.storage.local.set({ settings: { enabled: true, background: true, recommend: false, buyAtMinimum: true } });
+      page(165); const off = taste();
+      start(source(165), { taste: off });
+      await tick(12);
+      expect(row().textContent).not.toContain("Your taste"); expect(off.load).not.toHaveBeenCalled(); expect(standIn()).toBeNull();
+      await fakeBrowser.storage.local.set({ settings: { enabled: true, background: true, recommend: true, buyAtMinimum: true } });
+      await tick(6);
+      expect(row().textContent).toContain("Your taste"); expect(off.load).toHaveBeenCalledTimes(1);
+    });
+  });
 });
 

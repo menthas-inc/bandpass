@@ -20,6 +20,11 @@ describe("options: per-algorithm metrics (012)", () => {
     expect(originLabel("other")).toBe("Elsewhere");
     expect(originLabel("newtome@014")).toBe("New to me 014");
     expect(originLabel("local@1")).toBe("For you 1");   // 023: the server's list, under the name the rail and the phone give it
+    // 026 AC-15: a play from a list in taste order reads as that list, by your taste.
+    expect(originLabel("band")).toBe("Band"); expect(originLabel("band@026")).toBe("Band, by your taste");
+    expect(originLabel("collection@026")).toBe("Collection, by your taste"); expect(originLabel("fan@026")).toBe("Fan, by your taste");
+    expect(originLabel("wishlist@026")).toBe("Wishlist, by your taste"); expect(originLabel("discover@026")).toBe("Discover, by your taste");
+    expect(originLabel("feed@026")).toBe("Bandcamp feed, by your taste");
   });
   it("reads the listen log, the action log and the person's purchases, folding a track into its album from the release cache (027: the graph's items are gone)", async () => {
     const now = 40 * D;

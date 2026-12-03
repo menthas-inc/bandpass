@@ -3,7 +3,7 @@ import { DEFAULT_COLL_SELECTION } from "./rank";
 import { controlsProps, type RowState } from "./controls";
 
 const state = (over: Partial<RowState> = {}): RowState => ({ selection: DEFAULT_COLL_SELECTION, count: 3918, read: 0, complete: false, shown: 0, counts: null, phase: "idle", buyers: null, knownLists: 0, announce: "", ...over });
-const h = () => ({ onOrder: vi.fn(), onFilter: vi.fn(), onRead: vi.fn(), onStop: vi.fn(), onBuyers: vi.fn(), onStopBuyers: vi.fn(), onClear: vi.fn() });
+const h = () => ({ onOrder: vi.fn(), onFilter: vi.fn(), onRead: vi.fn(), onStop: vi.fn(), onBuyers: vi.fn(), onStopBuyers: vi.fn(), onClear: vi.fn(), onTaste: vi.fn() });
 const texts = (p: ReturnType<typeof controlsProps>) => (p.lines ?? []).map((l) => [l.text, l.action?.label ?? null]);
 
 describe("the row's props (013 H9)", () => {
@@ -28,17 +28,17 @@ describe("the row's props (013 H9)", () => {
     expect(texts(p)).toContainEqual(["Sorted over the 1,200 read so far", "Read the rest"]);
   });
   it("an order the grid is not in yet is not drawn as chosen: until the collection is read the row shows Purchase order, and the line offers the read (the live pass, 2026-11-19)", () => {
-    const scenes = { ...DEFAULT_COLL_SELECTION, order: "scenes" as const, reversed: true };
+    const chosen = { ...DEFAULT_COLL_SELECTION, order: "supporters" as const, reversed: true };
     for (const phase of ["press", "private", "empty", "error", "off"] as const) {
-      const p = controlsProps(state({ phase, selection: scenes, scenes: true }), h());
+      const p = controlsProps(state({ phase, selection: chosen }), h());
       expect([phase, p.order, p.reversed]).toEqual([phase, "purchase", false]);
     }
-    expect(texts(controlsProps(state({ phase: "press", selection: scenes, scenes: true }), h()))).toEqual([["Your scenes needs the whole collection", "Read all 3,918 to sort"]]);
+    expect(texts(controlsProps(state({ phase: "press", selection: chosen }), h()))).toEqual([["Supporters needs the whole collection", "Read all 3,918 to sort"]]);
     // Once rows are being sorted, or are, the chosen order is the one drawn.
-    const reading = controlsProps(state({ phase: "reading", read: 1200, selection: scenes, scenes: true }), h());
-    expect([reading.order, reading.reversed]).toEqual(["scenes", true]);
-    const partial = controlsProps(state({ phase: "partial", read: 1200, selection: scenes, scenes: true }), h());
-    expect([partial.order, partial.reversed]).toEqual(["scenes", true]);
+    const reading = controlsProps(state({ phase: "reading", read: 1200, selection: chosen }), h());
+    expect([reading.order, reading.reversed]).toEqual(["supporters", true]);
+    const partial = controlsProps(state({ phase: "partial", read: 1200, selection: chosen }), h());
+    expect([partial.order, partial.reversed]).toEqual(["supporters", true]);
   });
   it("the press, the read's progress with Stop, and the three refusals", () => {
     const handlers = h();
@@ -67,10 +67,41 @@ describe("the row's props (013 H9)", () => {
     p.lines![0]!.action!.onPress(new Event("click"));
     expect(handlers.onClear).toHaveBeenCalled();
   });
-  it("016: the development build offers Your scenes; without it the four orders stay", () => {
-    const p = controlsProps(state({ scenes: true }), h());
-    expect(p.orders!.map((o) => o.label)).toEqual(["Purchase order", "Supporters", "Bought by fans you follow", "Random", "Your scenes"]);
-    expect(p.orders![4]!.names).toEqual({ forward: "Closest to your scenes first", reversed: "Furthest from your scenes first" });
-    expect(controlsProps(state(), h()).orders!.length).toBe(4);
+  describe("026: Your taste", () => {
+    const tasteSel = { ...DEFAULT_COLL_SELECTION, order: "taste" as const };
+    const read = { read: 60, complete: true, shown: 60, count: 60 };
+    it("is offered where the build has a server, by one name with its two directions; without it the four orders stay", () => {
+      const p = controlsProps(state({ taste: { state: "idle", scored: 0, of: 0 } }), h());
+      expect(p.orders!.map((o) => o.label)).toEqual(["Purchase order", "Supporters", "Bought by fans you follow", "Random", "Your taste"]);
+      expect(p.orders![4]!.names).toEqual({ forward: "Closest to your taste first", reversed: "Furthest from your taste first" });
+      expect(controlsProps(state(), h()).orders!.length).toBe(4);
+    });
+    it("AC-4: with the grid in Supporters order and Your taste pressed, the mark stays on Supporters and the row says it is sorting, until the scores land", () => {
+      const asking = controlsProps(state({ ...read, selection: tasteSel, applied: { order: "supporters", reversed: true }, taste: { state: "asking", scored: 0, of: 60 } }), h());
+      expect([asking.order, asking.reversed]).toEqual(["supporters", true]);
+      expect(texts(asking)).toEqual([["Sorting by your taste…", null]]);
+      expect(asking.status).toBe("60 of 60 shown");
+      const landed = controlsProps(state({ ...read, selection: { ...tasteSel, reversed: true }, applied: { order: "taste", reversed: true }, taste: { state: "sorted", scored: 48, of: 60 } }), h());
+      expect([landed.order, landed.reversed]).toEqual(["taste", true]);
+      expect(landed.status).toBe("Sorted by your taste, 48 of 60 scored · 60 of 60 shown");   // AC-3: a sort over a few of many does not pass for a sort of all
+      expect(texts(landed)).toEqual([]);
+    });
+    it("States: none scored, not connected, nothing built yet and the server away each say their own line, the last with Try again; the mark stays on the order the grid is in", () => {
+      const at = (st: "sorted" | "not-connected" | "none" | "away" | "too-many", handlers = h()) => controlsProps(state({ ...read, selection: tasteSel, applied: { order: "purchase", reversed: false }, taste: { state: st, scored: 0, of: 60 } }), handlers);
+      expect(texts(at("sorted"))).toEqual([["Nothing here has a score yet.", null]]);
+      expect(texts(at("not-connected"))).toEqual([["Your taste needs the Bandpass server.", null]]);
+      expect(texts(at("none"))).toEqual([["Your taste is built overnight. Nothing to sort by yet.", null]]);
+      expect(texts(at("too-many"))).toEqual([["Your taste: the server did not answer", "Try again"]]);
+      const handlers = h(); const away = at("away", handlers);
+      expect(texts(away)).toEqual([["Your taste: the server did not answer", "Try again"]]);
+      expect(away.order).toBe("purchase"); expect(away.status).toBe("60 of 60 shown");
+      away.lines![0]!.action!.onPress(new Event("click"));
+      expect(handlers.onTaste).toHaveBeenCalledTimes(1);
+    });
+    it("until the collection is read the row shows Purchase order and offers the read, as for any order that needs all of it", () => {
+      const p = controlsProps(state({ selection: tasteSel, phase: "press", taste: { state: "idle", scored: 0, of: 0 } }), h());
+      expect(p.order).toBe("purchase");
+      expect(texts(p)).toEqual([["Your taste needs the whole collection", "Read all 3,918 to sort"]]);
+    });
   });
 });

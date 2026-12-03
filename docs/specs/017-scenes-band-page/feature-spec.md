@@ -2,6 +2,8 @@
 
 Status: built 2026-10-19 at the person's request, extending 016. Development build only: the scores come from the laptop.
 
+> **Superseded by 026 slice A (built 2026-12-03):** Your scenes is no longer an order on a band's or a label's page; the row offers Bandcamp's order, Random and Your taste, wherever the build has a server (`docs/specs/026-sort-by-taste/`).
+
 ## Why
 
 016 sorts a fan's collection by the person's co-purchase scenes. The person wants the same on a band's or a label's own page (011's subdomain grid). There a label's catalogue can run to hundreds of releases, and only a few of them sit in the person's niches.

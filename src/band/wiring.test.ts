@@ -161,7 +161,7 @@ describe("startBandPage (011 A8)", () => {
     const seeds = [0.11, 0.77];
     const spy = vi.spyOn(Math, "random").mockImplementation(() => seeds.shift() ?? 0.5);
     handles = startBandPage(document, { enabled: true, background: false }, { fanId: FAN, origin: ORIGIN }, (p) => p, { connect: () => port as never, near: () => "near", trusted: () => true,
-      scenes: async () => new Map() });
+      taste: { offered: true, load: vi.fn(async () => "done" as const) } });
     await tick();
     const host = document.querySelector<HTMLElement>("[data-bandpass='fc-row']")!;
     const radio = (name: string) => [...rowShadow(host)!.querySelectorAll<HTMLElement>("[role='radio']")].find((b) => (b.getAttribute("aria-label") ?? b.textContent)?.includes(name))!;
@@ -180,36 +180,108 @@ describe("startBandPage (011 A8)", () => {
     expect([...grid.children]).toEqual(before);
   });
 
-  it("017: Your scenes moves the grid's own cards into the person's scene order, and stop puts every node back", async () => {
-    const grid = findMusicGrid(document)!;
-    const before = [...grid.children];
-    handles = startBandPage(document, { enabled: true, background: false }, { fanId: FAN, origin: ORIGIN }, (p) => p, { connect: () => port as never, near: () => "near", trusted: () => true,
-      scenes: async () => new Map([[3301830414, 0.95], [1428626305, 0.1]]) });
-    await tick();
-    const host = document.querySelector<HTMLElement>("[data-bandpass='fc-row']")!;
-    const scenesButton = [...rowShadow(host)!.querySelectorAll<HTMLElement>("[role='radio']")].find((b) => b.textContent?.includes("Your scenes"))!;
-    scenesButton.click();
-    await tick();
-    const keys = () => [...grid.querySelectorAll("li[data-item-id]")].map((li) => li.getAttribute("data-item-id"));
-    // The shown cards: closest first, then the other scored album, the unscored track last; the featured release's hidden copy stays put.
-    expect(keys()).toEqual(["album-4166876003", "album-3301830414", "album-1428626305", "track-1203017367", "album-55", "package-66"]);
-    handles.stop(); handles = null;
-    expect([...grid.children]).toEqual(before);
-    expect(document.querySelector("[data-bandpass='fc-row']")).toBeNull();
-  });
+  describe("026 A9: Your taste on a band's or a label's page", () => {
+    type Pending = { keys: string[]; onScores: (s: ReadonlyMap<string, number>) => void; end: (how: string) => void; signal?: AbortSignal };
+    let asks: Pending[];
+    const taste = (offered = true) => ({ offered, load: vi.fn((keys: readonly string[], onScores: (s: ReadonlyMap<string, number>) => void, o?: { signal?: AbortSignal }) => new Promise<string>((resolve) => { asks.push({ keys: [...keys], onScores, end: resolve, ...(o?.signal ? { signal: o.signal } : {}) }); })) });
+    beforeEach(async () => { asks = []; await fakeBrowser.storage.local.set({ settings: { enabled: true, background: false, recommend: true, buyAtMinimum: true } }); });
+    const begin = async (t = taste()) => { handles = startBandPage(document, { enabled: true, background: false }, { fanId: FAN, origin: ORIGIN }, (p) => p, { connect: () => port as never, near: () => "near", trusted: () => true, taste: t as never }); await tick(); return t; };
+    const rowHost = () => document.querySelector<HTMLElement>("[data-bandpass='fc-row']");
+    const rowText = () => rowShadow(rowHost()!)!.textContent ?? "";
+    const radios = () => [...rowShadow(rowHost()!)!.querySelectorAll<HTMLElement>("[role='radio']")];
+    const radio = (name: string) => radios().find((b) => (b.getAttribute("aria-label") ?? b.textContent ?? "").includes(name) || (b.textContent ?? "").includes(name))!;
+    /** The orders by name, without the chosen one's direction mark. */
+    const labels = () => radios().map((b) => (b.textContent ?? "").replace(/[^A-Za-z' ]/g, "").trim());
+    const settle = () => new Promise((r) => setTimeout(r, 250));   // the grid's observer waits 150 ms before it looks again
+    const chosen = () => { const b = radios().find((x) => x.getAttribute("aria-checked") === "true"); return b?.getAttribute("aria-label") ?? b?.textContent ?? ""; };
+    const keys = () => [...findMusicGrid(document)!.querySelectorAll("li[data-item-id]")].map((x) => x.getAttribute("data-item-id"));
+    const PAGE = ["album-4166876003", "album-1428626305", "track-1203017367", "album-3301830414", "album-55", "package-66"];
 
-  it("006: the row says nothing about the scenes until Your scenes is chosen, then why there are none: not built yet, or no answer", async () => {
-    const rowText = () => rowShadow(document.querySelector<HTMLElement>("[data-bandpass='fc-row']")!)!.textContent ?? "";
-    const press = async () => { [...rowShadow(document.querySelector<HTMLElement>("[data-bandpass='fc-row']")!)!.querySelectorAll<HTMLElement>("[role='radio']")].find((b) => b.textContent?.includes("Your scenes"))!.click(); await tick(); };
-    const before = [...findMusicGrid(document)!.children];
-    for (const [answer, line] of [["none", "No scenes yet. The server builds them overnight."], [null, "Your scenes did not load: the service did not answer"]] as const) {
-      handles = startBandPage(document, { enabled: true, background: false }, { fanId: FAN, origin: ORIGIN }, (p) => p, { connect: () => port as never, near: () => "near", trusted: () => true, scenes: async () => answer });
+    it("the row offers Bandcamp's order, Random and Your taste; a press asks for the grid's keys and keeps Bandcamp's order and its mark while it asks; the cards move when the scores land; a second press reverses without asking; Bandcamp's order puts every node back", async () => {
+      const grid = findMusicGrid(document)!; const before = [...grid.children];
+      const t = await begin();
+      expect(labels()).toEqual(["Bandcamp's order", "Random", "Your taste"]);
+      expect(keys()).toEqual(PAGE);
+      radio("Your taste").click(); await tick();
+      expect(t.load).toHaveBeenCalledTimes(1);
+      expect(asks[0]!.keys).toEqual(["a1428626305", "t1203017367", "a3301830414"]);   // the grid's shown cards; the featured release's hidden copy is not one
+      expect(chosen()).toBe("Bandcamp's order"); expect(keys()).toEqual(PAGE); expect(rowText()).toContain("Sorting by your taste…");
+      asks[0]!.onScores(new Map([["a3301830414", 950], ["a1428626305", 100]])); await tick();
+      // The shown cards: closest first, then the other scored album, the unscored track last; the featured release's hidden copy stays put.
+      expect(keys()).toEqual(["album-4166876003", "album-3301830414", "album-1428626305", "track-1203017367", "album-55", "package-66"]);
+      expect(chosen()).toBe("Closest to your taste first");
+      asks[0]!.end("done"); await tick();
+      expect(rowText()).toContain("Sorted by your taste, 2 of 3 scored"); expect(rowText()).not.toContain("Sorting by your taste…");
+      radio("taste").click(); await tick();
+      expect(t.load).toHaveBeenCalledTimes(1);
+      expect(chosen()).toBe("Furthest from your taste first");
+      expect(keys()).toEqual(["album-4166876003", "album-1428626305", "album-3301830414", "track-1203017367", "album-55", "package-66"]);   // the unscored still last
+      radio("Bandcamp's order").click(); await tick();
+      expect([...grid.children]).toEqual(before);
+      radio("Your taste").click(); await tick();
+      handles!.stop(); handles = null;
+      expect([...grid.children]).toEqual(before); expect(rowHost()).toBeNull();
+    });
+    it("AC-15: a play from the grid in taste order carries band@026; in Bandcamp's order, band", async () => {
+      await begin();
+      const press = async () => { li("album-3301830414").querySelector("div.art img")!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 })); await tick(10); return port.last<{ origin?: string; run: Array<{ key: string }> }>("play"); };
+      expect((await press()).origin).toBe("band");
+      radio("Your taste").click(); await tick();
+      asks[0]!.onScores(new Map([["a3301830414", 950], ["a1428626305", 100]])); asks[0]!.end("done"); await tick(); await settle();
+      const play = await press();
+      expect(play.origin).toBe("band@026");
+      expect(play.run.map((r) => r.key)).toEqual(["a4166876003", "a3301830414", "a1428626305", "t1203017367"]);   // the run follows the drawn order
+    });
+    it("cards the grid gains while it is sorted are asked for and sorted in", async () => {
+      const t = await begin();
+      radio("Your taste").click(); await tick();
+      asks[0]!.onScores(new Map([["a3301830414", 950], ["a1428626305", 100]])); asks[0]!.end("done"); await tick();
+      const more = li("album-1428626305").cloneNode(true) as HTMLElement;
+      more.setAttribute("data-item-id", "album-777"); for (const el of more.querySelectorAll("[data-bandpass]")) el.remove();
+      const a = more.querySelector("a"); if (a) a.setAttribute("href", "/album/another");
+      findMusicGrid(document)!.append(more);
+      await settle();
+      expect(t.load).toHaveBeenCalledTimes(2);
+      expect(asks[1]!.keys).toContain("a777");
+      asks[1]!.onScores(new Map([["a3301830414", 950], ["a1428626305", 100], ["a777", 999]])); asks[1]!.end("done"); await tick();
+      expect(keys().filter((k) => k !== "album-4166876003").slice(0, 4)).toEqual(["album-777", "album-3301830414", "album-1428626305", "track-1203017367"]);
+      expect(rowText()).toContain("3 of 4 scored");
+    });
+    it("States: the row says nothing of taste until it is chosen; then nothing built yet, not connected and the server away each say their line, the last with Try again; Bandcamp's order stands and its mark stays; another order pressed while asking drops the answer", async () => {
+      const before = [...findMusicGrid(document)!.children];
+      const t = await begin();
+      expect(rowText()).not.toMatch(/taste…|overnight|did not answer|needs the Bandpass/);
+      for (const [why, line] of [["none", "Your taste is built overnight. Nothing to sort by yet."], ["not-connected", "Your taste needs the Bandpass server."], ["away", "Your taste: the server did not answer"]] as const) {
+        radio("Your taste").click(); await tick();
+        asks.at(-1)!.end(why); await tick();
+        expect(rowText()).toContain(line); expect(chosen()).toBe("Bandcamp's order");
+        expect([...findMusicGrid(document)!.children]).toEqual(before);
+      }
+      const n = t.load.mock.calls.length;
+      [...rowShadow(rowHost()!)!.querySelectorAll("button")].find((b) => b.textContent === "Try again")!.click(); await tick();
+      expect(t.load).toHaveBeenCalledTimes(n + 1);
+      asks.at(-1)!.onScores(new Map()); asks.at(-1)!.end("done"); await tick();
+      expect(rowText()).toContain("Nothing here has a score yet."); expect(chosen()).toBe("Bandcamp's order");
+      radio("Your taste").click(); await tick();
+      radio("Random").click(); await tick();
+      expect(asks.at(-1)!.signal?.aborted).toBe(true);
+      const shuffled = keys();
+      asks.at(-1)!.onScores(new Map([["a3301830414", 950]])); asks.at(-1)!.end("cancelled"); await tick();
+      expect(keys()).toEqual(shuffled); expect(chosen()).toBe("Random order");
+    });
+    it("a build with no server draws no row; with Recommendations off the row does not offer Your taste, and comes to offer it when the switch goes on; nothing is asked meanwhile", async () => {
+      const before = [...findMusicGrid(document)!.children];
+      const none = await begin(taste(false));
+      expect(rowHost()).toBeNull(); expect(none.load).not.toHaveBeenCalled();
+      handles!.stop(); handles = null;
+      await fakeBrowser.storage.local.set({ settings: { enabled: true, background: false, recommend: false, buyAtMinimum: true } });
+      const off = await begin();
+      expect(labels()).toEqual(["Bandcamp's order", "Random"]);
+      expect(off.load).not.toHaveBeenCalled(); expect([...findMusicGrid(document)!.children]).toEqual(before);
+      await fakeBrowser.storage.local.set({ settings: { enabled: true, background: false, recommend: true, buyAtMinimum: true } });
       await tick();
-      expect(rowText()).not.toMatch(/scenes yet|did not load|Loading/);
-      await press();
-      expect(rowText()).toContain(line);
-      expect([...findMusicGrid(document)!.children]).toEqual(before);   // Bandcamp's order stands
-      handles.stop(); handles = null;
-    }
+      expect(labels()).toEqual(["Bandcamp's order", "Random", "Your taste"]);
+      expect(off.load).not.toHaveBeenCalled();
+    });
   });
 });

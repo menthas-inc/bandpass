@@ -15,6 +15,8 @@ export const LOCAL_ORIGIN = "local@1";
 export const BAND_ORIGIN = "band";
 export const DISCOVER_ORIGIN = "discover";
 /** The person's own collection or wishlist, or another fan's page, read off the address at the time of the play. */
+/** 026 AC-15: a play from a list in taste order carries the list's own origin with this spec's number: `band@026`, `collection@026`, `fan@026`, `feed@026` (Like this has its own, 027). */
+export const TASTE_ORIGIN = "@026";
 export const fanPageOrigin = (ownPage: boolean, pathname: string): "collection" | "wishlist" | "fan" => (!ownPage ? "fan" : /\/wishlist\/?$/.test(pathname) ? "wishlist" : "collection");
 
 

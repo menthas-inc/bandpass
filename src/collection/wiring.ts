@@ -21,6 +21,9 @@ import { newSeed } from "../shuffle";
 import { mountStandIn } from "./grid";
 import { planRead, readCollection, type ReadPlan } from "./read";
 import { DEFAULT_COLL_SELECTION, isDefaultCollSelection, rankCollection, type CollFilter, type CollOrder, type CollRanked, type CollSelection } from "./rank";
+import { TASTE, loadTaste, tasteKey, tasteOffered } from "../taste/client";
+import { getSettings, onSettingsChanged } from "../storage/settings";
+import type { TasteWhy } from "../sync/lists";
 import { getCollSelection, onCollSelectionChanged, setCollSelection } from "./selection";
 import { autoFansInHour, dropCopy, noteAutoRead, readCopy, sweepCopies, touchCopy, type CollectionCopy, type CollectionItem } from "./store";
 
@@ -36,8 +39,8 @@ export interface CollectionDeps {
   fetchPage?(pageFanId: number, cursor: string | null): Promise<Result<CollectionPage>>;
   underLease?<T>(fn: () => Promise<Result<T>>): Promise<Result<T>>;
   buyers?: Omit<BuyersDeps, "onProgress" | "onEnd">;
-  /** 016: the person's scene percentiles by album id, for Your scenes (development build); null when the laptop did not answer. */
-  scenes?(): Promise<Map<number, number> | null | "none">;
+  /** 026: Your taste: whether this build offers it (it has a server), and the ask over the worker's port; tests hand in a fake. */
+  taste?: { offered: boolean; load: typeof loadTaste };
 }
 export interface CollectionHandle { stop(): void }
 
@@ -124,29 +127,67 @@ export function startCollection(d: CollectionDeps): CollectionHandle {
     if (stopped) return;
     try {
       row.render(controlsProps({
-        selection, scenes: Boolean(d.scenes), count, read: phase === "reading" ? readCount : items.length, complete, shown: ranked?.shown ?? items.length, counts: ranked?.counts ?? null, phase,
+        selection, applied, ...(tasteOn() ? { taste: { state: taste.state, scored: scoredCount(), of: items.length } } : {}), count, read: phase === "reading" ? readCount : items.length, complete, shown: ranked?.shown ?? items.length, counts: ranked?.counts ?? null, phase,
         buyers: buyers ? { running: buyers.running, done: buyers.done, of: buyers.of } : null, knownLists: ranked?.knownLists ?? 0, announce,
       }, {
         onOrder: (id, e) => gate(() => pressOrder(id))(e), onFilter: (id, on, e) => gate(() => pressFilter(id, on))(e),
         onRead: gate(() => { void decide(true); }), onStop: gate(() => { reading?.abort(); }),
         onBuyers: gate(() => { void askBuyers(); }), onStopBuyers: gate(() => { void buyers?.run?.stop(); }),
         onClear: gate(() => setSelection({ ...selection, filters: { ...DEFAULT_COLL_SELECTION.filters } }, true)),
+        onTaste: gate(() => { void askTaste(); }),
       }));
     } catch (e) { debug(`row render failed: ${(e as Error).name}`); }
   };
 
-  // 016: the scene scores load once a visit; until then (or if the laptop does not answer) every item is unknown to Your scenes.
-  let scenes: Map<number, number> | undefined; let scenesFailed = false; let scenesNone = false;
-  const rankCtx = () => ({ owned, heard, followedFans, lists, ...(scenes ? { scenes } : {}) });
-  const headingFor = (r: CollRanked<CollectionPageItem>) => `${n(r.shown)} of ${n(items.length)}, sorted by ${ORDER_NAMES[selection.order][selection.reversed ? "reversed" : "forward"].toLowerCase()}${selection.order !== "scenes" ? "" : scenesNone ? "; no scenes yet, the server builds them overnight" : scenesFailed ? "; your scenes did not load" : ""}`;
+  // ---- 026: Your taste ----
+  const tasteDeps = d.taste ?? { offered: tasteOffered(), load: loadTaste };
+  /** Offered in a build with a server while Recommendations is on (026, switch-off): off, no row offers it and nothing is asked. */
+  let recommend = false;
+  const tasteOn = () => tasteDeps.offered && recommend;
+  /** The scores so far (the worker holds them for the night; nothing of them is stored here), and where the ask stands. */
+  const taste: { scores: ReadonlyMap<string, number>; state: "idle" | "asking" | "sorted" | TasteWhy; ctl: AbortController | null } = { scores: new Map(), state: "idle", ctl: null };
+  /** AC-4: the order the grid is in. Any other order is applied as it is chosen; Your taste when its scores land, so until then the mark and the grid stay as they were. */
+  let applied: { order: CollOrder; reversed: boolean } = { order: "purchase", reversed: false };
+  const effective = (): CollSelection => ({ ...selection, order: applied.order, reversed: applied.reversed });
+  const scoredCount = () => items.reduce((c, i) => c + (taste.scores.has(tasteKey(i)) ? 1 : 0), 0);
+  /** After the selection changed: what the grid is in now. True when Your taste was chosen and is still to be asked for. */
+  const settle = (): boolean => {
+    if (selection.order !== "taste" || !tasteOn()) {
+      taste.ctl?.abort(); taste.ctl = null; if (taste.state !== "sorted") taste.state = "idle";
+      // A build with no server does not offer the order; a stored choice of it draws the list's own (States).
+      applied = selection.order === "taste" ? { order: "purchase", reversed: false } : { order: selection.order, reversed: selection.reversed };
+      return false;
+    }
+    if (applied.order === "taste") { applied = { order: "taste", reversed: selection.reversed }; return false; }
+    return items.length > 0 && taste.state !== "asking";
+  };
+  /** One ask for everything held, by the keys the scores are looked up by. The list stays as it is until scores land, and where none do (BP-1). */
+  const askTaste = async () => {
+    if (stopped || !tasteOn() || !items.length || selection.order !== "taste") return;
+    taste.ctl?.abort(); const ctl = new AbortController(); taste.ctl = ctl; taste.state = "asking"; announce = TASTE.asking; renderRow();
+    const mine = () => !stopped && taste.ctl === ctl && !ctl.signal.aborted;
+    const end = await tasteDeps.load(items.map(tasteKey), (s) => {
+      if (!mine()) return;
+      taste.scores = new Map(s);
+      if (taste.scores.size && selection.order === "taste") { applied = { order: "taste", reversed: selection.reversed }; apply(); }
+    }, { signal: ctl.signal }).catch((): "away" => "away");
+    if (!mine()) return;
+    taste.ctl = null;
+    if (end === "cancelled") { taste.state = "idle"; return; }
+    if (end === "done") { taste.state = "sorted"; announce = scoredCount() ? TASTE.sorted(scoredCount(), items.length) : TASTE.noneScored; }
+    else { taste.state = end; announce = TASTE.failed(end); }
+    apply(scoredCount() && end === "done" ? "head" : undefined);
+  };
+  const rankCtx = () => ({ owned, heard, followedFans, lists, taste: taste.scores });
+  const headingFor = (r: CollRanked<CollectionPageItem>) => `${n(r.shown)} of ${n(items.length)}, sorted by ${ORDER_NAMES[applied.order][applied.reversed ? "reversed" : "forward"].toLowerCase()}${applied.order === "taste" ? `; ${n(scoredCount())} of ${n(items.length)} scored` : ""}`;
 
   /** Ranks what is held and puts the right grid up: Bandcamp's for purchase order with no filter, Bandpass's otherwise. Fenced: a throw gives Bandcamp's grid back. */
   function apply(focus?: "head" | "host" | "end"): void {
     if (stopped) return;
     try {
-      ranked = rankCollection(items, rankCtx(), selection);
+      ranked = rankCollection(items, rankCtx(), effective());
       // Only with something read: Bandcamp's grid is never swapped for an empty block while a read runs (live pass 2026-10-15).
-      const wantStandIn = !isDefaultCollSelection(selection) && items.length > 0;
+      const wantStandIn = !isDefaultCollSelection(effective()) && items.length > 0;
       if (wantStandIn) {
         const shown = ranked.ordered.slice(0, shownCount);
         const rest = ranked.ordered.length - shown.length;
@@ -154,7 +195,7 @@ export function startCollection(d: CollectionDeps): CollectionHandle {
         standIn.show(shown, { moreLabel: rest > 0 ? `Show ${n(Math.min(rest, SCHEDULER.fanCollShowStep))} more` : null, heading: headingFor(ranked), ...(f ? { focus: f } : {}) });
         standInUp = true;
         const r = ranked;
-        d.fan.setStandIn({ cards: () => standIn.cards(), box: () => standIn.box(), following: (k) => r.following.get(k) }, fanItems(shown));
+        d.fan.setStandIn({ cards: () => standIn.cards(), box: () => standIn.box(), following: (k) => r.following.get(k), ...(applied.order === "taste" ? { taste: true as const } : {}) }, fanItems(shown));
       } else if (standInUp) {
         standIn.hide({ focus: focus === "host" });
         standInUp = false;
@@ -169,23 +210,27 @@ export function startCollection(d: CollectionDeps): CollectionHandle {
   }
 
   const setSelection = (s: CollSelection, byPerson: boolean) => {
-    const wasDefault = isDefaultCollSelection(selection);
+    const wasDefault = isDefaultCollSelection(effective());
     selection = s;
+    const asks = settle();
     shownCount = SCHEDULER.fanCollShowStep;
-    const next = rankCollection(items, rankCtx(), s);
-    const nowDefault = isDefaultCollSelection(s);
-    announce = `${ORDER_NAMES[s.order][s.reversed ? "reversed" : "forward"]}${items.length ? `, ${n(next.shown)} shown` : ""}`;
+    const next = rankCollection(items, rankCtx(), effective());
+    const nowDefault = isDefaultCollSelection(effective());
+    announce = asks ? TASTE.asking : `${ORDER_NAMES[applied.order][applied.reversed ? "reversed" : "forward"]}${items.length ? `, ${n(next.shown)} shown` : ""}`;
     // In the press phase the announcement says what the order is waiting for (UX review).
-    if (!items.length && !nowDefault && phase === "press") announce = `${announce}. ${count !== undefined ? `Read all ${n(count)} to sort` : "Read the whole collection to sort"}`;
+    if (!items.length && !isDefaultCollSelection(s) && phase === "press") announce = `${announce}. ${count !== undefined ? `Read all ${n(count)} to sort` : "Read the whole collection to sort"}`;
     void setCollSelection(viewer, s);
     apply(byPerson && wasDefault !== nowDefault ? (nowDefault ? "host" : "head") : undefined);
-    if (!items.length && !nowDefault && phase !== "reading") void decide(false);
+    if (!items.length && !isDefaultCollSelection(s) && phase !== "reading") void decide(false);
+    if (asks) void askTaste();
   };
-  if (d.scenes) void d.scenes().catch(() => null).then((m) => { if (stopped) return; if (m === "none") scenesNone = true; else if (m) scenes = m; else scenesFailed = true; apply(); });
   const pressOrder = (id: CollOrder) => {
     // Random pressed, or pressed again, draws a new shuffle; the others flip (2026-11-10).
+    // 026: Your taste pressed again before it was ever applied (it was asking, or could not answer) asks again; it reverses only what is on screen.
     const next = id === "random" ? { ...selection, order: id, reversed: false, seed: newSeed() }
+      : id === "taste" && applied.order !== "taste" ? { ...selection, order: id, reversed: false }
       : id === selection.order ? { ...selection, reversed: !selection.reversed } : { ...selection, order: id, reversed: false };
+    if (id === "taste" && applied.order !== "taste" && selection.order === "taste") { void askTaste(); return; }
     const asks = id === "following" && selection.order !== "following";
     setSelection(next, true);
     if (asks) void askBuyers();
@@ -255,6 +300,8 @@ export function startCollection(d: CollectionDeps): CollectionHandle {
     debug(`read ${out.state}, ${items.length} items, complete ${complete}`);
     await loadLists();
     apply();
+    // 026: what was just read is asked for too, when Your taste is the chosen order (keys already held are answered from the worker's memory).
+    if (selection.order === "taste" && items.length) void askTaste();
   };
 
   /** On arrival and on the press: what the copy, the count and the hour allow. `copy` is the one the start already read. */
@@ -288,15 +335,19 @@ export function startCollection(d: CollectionDeps): CollectionHandle {
     try {
       await sweepCopies(now());
       selection = await getCollSelection(viewer);
+      recommend = await getSettings().then((s) => s.enabled && s.recommend).catch(() => false);
       const summary = await collection(viewer).catch(() => null);
       if (summary) { for (const k of summary.owned) owned.add(k); wishlisted = new Set(summary.wishlisted); followedFans = new Set(summary.following); }
       const copy = await readCopy(pageFan, now());
       if (copy) { items = copy.items as CollectionPageItem[]; complete = copy.complete; await touchCopy(pageFan, now()); await loadLists(); }
+      const asks = settle();
       apply();
+      if (asks) void askTaste();
       await decide(false, copy);
     } catch (e) { debug(`start failed: ${(e as Error).name}`); }
   })();
-  cleanups.push(onCollSelectionChanged(viewer, (s) => { if (JSON.stringify(s) !== JSON.stringify(selection)) { selection = s; apply(); } }));
+  cleanups.push(onSettingsChanged((s) => { const on = s.enabled && s.recommend; if (on === recommend) return; recommend = on; const asks = settle(); apply(); if (asks) void askTaste(); }));
+  cleanups.push(onCollSelectionChanged(viewer, (s) => { if (JSON.stringify(s) !== JSON.stringify(selection)) { selection = s; const asks = settle(); apply(); if (asks) void askTaste(); } }));
   // The collection tab shown later (the page opened on the wishlist) starts the read that waited; another tab or a search stops one in flight.
   cleanups.push(observeGrids(container, () => {
     if (stopped) return;
@@ -307,7 +358,7 @@ export function startCollection(d: CollectionDeps): CollectionHandle {
   return {
     stop() {
       stopped = true;
-      reading?.abort();
+      reading?.abort(); taste.ctl?.abort();
       void buyers?.run?.stop();
       for (const c of cleanups.splice(0)) { try { c(); } catch { /* best effort */ } }
       try { standIn.unmount(); } catch { /* fine */ }
