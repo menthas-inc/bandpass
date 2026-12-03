@@ -1,6 +1,7 @@
 package dev.bandpass.feed
 
 import dev.bandpass.data.RecRow
+import dev.bandpass.play.TrackRef
 import dev.bandpass.sync.HeardSync
 import dev.bandpass.sync.SyncState
 import dev.bandpass.sync.Wire
@@ -49,6 +50,9 @@ data class RecStanding(val note: String?, val list: Boolean, val retry: Boolean 
  * the same rows (020's Like this). The order is the list's own.
  */
 object Recs {
+    /** Each row's lead track, in the list's order; a play started from the list is logged with the list's code [origin] (021 AC-8). */
+    fun refs(rows: List<RecRow>, origin: String): List<TrackRef> = rows.map { TrackRef(it.bandId, it.type, it.itemId, it.trackId, it.title, it.artist, it.artId, lead = true, origin = origin) }
+
     fun view(rows: List<RecRow>, sel: RecSelection, facts: RecFacts): RecView {
         val drawable = rows.filter { it.drawable }
         val left = drawable.filter { it.key !in facts.mine && it.key !in facts.hidden }

@@ -171,7 +171,8 @@ object Wire {
     /**
      * A fan's list (ml/local/recs.py writes it), or null when it is of another shape, holds more than the server ever sends,
      * or was built for another fan: nothing of such an answer is used. A field this phone does not know is ignored, and an
-     * album's own fields are optional: one without its words is kept, and simply cannot be drawn.
+     * album's own fields are optional: one without its words is kept, and simply cannot be drawn. An item is an album, or with
+     * a track and no album a track sold on its own (025 AC-18); one with neither is another shape.
      */
     fun recs(text: String, fan: Long): RecsPage? = runCatching {
         val o = Json.parseToJsonElement(text).jsonObject
@@ -179,15 +180,19 @@ object Wire {
         val items = (o["items"] as? JsonArray)?.takeIf { it.size <= MAX_RECS } ?: return null
         val id = { e: JsonElement? -> number(e)?.takeIf { it > 0 } ?: 0L }
         val word = { e: JsonElement?, max: Int -> (e as? JsonPrimitive)?.takeIf { it.isString }?.content?.let { words(it, max) }.orEmpty() }
-        // An album listed twice is drawn once, where it first stands: a list is keyed by album.
+        // An item listed twice is drawn once, where it first stands: a list is keyed by item.
         RecsPage(id(o["built_at"]), items.mapIndexed { i, e ->
             val item = e as? JsonObject ?: return null
+            // No album, or a positive whole number: an album id of any other kind is another shape, not a track.
+            val album = item["album_id"].let { if (it == null || it is JsonNull) 0L else number(it)?.takeIf { n -> n > 0 } ?: return null }
+            val track = id(item["track_id"])
+            if (album == 0L && track == 0L) return null
             RecRow(
-                rank = i + 1, albumId = id(item["album_id"]).takeIf { it > 0 } ?: return null, bandId = id(item["band_id"]),
-                title = word(item["title"], TEXT), artist = word(item["artist"], TEXT), artId = id(item["art_id"]), trackId = id(item["track_id"]),
+                rank = i + 1, albumId = album, bandId = id(item["band_id"]),
+                title = word(item["title"], TEXT), artist = word(item["artist"], TEXT), artId = id(item["art_id"]), trackId = track,
                 reason = word((item["reasons"] as? JsonArray)?.firstOrNull(), REASON), isNew = bool(item["new"]) == true,
             )
-        }.distinctBy { it.albumId })
+        }.distinctBy { it.key })
     }.getOrNull()
     private const val REASON = 120
 
@@ -229,14 +234,22 @@ object Wire {
         val raw = (o["items"] as? JsonArray)?.takeIf { it.size <= MAX_LIKE } ?: return null
         val items = raw.mapNotNull(::likeItem).distinctBy { it.key }
         if (raw.isNotEmpty() && items.isEmpty()) return null
-        LikePage(builtAt * 1000, version, count(o["known"]) ?: return null, count(o["looked"]) ?: return null, bool(o["thin"]) ?: return null, items)
+        // 027 AC-10: the server's own words for what it answered. Not there for an artist or a label; of another shape, the answer is no answer.
+        val seed = o["seed"]?.let { s ->
+            val named = s as? JsonObject ?: return null
+            (word(named, "title")?.takeIf { it.isNotEmpty() } ?: return null) to (word(named, "artist") ?: return null)
+        }
+        LikePage(builtAt * 1000, version, count(o["known"]) ?: return null, count(o["looked"]) ?: return null, bool(o["thin"]) ?: return null, items, seed?.first.orEmpty(), seed?.second.orEmpty())
     }.getOrNull()
+
+    /** A word of a Like this answer: "" when absent, cleaned and cut when a string no longer than any the server sends, null for anything else. */
+    private fun word(o: JsonObject, name: String): String? = o[name].let { if (it == null) "" else (it as? JsonPrimitive)?.takeIf { p -> p.isString && p.content.length <= WORD_MAX }?.content?.let { s -> words(s, TEXT) } }
 
     private fun likeItem(e: JsonElement): LikeItem? {
         val o = e as? JsonObject ?: return null
         // Absent, or a positive whole number: anything else is another shape. 0 stands for absent.
         val id = { name: String -> o[name].let { if (it == null) 0L else number(it)?.takeIf { n -> n > 0 } } }
-        val word = { name: String -> o[name].let { if (it == null) "" else (it as? JsonPrimitive)?.takeIf { p -> p.isString && p.content.length <= WORD_MAX }?.content?.let { s -> words(s, TEXT) } } }
+        val word = { name: String -> word(o, name) }
         return LikeItem(
             type = text(o["type"])?.takeIf { it == "a" || it == "t" } ?: return null, id = id("id")?.takeIf { it > 0 } ?: return null,
             title = word("title")?.takeIf { it.isNotEmpty() } ?: return null, artist = word("artist") ?: return null,
@@ -282,8 +295,11 @@ sealed interface RecsAnswer {
 data class LikeItem(val type: String, val id: Long, val title: String, val artist: String, val band: Long, val label: Long, val art: Long, val track: Long, val fans: Long, val k: Long) {
     val key get() = "$type$id"
 }
-/** [builtAt]: the night's, in milliseconds. [known]: the seed's buyers the archive holds; [looked]: the fans walked, 0 on a set walk. [thin]: the phone may improve it (AC-9). */
-data class LikePage(val builtAt: Long, val version: String, val known: Long, val looked: Long, val thin: Boolean, val items: List<LikeItem>)
+/**
+ * [builtAt]: the night's, in milliseconds. [known]: the seed's buyers the archive holds; [looked]: the fans walked, 0 on a set walk. [thin]: the phone may improve it (AC-9).
+ * [seedTitle], [seedArtist]: the server's own words for what it answered (027 AC-10, AC-12), "" when it gave none: an artist or a label, or a server from before them.
+ */
+data class LikePage(val builtAt: Long, val version: String, val known: Long, val looked: Long, val thin: Boolean, val items: List<LikeItem>, val seedTitle: String = "", val seedArtist: String = "")
 /** What the server said to a Like this ask: its list, or which of the reasons there is none (AC-14, AC-26). */
 sealed interface Liked {
     data class Ok(val page: LikePage) : Liked

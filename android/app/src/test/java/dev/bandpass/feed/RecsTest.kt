@@ -40,6 +40,22 @@ class RecsTest {
         assertEquals(5, Recs.view(rows, RecSelection(newToMe = true), RecFacts()).shown)
     }
 
+    /** 025 AC-19: a track sold on its own is heard, hidden and played by its own key, as a track anywhere else is. */
+    @Test fun aTrackRowIsLeftOutHeardHiddenAndPlayedAsATrack() {
+        val album = RecRow(1, 9, 7, "Album", "A", 55, 90, "a reason", false)
+        val single = RecRow(2, 0, 8, "Single", "B", 56, 9, "a reason", false)
+        val both = listOf(album, single)
+        assertEquals(listOf("a9", "t9"), Recs.view(both, RecSelection(), RecFacts()).rows.map { it.row.key })
+        assertEquals(listOf("a9"), Recs.view(both, RecSelection(), RecFacts(hidden = setOf("t9"))).rows.map { it.row.key })     // Not for me, by the track's key
+        assertEquals(listOf("a9"), Recs.view(both, RecSelection(), RecFacts(mine = setOf("t9"))).rows.map { it.row.key })
+        assertEquals(listOf(false, true), Recs.view(both, RecSelection(), RecFacts(heard = setOf("t9"))).rows.map { it.heard })
+        assertTrue(dev.bandpass.sync.Wire.sendable(dev.bandpass.sync.Hidden("item", single.key)))                              // the set takes it
+        val refs = Recs.refs(both, "local@1")
+        assertEquals(dev.bandpass.play.TrackRef(7, "a", 9, 90, "Album", "A", 55, lead = true, origin = "local@1"), refs[0])
+        assertEquals(dev.bandpass.play.TrackRef(8, "t", 9, 9, "Single", "B", 56, lead = true, origin = "local@1"), refs[1])
+        assertEquals(listOf("a9", "t9"), refs.map { it.releaseKey })                                                            // what the heard mark and the playing row go by
+    }
+
     @Test fun theThreeEmptyStatesAreToldApart() {
         assertEquals(RecEmpty.NoList, Recs.view(listOf(row(1, title = "")), RecSelection(), RecFacts()).empty)
         assertEquals(RecEmpty.NothingLeft, Recs.view(listOf(row(1)), RecSelection(), RecFacts(hidden = setOf("a101"))).empty)

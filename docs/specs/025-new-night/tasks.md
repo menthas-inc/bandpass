@@ -102,9 +102,13 @@ independent read of it, and the person's yes. A task that spends on Modal says s
   no album is kept whole (today it is dropped whole: the red); the item's key is `t<id>`.
   `src/recommend/wiring.test.ts`: it draws as a track card, plays the track, and its More like this, Not for me,
   heard and owned marks use that key. *(AC-18, AC-19)*
-- [ ] **4.2 · The phone takes a track item.** `SyncTest`: `recs` returns the page with such an item (today null);
-  two tracks are two rows; an album and a track with the same number are two rows. The row plays and takes Not for
-  me. *(AC-19)*
+- [x] **4.2 · The phone takes a track item.** *(Corrected against the Kotlin, 2026-12-03: there is no `SyncTest`;
+  the list's tests are `RecsSyncTest` and `RecsTest`. `RecRow` keeps its columns, so there is no migration: a row
+  with no album id is the track sold on its own, and its key, type and id follow from that. The plays were built
+  in `MainActivity`, out of a test's reach, so they move to `Recs.refs`.)* `RecsSyncTest`: `Wire.recs` returns the
+  page with such an item (today null); two tracks are two rows; an album and a track with the same number are two
+  rows; an item with neither id is still no page. `RecsTest`: the row is left out, heard and hidden by its own key
+  (`t<id>`), which the Not for me set takes, and `Recs.refs` plays it as a track. *(AC-19)*
 - [ ] **4.3 · The night emits them behind the setting.** `selfcheck`: with `LIST_TRACKS=1` a ranked stand-alone track
   is an item with `track_id`, its own words and no `album_id`, and `closed()` passes it; without, it is dropped
   before the 200. *(AC-18, AC-20)*

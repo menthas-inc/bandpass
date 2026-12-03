@@ -191,6 +191,24 @@ class RecsSyncTest {
         assertEquals("A B C", page.rows[1].title)
     }
 
+    /** 025 AC-18, AC-19: an item with a track and no album is a track sold on its own. One such item used to cost the whole list. */
+    @Test fun aTrackSoldOnItsOwnIsARowOfItsOwn() {
+        val page = Wire.recs("""{"fan_id":1,"items":[
+            {"album_id":5,"band_id":7,"title":"Album","artist":"A","track_id":50},
+            {"track_id":5,"band_id":8,"title":"Single","artist":"B","art_id":56,"reasons":["why"]},
+            {"album_id":null,"track_id":6,"band_id":8,"title":"Other single"},
+            {"track_id":5,"band_id":8,"title":"Single again"}]}""", 1)
+        assertEquals(listOf("a5", "t5", "t6"), page?.rows?.map { it.key })     // an album and a track with one number are two rows; a track twice is one
+        assertEquals(RecRow(2, 0, 8, "Single", "B", 56, 5, "why", false), page!!.rows[1])
+        assertTrue(page.rows.all { it.drawable })
+        // Neither id: another shape, and no page, as an item with no album was.
+        assertNull(Wire.recs("""{"fan_id":1,"items":[{"band_id":7,"title":"Nothing"}]}""", 1))
+        assertNull(Wire.recs("""{"fan_id":1,"items":[{"album_id":5},{"album_id":null,"track_id":0}]}""", 1))
+        // An album id that is there and is not one is another shape too, never a track.
+        assertNull(Wire.recs("""{"fan_id":1,"items":[{"album_id":"5","track_id":9}]}""", 1))
+        assertNull(Wire.recs("""{"fan_id":1,"items":[{"album_id":0,"track_id":9}]}""", 1))
+    }
+
     @Test fun aStandingWrittenBeforeTheseFieldsStillReads() {
         assertEquals(SyncState(9, 4), Json.decodeFromString(SyncState.serializer(), """{"fanId":9,"heardSeq":4}"""))
         assertTrue(SyncState(9).recsTag.isEmpty())

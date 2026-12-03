@@ -1,6 +1,7 @@
 package dev.bandpass.ui
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -263,6 +264,19 @@ class ScreensTest {
     @Test fun theFeedCardsCountHasItsSeparator() {
         compose.setContent { HomeScreen(HomeState("Updated 12 min ago", 1466, emptyList(), owned = 1, wished = 2), {}, {}, {}) }
         compose.onNodeWithText("1,466 unheard").assertIsDisplayed()
+    }
+
+    /** 027 AC-11: Home's row to the links, under Following; absent with no link (and the app hands it none without a token). */
+    @Test fun homeOffersRecentListsUnderFollowingOnlyWhenThereIsOne() {
+        var recent by mutableStateOf(3)
+        var opened = 0
+        compose.setContent { HomeScreen(HomeState("Updated 12 min ago", 14, emptyList(), owned = 1, wished = 2, following = 7, recent = recent), {}, {}, {}, onRecent = { opened++ }) }
+        val row = compose.onNode(androidx.compose.ui.test.hasText("Recent lists") and androidx.compose.ui.test.hasClickAction())
+        row.assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick(); assertEquals(1, opened)
+        compose.onNodeWithText("3").assertIsDisplayed()
+        assertTrue(row.fetchSemanticsNode().boundsInRoot.top >= compose.onNode(androidx.compose.ui.test.hasText("Following") and androidx.compose.ui.test.hasClickAction()).fetchSemanticsNode().boundsInRoot.bottom)
+        recent = 0
+        assertTrue(compose.onAllNodesWithText("Recent lists").fetchSemanticsNodes().isEmpty())
     }
 
     /** 021 AC-1: the For you card under the Feed card: the note, the count line, Play For you; the note alone with no list; nothing when not connected. */

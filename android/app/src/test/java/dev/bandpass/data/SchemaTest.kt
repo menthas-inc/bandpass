@@ -85,6 +85,19 @@ class SchemaTest {
             }
             db.query("SELECT COUNT(*) FROM action_queue").use { c -> assertTrue(c.moveToFirst()); assertEquals(0, c.getInt(0)) }
         }
-        assertEquals(7, Db.VERSION)
+    }
+
+    /** 027: v7's rows come through whole and the Like this links start empty (the phone's real data is at v7). */
+    @Test fun v7RowsSurviveIntoV8() {
+        helper.createDatabase("s", 7).use {
+            it.execSQL("INSERT INTO rec (rank, albumId, bandId, title, artist, artId, trackId, reason, isNew) VALUES (1, 100, 7, 'Album', 'Artist', 55, 5, 'why', 0)")
+            it.execSQL("INSERT INTO listen (`key`, at, seconds, outcome, origin, album, duration) VALUES ('t5', 9, 42, 'ended', 'local@1', 'a100', 200)")
+        }
+        helper.runMigrationsAndValidate("s", 8, true).use { db ->
+            db.query("SELECT albumId, title, trackId FROM rec WHERE rank = 1").use { c -> assertTrue(c.moveToFirst()); assertEquals(100L, c.getLong(0)); assertEquals("Album", c.getString(1)); assertEquals(5L, c.getLong(2)) }
+            db.query("SELECT album FROM listen WHERE `key` = 't5'").use { c -> assertTrue(c.moveToFirst()); assertEquals("a100", c.getString(0)) }
+            db.query("SELECT COUNT(*) FROM like_link").use { c -> assertTrue(c.moveToFirst()); assertEquals(0, c.getInt(0)) }
+        }
+        assertEquals(8, Db.VERSION)
     }
 }

@@ -78,12 +78,28 @@ A6) and on 025 serving vectors.
 
 **Phone**
 
-- [ ] **A10 · Read `MainActivity.kt`'s like route, `ui/Recs.kt`, `ui/Screens.kt` and `feed/Like.kt` whole** and
+- [x] **A10 · Read `MainActivity.kt`'s like route, `ui/Recs.kt`, `ui/Screens.kt` and `feed/Like.kt` whole** and
   correct A11 to A13 before their first test.
-- [ ] **A11 · The table.** A Room migration test: `like_link`, twenty rows, a seed asked again moves up.
-- [ ] **A12 · A screen a list.** The route takes the record's id; two lists on the stack keep their own scroll and
-  each heading takes focus on arrival; Back asks again.
-- [ ] **A13 · Home's row.** Recent lists under Following; absent with no link or no token.
+  *(Read 2026-12-03. What the code has that the tasks did not: the list, its filters and its press live in one
+  process-wide holder, `Liking`, not in the screen; a shared or pasted link opens its screen before Bandcamp's
+  search has named the seed; `RecList` keys its place and its focus on the heading; the wire is `Wire.likePage` in
+  `sync/Sync.kt`; `App()` has no test, so what the navigation does is A14's.)*
+- [x] **A11 · The table and the words.** `SchemaTest`: v7's rows come through into v8 and `like_link` starts empty.
+  `LikeLinksTest` (Room in memory): twenty rows at most, newest first; a seed asked again moves up and keeps its
+  id, an artist or a label being the same seed by its band id whatever its newest releases are by then; a link
+  looked up after its screen opened takes that screen's id; a record is listed only once it has words; it reads
+  back as the seed it was asked by. `LikeSyncTest`: the answer's `seed` words are read, cleaned and cut; a `seed`
+  of another shape is no answer; an answer with none is an answer. `LikeTest`: the heading is the answer's words
+  when it has them, the phone's own when it has none (an artist, a label, a server from before A1).
+- [x] **A12 · A screen a list.** The route is `like/{id}`, the record's id. `Liking` holds the one list in memory with
+  the id it is for: a screen whose id that is not (Back to a list under another, a screen restored) asks again
+  from its record, and one whose record is gone leaves. `LikeScreenTest`: `RecsState.key`, the back-stack entry,
+  keys the place and the focus: two keys keep their own place, a new key's heading takes focus, and a heading
+  renamed under one key (the answer's words landing) does not take it again. Two lists on the stack and Back
+  asking again are not under a unit test (A14).
+- [x] **A13 · Home's row.** `ScreensTest`: Recent lists under Following with its count, absent at zero
+  (`MainActivity` hands it zero with no token). `RecentScreen`: a row a link with its title, artist and age, 48 dp,
+  and a press opens it. No Clear on the phone: AC-11 asks for the links, and Clear with Undo is AC-10's.
 - [ ] **A14 · [H] On the device.**
 
 ## B · The order (AC-14, AC-15, AC-21)

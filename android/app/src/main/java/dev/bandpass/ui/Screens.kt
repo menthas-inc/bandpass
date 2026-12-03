@@ -82,6 +82,8 @@ data class HomeState(
     val owned: Int, val wished: Int, val following: Int = 0, val playlists: Int = 0,
     /** Spec 021: the For you card, or null while the phone is not connected to the server. */
     val forYou: ForYouCard? = null,
+    /** Spec 027 AC-11: how many Like this links the phone holds; the row is drawn from one up, and never without a token. */
+    val recent: Int = 0,
 )
 
 /**
@@ -93,7 +95,7 @@ data class ForYouCard(val note: String?, val count: String?, val covers: List<St
 @Composable
 fun HomeScreen(
     s: HomeState, onFeed: () -> Unit, onPlayFeed: () -> Unit, onAdmin: () -> Unit, onOwned: () -> Unit = {}, onWishlist: () -> Unit = {}, onFollowing: () -> Unit = {}, onSearch: () -> Unit = {},
-    onPlaylists: () -> Unit = {}, onForYou: () -> Unit = {}, onPlayForYou: () -> Unit = {},
+    onPlaylists: () -> Unit = {}, onForYou: () -> Unit = {}, onPlayForYou: () -> Unit = {}, onRecent: () -> Unit = {},
 ) {
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = bottomRoom()) {
         item {
@@ -125,14 +127,20 @@ fun HomeScreen(
                 CountTile(R.drawable.ic_playlist_add, "Playlists", s.playlists, Modifier.weight(1f), onPlaylists)
             }
         }
-        item {
-            // Following: the artists and labels the person follows (feature spec items 3 and 8).
-            Row(pad.padding(top = 12.dp).fillMaxWidth().defaultMinSize(minHeight = sz("row")).clip(rad("card")).background(Tide.surface1)
-                .clickable(role = Role.Button, onClick = onFollowing).padding(horizontal = 16.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
-                Text("Following", style = t("rowTitle"), modifier = Modifier.weight(1f))
-                Text("%,d".format(s.following), style = t("count"), color = Tide.textMuted)
-            }
-        }
+        // Following: the artists and labels the person follows (feature spec items 3 and 8).
+        item { CountRow("Following", s.following, onFollowing) }
+        // Spec 027 AC-11: the links to the last Like this lists, drawn as Following is; not there with none.
+        if (s.recent > 0) item { CountRow("Recent lists", s.recent, onRecent) }
+    }
+}
+
+/** Home's row for a page with a count: Following, and the Like this links. */
+@Composable
+private fun CountRow(name: String, count: Int, onClick: () -> Unit) {
+    Row(pad.padding(top = 12.dp).fillMaxWidth().defaultMinSize(minHeight = sz("row")).clip(rad("card")).background(Tide.surface1)
+        .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+        Text(name, style = t("rowTitle"), modifier = Modifier.weight(1f))
+        Text("%,d".format(count), style = t("count"), color = Tide.textMuted)
     }
 }
 

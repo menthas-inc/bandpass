@@ -140,6 +140,9 @@ import dev.bandpass.feed.Recs
 import dev.bandpass.play.Origins
 import dev.bandpass.ui.ForYouCard
 import dev.bandpass.ui.RecList
+import dev.bandpass.ui.RecentScreen
+import dev.bandpass.data.LikeLinks
+import kotlinx.coroutines.flow.update
 import dev.bandpass.ui.RecsState
 import dev.bandpass.bandcamp.Collectors
 import dev.bandpass.bandcamp.SeedLink
@@ -210,6 +213,7 @@ internal object Shared {
 
 /**
  * Spec 020: the Like this list and its press, held for the process (see LikeList's shortcut), so a rotation keeps both. Never synced, never stored.
+ * Spec 027: one list, the last one asked for, with the link record it is for ([LikeList.id]); a screen of another record asks again.
  */
 internal object Liking {
     val list = MutableStateFlow<LikeList?>(null)
@@ -434,7 +438,7 @@ private fun App() {
     val hiddenItems by negatives.items.collectAsState(emptySet())
     val hiddenCount by negatives.count.collectAsState(0)
     /** A list row's lead track; a play started from the list is logged with the list's code (AC-8). */
-    fun recRefs(from: List<RecRow>, origin: String = Origins.FOR_YOU) = from.map { TrackRef(it.bandId, "a", it.albumId, it.trackId, it.title, it.artist, it.artId, lead = true, origin = origin) }
+    fun recRefs(from: List<RecRow>, origin: String = Origins.FOR_YOU) = Recs.refs(from, origin)
     /** Clear, after its question: every device's set goes with the next sync. */
     fun clearHidden() { scope.launch { negatives.clear(connected?.fanId); Bandpass.syncNow(context) } }
     /** Not for me: stored at once, then the notice with Undo, as an add to a playlist has; a second hide replaces the first one's notice. */
@@ -473,55 +477,76 @@ private fun App() {
     suspend fun buyersOf(type: String, id: Long): Got<List<Long>> =
         db.cache().buyers(listOf("$type$id")).firstOrNull()?.fanIds?.split(',')?.mapNotNull { it.toLongOrNull() }?.takeIf { it.isNotEmpty() }?.let { Got.Ok(it) }
             ?: when (val r = Collectors.fetch(Bandpass.press(app), type, id, pages = 1)) { is Got.Ok -> Got.Ok(r.value.fanIds); is Got.Fail -> r }
-    suspend fun askLike(seed: LikeSeed) {
-        // Retry keeps that seed's last list under its line; another seed starts with none.
-        Liking.list.value = (Liking.list.value?.takeIf { it.seed == seed } ?: LikeList(seed.heading, seed)).copy(asking = Like.ASKING, line = null, retry = false)
+    // Spec 027: the links to the last twenty requests. A list is asked for again each time; only its link is kept.
+    val links = remember { LikeLinks(db) }
+    val recent by links.listed.collectAsState(emptyList())
+    /** The list in memory, changed only while it is still [id]'s: an ask that another overtook writes nothing. */
+    fun put(id: String, f: (LikeList) -> LikeList) = Liking.list.update { if (it?.id == id) f(it) else it }
+    /** [id]: the link record the list is for. */
+    suspend fun askLike(id: String, seed: LikeSeed) {
         val owned = db.mine().flow().first().filter { it.owned }.mapTo(HashSet()) { it.key }
         val hidden = negatives.items.first()
         // The person's own id never goes up with a seed's buyers: the token's fan, which is the logged-in one, known even before Bandcamp is first asked who is logged in (security review).
         val me = settings.sync.first()?.fanId ?: Bandpass.fan()
         val out = Like.ask(seed, me, like = { s, b -> Bandpass.sync(app).like(s, b) }, buyers = { type, id -> buyersOf(type, id) },
-            cut = { Like.rows(it, seed, owned, hidden) }, onThin = { Liking.list.value = Liking.list.value?.copy(asking = Like.THIN) })
-        Liking.list.value = when (out) {
-            is LikeOutcome.Listed -> { Liking.owned.value = owned; LikeList(seed.heading, seed, asking = null, rows = out.rows, builtAt = out.builtAt, origin = out.origin) }
-            is LikeOutcome.None -> Liking.list.value?.copy(asking = null, line = Like.line(out), retry = out.retry)
+            cut = { Like.rows(it, seed, owned, hidden) }, onThin = { put(id) { it.copy(asking = Like.THIN) } })
+        when (out) {
+            is LikeOutcome.Listed -> {
+                // The answer's own words for what it answered name the link and head the list (027 AC-10, AC-12); with none, the phone's own.
+                val named = seed.named(out.title, out.artist)
+                links.named(id, named.title, named.artist)
+                Liking.owned.value = owned
+                put(id) { LikeList(named.heading, seed, asking = null, rows = out.rows, builtAt = out.builtAt, origin = out.origin, id = id) }
+            }
+            is LikeOutcome.None -> put(id) { it.copy(asking = null, line = Like.line(out), retry = out.retry) }
             // Bandcamp would not give the buyer list: its own words, a pause's or a changed answer's (the States).
-            is LikeOutcome.Unread -> Liking.list.value?.copy(asking = null, retry = false,
-                line = if (out.failure == Failure.Shape) Like.BUYERS_CHANGED else statusText(statusOf(out.failure), Like.line(LikeOutcome.None.NotEnough)!!))
+            is LikeOutcome.Unread -> put(id) { it.copy(asking = null, retry = false,
+                line = if (out.failure == Failure.Shape) Like.BUYERS_CHANGED else statusText(statusOf(out.failure), Like.line(LikeOutcome.None.NotEnough)!!)) }
         }
     }
-    /** One press at a time; the list screen opens at once, on the press's own line, and back from it leaves it (one entry, never two). */
-    fun openLike(block: suspend () -> Unit) {
-        Liking.job?.cancel(); expanded = false; queueOpen = false
+    /** One ask at a time: [first] is the list in memory from here on, and whatever was being asked stops. */
+    fun ask(first: LikeList, block: suspend () -> Unit) {
+        Liking.job?.cancel(); Liking.list.value = first
         Liking.job = Bandpass.scope.launch { block() }
-        if (route?.destination?.route != "like") nav.navigate("like") { launchSingleTop = true; popUpTo("like") { inclusive = true } }
     }
-    /** Offered only while a token is there (AC-26): with none every surface is handed null, and draws nothing. */
-    val likeThis: ((LikeSeed) -> Unit)? = if (connected == null) null else { seed -> if (seed.seeds.isNotEmpty()) openLike { askLike(seed) } }
-    /** A shared or pasted link (AC-23): found with Bandcamp's search at the press pace, three calls at most, then asked like any seed. */
-    fun likeLink(link: SeedLink) = openLike {
-        fun say(line: String, retry: Boolean = false) { Liking.list.value = LikeList("Like this", null, link, asking = null, line = line, retry = retry) }
+    /** Each list is its own screen on the back stack, at its record's id (027 AC-11); the one on top is not opened twice. */
+    fun show(id: String) { expanded = false; queueOpen = false; nav.navigate("like/$id") { launchSingleTop = true } }
+    /** The record's list, asked for now. Retry keeps that seed's last list under its line; another seed starts with none. */
+    fun startLike(id: String, seed: LikeSeed) =
+        ask((Liking.list.value?.takeIf { it.id == id && it.seed == seed } ?: LikeList(seed.heading, seed, id = id)).copy(asking = Like.ASKING, line = null, retry = false)) { askLike(id, seed) }
+    /** Offered only while a token is there (AC-26): with none every surface is handed null, and draws nothing. The screen opens at once, on the press's own line. */
+    val likeThis: ((LikeSeed) -> Unit)? = if (connected == null) null else { seed -> if (seed.seeds.isNotEmpty()) scope.launch { val id = links.asked(seed); startLike(id, seed); show(id) } }
+    /**
+     * A shared or pasted link (AC-23): found with Bandcamp's search at the press pace, three calls at most, then asked like any seed.
+     * [id]: its screen's, open at once on the lookup's own line; the record is written once the search has named the seed.
+     */
+    fun likeLink(link: SeedLink, id: String = LikeLinks.newId()) {
+        fun say(line: String, retry: Boolean = false) = put(id) { LikeList("Like this", null, link, asking = null, line = line, retry = retry, id = id) }
         fun failed(f: Failure) = when (f) {
             Failure.Shape -> say(Like.SEARCH_CHANGED)
             else -> say(statusText(statusOf(f), Like.LOOKUP_FAILED) ?: Like.LOOKUP_FAILED, retry = f !is Failure.Paused && f != Failure.LoggedOut)
         }
-        Liking.list.value = LikeList("Like this", null, link, asking = Like.LOOKING)
-        val hit = when (val r = Search.lookup(Bandpass.press(app), link)) {
-            is Got.Fail -> { failed(r.failure); return@openLike }
-            is Got.Ok -> r.value ?: run { say(if (link.kind == "b") Like.ARTIST_MISS else Like.MISS); return@openLike }
-        }
-        val seed = when (hit.kind) {
-            Search.Kind.Album -> LikeSeed.release("a", hit.id, 0, hit.name, hit.bandName)
-            Search.Kind.Track -> LikeSeed.release("t", hit.id, hit.albumId, hit.name, hit.bandName)
-            else -> {
-                // An artist or a label is asked by its releases: one discography read, kept as the artist's page keeps it.
-                val read = BandStore(db).band(Bandpass.press(app), hit.bandId)
-                val band = read.band?.takeIf { it.releases.isNotEmpty() }
-                if (band == null) { read.failure?.let { failed(it) } ?: say(Like.NO_RELEASES); return@openLike }
-                LikeSeed.band(band)
+        ask(LikeList("Like this", null, link, asking = Like.LOOKING, id = id)) {
+            val hit = when (val r = Search.lookup(Bandpass.press(app), link)) {
+                is Got.Fail -> { failed(r.failure); return@ask }
+                is Got.Ok -> r.value ?: run { say(if (link.kind == "b") Like.ARTIST_MISS else Like.MISS); return@ask }
             }
+            val seed = when (hit.kind) {
+                Search.Kind.Album -> LikeSeed.release("a", hit.id, 0, hit.name, hit.bandName)
+                Search.Kind.Track -> LikeSeed.release("t", hit.id, hit.albumId, hit.name, hit.bandName)
+                else -> {
+                    // An artist or a label is asked by its releases: one discography read, kept as the artist's page keeps it.
+                    val read = BandStore(db).band(Bandpass.press(app), hit.bandId)
+                    val band = read.band?.takeIf { it.releases.isNotEmpty() }
+                    if (band == null) { read.failure?.let { failed(it) } ?: say(Like.NO_RELEASES); return@ask }
+                    LikeSeed.band(band)
+                }
+            }
+            links.asked(seed, id)
+            put(id) { LikeList(seed.heading, seed, id = id) }
+            askLike(id, seed)
         }
-        askLike(seed)
+        show(id)
     }
     // Text shared from another app: read once. Anything that is not a link is answered in one sentence that does not repeat it.
     LaunchedEffect(Unit) {
@@ -573,7 +598,9 @@ private fun App() {
                 }
                 HomeScreen(
                     HomeState(FeedModel.age(prefs.refreshedAt, System.currentTimeMillis(), feedStatus == Status.Loading), items.count { !Ranking.heard(it.key, it.albumId, heardSet) },
-                        items.take(3).map { TrackRef.artUrl(it.artId, 16) }, mine.count { it.owned }, mine.count { !it.owned }, followed.size, allPlaylists.size, forYou),
+                        items.take(3).map { TrackRef.artUrl(it.artId, 16) }, mine.count { it.owned }, mine.count { !it.owned }, followed.size, allPlaylists.size, forYou,
+                        // 027 AC-11: the links are offered only while a token is there, as Like this is.
+                        recent = if (connected == null) 0 else recent.size),
                     onForYou = { nav.navigate("foryou") },
                     onPlayForYou = { play(recRefs(recs.rows.map { it.row }), "Playing from For you", recs.rows.firstOrNull()?.row?.key ?: "foryou") },
                     onFeed = { nav.navigate("feed") },
@@ -581,8 +608,14 @@ private fun App() {
                     onAdmin = { nav.navigate("admin") },
                     onOwned = { nav.navigate("collection/Owned") }, onWishlist = { nav.navigate("collection/Wishlist") },
                     onFollowing = { nav.navigate("following") }, onSearch = { nav.navigate("search") },
-                    onPlaylists = { nav.navigate("collection/Playlists") },
+                    onPlaylists = { nav.navigate("collection/Playlists") }, onRecent = { nav.navigate("recent") },
                 )
+            }
+            // Spec 027 AC-11: the links to the last Like this lists. Opening one asks the server again, as a press does.
+            composable("recent") {
+                val ask = likeThis
+                if (ask == null) { LaunchedEffect(Unit) { nav.popBackStack() }; return@composable }
+                RecentScreen(recent, System.currentTimeMillis(), onBack = { nav.popBackStack() }, onOpen = { ask(LikeLinks.seed(it)) })
             }
             composable("feed") {
                 val items by db.feed().all().collectAsState(emptyList())
@@ -660,40 +693,51 @@ private fun App() {
                 val standing = Recs.standing(state, view.drawable, System.currentTimeMillis())
                 RecList(
                     RecsState("For you", standing, view, selection, hiddenCount),
-                    heart = { r -> WithShare(r.title, { share(TrackRef(r.bandId, "a", r.albumId, r.trackId, r.title, r.artist, lead = true)) }) { heartOf(r.key, "a", r.albumId, r.bandId, r.title)() } },
+                    heart = { r -> WithShare(r.title, { share(TrackRef(r.bandId, r.type, r.itemId, r.trackId, r.title, r.artist, lead = true)) }) { heartOf(r.key, r.type, r.itemId, r.bandId, r.title)() } },
                     playing = playingKey, starting = starting,
                     onBack = { nav.popBackStack() }, onRetry = { scope.launch { Bandpass.sync(context).list() } },
                     onSelect = { f -> scope.launch { settings.recSelection(f(selection)) } },
-                    onOpen = { r -> nav.navigate("album/a/${r.albumId}/${r.bandId}?track=${r.trackId}") },
+                    onOpen = { r -> nav.navigate("album/${r.type}/${r.itemId}/${r.bandId}?track=${r.trackId}") },
                     onPlay = { r -> play(recRefs(view.rows.map { it.row }.dropWhile { it.key != r.key }), "Playing from For you", r.key) },
-                    onQueue = { r -> addToQueue("a", r.albumId, r.bandId, r.title, Origins.FOR_YOU) },
+                    onQueue = { r -> addToQueue(r.type, r.itemId, r.bandId, r.title, Origins.FOR_YOU) },
                     onMarkHeard = { r -> scope.launch { db.play().heard(listOf(dev.bandpass.data.Heard(r.key, System.currentTimeMillis()))) } },
                     // A set made as another fan takes no hide (AC-15), so its rows do not swipe.
                     onHide = if (state.negOther) null else { r -> hide(r) }, onClearHidden = { clearHidden() },
-                    onLike = likeThis?.let { ask -> { r -> ask(LikeSeed.release("a", r.albumId, 0, r.title, r.artist)) } },
+                    onLike = likeThis?.let { ask -> { r -> ask(LikeSeed.release(r.type, r.itemId, 0, r.title, r.artist)) } },
                 )
             }
             // Spec 020 slice B: Like this. 021's list screen under the seed's own heading; drawing it asks Bandcamp for nothing.
-            composable("like") {
-                val l = like
-                if (l == null) { LaunchedEffect(Unit) { nav.popBackStack() }; return@composable }
+            // Spec 027 AC-11: each list is its own screen, at its link record's id.
+            composable("like/{id}") { entry ->
+                val id = entry.arguments!!.getString("id")!!
+                // Nothing of a list is kept (027 AC-6): the one in memory is the last one asked for. A screen it is not for (Back to a
+                // list under another, a screen restored) asks the server again from its record; with the record or the token gone, it leaves.
+                LaunchedEffect(id) {
+                    if (Liking.list.value?.id == id) return@LaunchedEffect
+                    val link = links.one(id)?.takeIf { settings.sync.first() != null }
+                    if (link == null) nav.popBackStack() else startLike(id, LikeLinks.seed(link))
+                }
+                // This screen's own list, held on its way out too, when the one in memory is already the next screen's.
+                val own = remember { arrayOfNulls<LikeList>(1) }
+                like?.takeIf { it.id == id }?.let { own[0] = it }
+                val l = own[0] ?: return@composable
                 val state = connected
                 val playingKey = player?.ref?.releaseKey
                 val view = recsView(l.rows, likeSelection, likeOwned, playingKey)
                 RecList(
-                    RecsState(l.heading, Like.standing(l, view.total, System.currentTimeMillis()), view, likeSelection, hiddenCount, announce = true),
-                    heart = { r -> WithShare(r.title, { share(TrackRef(r.bandId, "a", r.albumId, r.trackId, r.title, r.artist, lead = true)) }) { heartOf(r.key, "a", r.albumId, r.bandId, r.title)() } },
+                    RecsState(l.heading, Like.standing(l, view.total, System.currentTimeMillis()), view, likeSelection, hiddenCount, announce = true, key = entry.id),
+                    heart = { r -> WithShare(r.title, { share(TrackRef(r.bandId, r.type, r.itemId, r.trackId, r.title, r.artist, lead = true)) }) { heartOf(r.key, r.type, r.itemId, r.bandId, r.title)() } },
                     playing = playingKey, starting = starting,
                     onBack = { nav.popBackStack() },
-                    onRetry = { val s = l.seed; val link = l.link; if (s != null) openLike { askLike(s) } else if (link != null) likeLink(link) },
+                    onRetry = { val s = l.seed; val link = l.link; if (s != null) startLike(id, s) else if (link != null) likeLink(link, id) },
                     onSelect = { f -> Liking.selection.value = f(likeSelection) },
-                    onOpen = { r -> nav.navigate("album/a/${r.albumId}/${r.bandId}?track=${r.trackId}") },
+                    onOpen = { r -> nav.navigate("album/${r.type}/${r.itemId}/${r.bandId}?track=${r.trackId}") },
                     // A play from the list is logged with the server's ranking version (AC-20).
                     onPlay = { r -> play(recRefs(view.rows.map { it.row }.dropWhile { it.key != r.key }, l.origin), "Playing from Like this", r.key) },
-                    onQueue = { r -> addToQueue("a", r.albumId, r.bandId, r.title, l.origin) },
+                    onQueue = { r -> addToQueue(r.type, r.itemId, r.bandId, r.title, l.origin) },
                     onMarkHeard = { r -> scope.launch { db.play().heard(listOf(dev.bandpass.data.Heard(r.key, System.currentTimeMillis()))) } },
                     onHide = if (state == null || state.negOther) null else { r -> hide(r) }, onClearHidden = { clearHidden() },
-                    onLike = likeThis?.let { ask -> { r -> ask(LikeSeed.release("a", r.albumId, 0, r.title, r.artist)) } },
+                    onLike = likeThis?.let { ask -> { r -> ask(LikeSeed.release(r.type, r.itemId, 0, r.title, r.artist)) } },
                 )
             }
             composable("collection/{tab}") { entry ->

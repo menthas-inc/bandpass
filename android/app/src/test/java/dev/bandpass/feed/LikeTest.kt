@@ -35,6 +35,28 @@ class LikeTest {
         assertEquals("Like Single by Tirzah", LikeSeed.release("t", 6, 0, "Single", "Tirzah", album = "Somewhere").heading)
     }
 
+    /** 027 AC-12: the heading is the answer's own words for what it answered; with none (an artist, a label, an older server) the phone's own stand. */
+    @Test fun theHeadingTakesTheAnswersWordsWhenItHasThem() {
+        val track = LikeSeed.release("t", 6, 100, "Gravity", "Tirzah")
+        assertEquals("Like Colourgrade by Tirzah", track.named("Colourgrade", "Tirzah").heading)
+        assertEquals(track.seeds, track.named("Colourgrade", "Tirzah").seeds)                // what is asked by does not move
+        assertEquals("Like Colourgrade", track.named("Colourgrade", "").heading)
+        assertEquals(track, track.named("", "Tirzah"))
+        val warp = LikeSeed.band(Band(9, "Warp Records", "", 0, Bands.Kind.Label, emptyList(), listOf(BandRelease("a1", "a", 1, "R", "Warp", 0, 9, 1))))
+        assertEquals(warp, warp.named("R", "Warp"))                                          // a set's name is the phone's own lookup's
+        // A record opened again before any answer named it has ids and no words.
+        assertEquals("Like this", LikeSeed("", "", listOf("a" to 100L)).heading)
+    }
+
+    @Test fun theListCarriesTheAnswersWordsForTheSeed() = runTest {
+        val a = Asks(listOf(Liked.Ok(page(listOf(item(1))).copy(seedTitle = "Colourgrade", seedArtist = "Tirzah"))))
+        val got = a.run(seed) as LikeOutcome.Listed
+        assertEquals("Colourgrade" to "Tirzah", got.title to got.artist)
+        // A thin seed: the words of the answer whose list is drawn.
+        val thin = Asks(listOf(Liked.Ok(page(listOf(item(1)), thin = true).copy(seedTitle = "First")), Liked.Ok(page(listOf(item(2))).copy(seedTitle = "Second"))), mapOf(100L to listOf(7L, 8L)))
+        assertEquals("Second", (thin.run(seed) as LikeOutcome.Listed).title)
+    }
+
     // ---- what stands over the list (AC-25, AC-26) ----
     @Test fun whatStandsOverTheListFollowsThePress() {
         val utc = java.time.ZoneOffset.UTC; val day = 86_400_000L
