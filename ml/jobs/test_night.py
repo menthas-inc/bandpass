@@ -58,7 +58,7 @@ def put(rel, text):
     p = os.path.join(D, rel); os.makedirs(os.path.dirname(p), exist_ok=True)
     with open(p, "w") as f: f.write(text)
 opt = lambda k: a[a.index(k) + 1]
-kind = {"build.py": "build", "recs.py": a[0] if a else "", "scenes.py": "scenes", "like_index.py": "like"}[name]
+kind = {"build.py": "build", "recs.py": a[0] if a else "", "scenes.py": "scenes", "like_index.py": "like", "cg.py": a[0] if a else ""}[name]
 with open(os.path.join(CTL, "ran"), "a") as f: f.write(json.dumps([kind, a, {k: v for k, v in os.environ.items()}]) + "\n")
 print("a step prints A Secret Title")
 if os.path.exists(os.path.join(CTL, "fail")) and open(os.path.join(CTL, "fail")).read() == kind: raise ValueError("A Secret Title")
@@ -85,6 +85,9 @@ elif kind == "train":
     if not os.path.exists(os.path.join(CTL, "half")): put("recs/model/eval.json", json.dumps({"release": "v12", "cutoff": "2026-10-26", "val_fans": 3000, "fans_sha": "abc", "recall100": {"model": 10.9, "blend": 4.7}, "serve": "model"}))
     put("seen.json", json.dumps(sorted(os.listdir(os.path.join(D, "dataset")))))
 elif kind == "like": put("like/index.db", "index")
+elif kind == "vectors":
+    w = os.path.join(D, "cg/weights.safetensors")
+    if os.path.exists(w): put("vectors/vectors.db", "vectors of " + open(w).read())
 '''
 
 
@@ -136,7 +139,7 @@ class Asked(Base):
 class Whole(Base):
     def test_a_night_reads_the_ask_and_nothing_else(self):
         self.seed(); self.put_ask(); self.assertEqual(self.run_night(), 0, self.said)
-        self.assertEqual(self.steps(), ["build", "predict", "scenes", "like"])
+        self.assertEqual(self.steps(), ["build", "predict", "scenes", "like", "vectors"])
         build = self.ran()[0]
         self.assertEqual([build[1][build[1].index(k) + 1] for k in ("--person", "--upto", "--version")], ["5", "1999", "v12"])
         self.assertEqual(self.ran()[1][1], ["predict", "--fans", "5,900,77"])
@@ -174,10 +177,10 @@ class Whole(Base):
 
     def test_the_run_is_accounted_for(self):
         self.put_ask(); self.run_night(); r = self.work.json(f"runs/{RUN}/report.json")
-        self.assertEqual([r[k] for k in ("run", "kind", "upto", "version", "model", "outcome")], [RUN, "night", 1999, 12, None, "ok"]); self.assertEqual([s["name"] for s in r["steps"]], ["build", "predict", "scenes", "like"])
+        self.assertEqual([r[k] for k in ("run", "kind", "upto", "version", "model", "outcome")], [RUN, "night", 1999, 12, None, "ok"]); self.assertEqual([s["name"] for s in r["steps"]], ["build", "predict", "scenes", "like", "vectors"])
         self.assertIn(SECRET, (self.work.root / f"runs/{RUN}/log.txt").read_text())
-        p = self.work.json(f"runs/{RUN}/progress.json"); self.assertEqual([s["name"] for s in p["steps"]], ["build", "predict", "scenes", "like"])
-        self.assertEqual([l.split()[:2] + l.split()[3:] for l in self.said], [[RUN, s, "exit", "0"] for s in ("build", "predict", "scenes", "like")], self.said)
+        p = self.work.json(f"runs/{RUN}/progress.json"); self.assertEqual([s["name"] for s in p["steps"]], ["build", "predict", "scenes", "like", "vectors"])
+        self.assertEqual([l.split()[:2] + l.split()[3:] for l in self.said], [[RUN, s, "exit", "0"] for s in ("build", "predict", "scenes", "like", "vectors")], self.said)
 
 
 class Carried(Base):
@@ -187,6 +190,13 @@ class Carried(Base):
             p = self.work.root / f"models/{run}/{name}"; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(body)
             files[name] = {"name": name, "size": len(body), "sha256": hashlib.sha256(body.encode()).hexdigest()}
         (self.work.root / "models/current.json").write_text(json.dumps({"run": run, "trained_at": 1_700_000_000_000, "files": list(files.values())}))
+    def cg(self, run="t-20261129-0000000c", files=(("weights.safetensors", "w7"), ("catalog.npz", "c7")), **o):
+        """Spec 025: the candidate model in use, named by its own pointer beside the ranker pair's."""
+        out = []
+        for name, body in files:
+            p = self.work.root / f"models/{run}/{name}"; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(body)
+            out.append({"name": name, "size": len(body), "sha256": hashlib.sha256(body.encode()).hexdigest()})
+        (self.work.root / "models/cg.json").write_text(json.dumps({"run": run, "trained_at": 1_700_600_000_000, "files": out, **o}))
     def state(self, at=1_600_000_000_000, **o):
         out = []
         for name, body in {"gammas.json": "g0", "levels.npz": "l0", "ranker.txt": "the server's tree", "eval.json": "{}", **o}.items():
@@ -209,6 +219,35 @@ class Carried(Base):
 
     def test_a_pair_that_is_not_what_was_named_ends_the_run_before_a_step(self):
         self.pair(); (self.work.root / "models/t-20261122-00000000/eval.json").unlink(); self.put_ask(); self.assertEqual(self.run_night(), 1); self.assertEqual(self.ran(), [])
+
+
+    def test_the_candidate_model_in_use_is_brought_and_its_vectors_are_published_last(self):
+        self.pair(); self.cg(); self.put_ask(); self.assertEqual(self.run_night(), 0, self.said)
+        self.assertEqual((self.data / "cg/weights.safetensors").read_text(), "w7"); self.assertEqual(int((self.data / "cg/catalog.npz").stat().st_mtime), 1_700_600_000)
+        mine = [k for k in self.work.puts if not k.endswith("progress.json")]
+        self.assertEqual(mine[-4:], [f"runs/{RUN}/{k}" for k in ("vectors/vectors.db", "vectors.json", "log.txt", "report.json")])
+        v = self.work.json(f"runs/{RUN}/vectors.json"); self.assertEqual(([f["name"] for f in v["files"]], v["kind"], v["not_scored"]), (["vectors.db"], "vectors", []))
+        self.assertEqual((self.work.root / f"runs/{RUN}/vectors/vectors.db").read_text(), "vectors of w7")
+        self.assertEqual(json.loads((self.work.root / "models/current.json").read_text())["run"], "t-20261122-00000000", "the ranker pair's pointer is its own")
+
+    def test_with_no_candidate_model_the_step_runs_and_nothing_is_published(self):
+        self.pair(); self.put_ask(); self.assertEqual(self.run_night(), 0, self.said)
+        self.assertEqual(self.steps()[-1], "vectors"); self.assertNotIn(f"runs/{RUN}/vectors.json", self.work.puts); self.assertEqual(self.work.json(f"runs/{RUN}/report.json")["outcome"], "ok")
+
+    def test_a_vectors_step_that_fails_costs_the_night_nothing(self):
+        self.cg(); self.break_step("vectors"); self.put_ask(); self.assertEqual(self.run_night(), 0, self.said)
+        r = self.work.json(f"runs/{RUN}/report.json"); self.assertEqual((r["outcome"], r.get("failed_step"), r["soft_failed"]), ("ok", None, ["vectors"]))
+        self.assertIn(f"runs/{RUN}/like.json", self.work.puts); self.assertNotIn(f"runs/{RUN}/vectors.json", self.work.puts)
+
+    def test_a_candidate_model_that_is_not_the_one_named_is_left_out_and_the_night_goes_on(self):
+        for bad in ({"files": (("weights.safetensors", "w7"), ("catalog.npz", "c7"))}, {"run": "../../etc"}, {"files": (("weights.safetensors", "w7"), ("catalog.npz", "c7"), ("run.py", "x"))}, {"files": (("weights.safetensors", "w7"),)}):
+            with self.subTest(bad=str(bad)[:40]):
+                self.setUp(); self.pair(); self.cg(**bad)
+                if "run" not in bad and len(bad["files"]) == 2: (self.work.root / "models/t-20261129-0000000c/catalog.npz").write_text("c8")     # not the bytes its pointer names
+                self.put_ask(); self.assertEqual(self.run_night(), 0, self.said)
+                self.assertFalse((self.data / "cg").exists() and any((self.data / "cg").iterdir()), "nothing of it is left for a step to read")
+                self.assertIn(f"runs/{RUN}/lists.json", self.work.puts); self.assertNotIn(f"runs/{RUN}/vectors.json", self.work.puts)
+                self.assertTrue(any(l.endswith("cg Refused") for l in self.said), self.said)
 
 
 class Broken(Base):

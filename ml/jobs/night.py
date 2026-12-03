@@ -14,7 +14,9 @@ SHA = re.compile(r"^[0-9a-f]{64}$")
 MARK = ".bandpass-job"     # in the data folder: this one is the job's own and may be emptied
 CARRIED = {"gammas.json": "scenes/gammas.json", "levels.npz": "scenes/levels.npz"}
 PAIR = {"ranker.txt": "recs/model/ranker.txt", "eval.json": "recs/model/eval.json"}
-KINDS = ("build", "lists", "scenes", "like")
+KINDS = ("build", "lists", "scenes", "like", "vectors")
+# Spec 025: the candidate model in use, named by a pointer of its own (models/cg.json): the training writes the pair's pointer whole.
+CG = {"weights.safetensors": True, "catalog.npz": True, "near.bin": False, "health.json": False}      # name -> needed
 ERROR = re.compile(r"^(?:[A-Za-z_]\w*\.)*([A-Za-z_]\w{0,60}(?:Error|Exception|Interrupt|Exit))(?::|$)")
 
 
@@ -111,7 +113,7 @@ class Night:
         held = self._assemble()
         if held is not None:
             self.out(f"{self.ask['run']} archive exit 1"); self._report({"outcome": "failed", "failed_step": "archive", "archive": {"asked": self.ask["count"], "held": held}}); return 1
-        self.at = "state"; self._state()
+        self.at = "state"; self._state(); self._cg()
         self.at = "steps"; code = self._steps()
         return self._end(code)
 
@@ -138,7 +140,7 @@ class Night:
         for n in os.listdir(self.data):
             p = os.path.join(self.data, n)
             if n != MARK: shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
-        for d in ("night", "recs/model", "scenes", "like", ".publish"): os.makedirs(os.path.join(self.data, d))
+        for d in ("night", "recs/model", "scenes", "like", "vectors", ".publish"): os.makedirs(os.path.join(self.data, d))
 
     def _bring(self):
         self._empty(); kept = os.path.join(self.keep, "dataset")
@@ -177,6 +179,20 @@ class Night:
         for f in pair["files"]: self._bring_file(f"models/{pair['run']}/{f['name']}", {**f, "at": pair["trained_at"]}, PAIR[f["name"]])
         self.model = pair["run"]
 
+    def _cg(self):
+        """The candidate model in use into <data>/cg, or nothing at all: a pointer or a file that is not what it should be costs
+        the night its vectors and nothing else."""
+        to = os.path.join(self.data, "cg")
+        try:
+            cg = self._json(self.work, "models/cg.json")
+            if cg is None: return
+            names = [f.get("name") for f in cg["files"]] if isinstance(cg, dict) and isinstance(cg.get("files"), list) and all(isinstance(f, dict) for f in cg["files"]) else None
+            if names is None or not re.match(r"^t-\d{8}-[0-9a-f]{8}$", str(cg.get("run"))) or len(set(names)) != len(names) or any(n not in CG for n in names) or any(need and n not in names for n, need in CG.items()):
+                raise Refused("the candidate model is not one")
+            os.makedirs(to, exist_ok=True)
+            for f in cg["files"]: self._bring_file(f"models/{cg['run']}/{f['name']}", {**f, "at": cg.get("trained_at")}, f"cg/{f['name']}")
+        except (Refused, BucketError, KeyError, TypeError, OSError) as e:
+            shutil.rmtree(to, ignore_errors=True); self.out(f"{self.ask['run']} cg {type(e).__name__}")
     # ---- the steps ----
     def _steps(self) -> int:
         env = {"PATH": self.path, "HOME": os.environ.get("HOME", "/root"), "DATA_DIR": self.data, **self._env()}
@@ -255,6 +271,7 @@ class Night:
         self._fans("scenes", "scenes")
         for name, rel in CARRIED.items(): self.work.put(os.path.join(self.data, rel), f"state/{name}")
     def _put_like(self): self._files("like", [("like/index.db", "index.db")], [])
+    def _put_vectors(self): self._files("vectors", [("vectors/vectors.db", "vectors.db")], [])
 
     def _keep(self, v):
         """The parts and the release onto the volume, now that the build has ended: parts first, their sealed list last."""

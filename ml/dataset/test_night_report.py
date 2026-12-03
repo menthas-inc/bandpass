@@ -58,6 +58,11 @@ def test() -> None:
     nr.start(); assert nr.run("build", [sys.executable, "-c", "pass"]) == 0; nr.finish()
     s2 = json.load(open(nr.LATEST)); h = [json.loads(l) for l in open(nr.HISTORY)]
     assert s2["outcome"] == "ok" and "failed_step" not in s2 and [x["name"] for x in s2["steps"]] == ["build"]
+    # Spec 025: the vectors step is soft: its failure is said, and the night is not called failed for it.
+    nr.start(); assert nr.run("like", [sys.executable, "-c", "pass"]) == 0; assert nr.run("vectors", [sys.executable, "-c", "import sys; sys.exit(1)"]) == 1; nr.finish()
+    s3 = json.load(open(nr.LATEST))
+    assert s3["outcome"] == "ok" and "failed_step" not in s3 and s3["soft_failed"] == ["vectors"], s3
+    assert "soft_failed" not in s2, "a clean night says nothing of it"
     assert len(h) == 2 and h[0]["outcome"] == "failed" and h[1]["outcome"] == "ok" and h[1]["recall100"] == 10.84 and h[1]["steps"] == {"build": s2["steps"][0]["seconds"]}
     # A part that cannot be read is left out, and the report is still written.
     os.remove(os.path.join(DATA, "archive.db")); nr.start(); nr.finish()

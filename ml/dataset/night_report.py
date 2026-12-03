@@ -18,6 +18,9 @@ KEEP = 200          # nights of history
 DAY = 86_400_000
 
 
+SOFT = ("vectors",)
+
+
 def start() -> None:
     os.makedirs(NIGHT, exist_ok=True)
     with open(STEPS, "w") as f:
@@ -138,12 +141,14 @@ def finish() -> None:
     rows = [json.loads(l) for l in open(STEPS)] if os.path.exists(STEPS) else []
     started = next((r["started_at"] for r in rows if "started_at" in r), None)
     steps = [r for r in rows if "name" in r]
-    failed = next((s["name"] for s in steps if s["code"] != 0), None)
+    # A soft step (spec 025: the vectors, made last) may fail without the night having failed: the lists were made before it.
+    failed = next((s["name"] for s in steps if s["code"] != 0 and s["name"] not in SOFT), None)
+    soft = [s["name"] for s in steps if s["code"] != 0 and s["name"] in SOFT]
     now = int(time.time() * 1000)
     free = part(lambda: round(os.statvfs(DATA).f_bavail * os.statvfs(DATA).f_frsize / 1e6))
     summary = {
         "v": 1, "started_at": started, "finished_at": now, "seconds": round((now - started) / 1000) if started else None,
-        "outcome": "failed" if failed else "ok", **({"failed_step": failed} if failed else {}), "steps": steps,
+        "outcome": "failed" if failed else "ok", **({"failed_step": failed} if failed else {}), **({"soft_failed": soft} if soft else {}), "steps": steps,
         "sizes": {k: v for k, v in {
             "archive_mb": size_mb(os.path.join(DATA, "archive.db")), "state_mb": size_mb(os.path.join(DATA, "state.db")),
             "dataset_mb": size_mb(os.path.join(DATA, "dataset")), "parts_mb": size_mb(os.path.join(DATA, "dataset", "parts")),
