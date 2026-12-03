@@ -21,8 +21,8 @@ test("strip takes out a stream address, what an answer says about the viewer, an
 });
 
 // Spec 024, change 6 (the person, 2026-12-02): what the crawl fetches from the handover on keeps a fan page's private and
-// hidden items, with their flag. The upload's own strip does not change: its answers' checksums are worked out again from
-// the Mac's copy (let-go.mjs, backlog.mjs), and must come out the same.
+// hidden items, with their flag. The upload's own strip does not change: its answers' checksums were worked out again from
+// the Mac's copy, and must come out the same.
 test("asked to keep them, strip leaves a fan page's private and hidden items and their tracklists, and still takes the rest", () => {
   const p = { ...page(), items: [...page().items, { tralbum_type: "a", tralbum_id: 4, is_wishlisted: true, featured: { "mp3-128": STREAM } }] };
   assert.equal(strip("collection_items", p, { keepPrivate: true }), 2);

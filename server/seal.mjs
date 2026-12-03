@@ -1,7 +1,7 @@
 // The archive's copy in the bucket (spec 022 slice A): a chunk of a thousand ids, the dataset build's own (ml/dataset/build.py
 // CHUNK), written once as a small SQLite file the build can read, with a list of what it holds beside it. The server seals a
 // chunk when the archive holds its last id or one past it (the Mac uploads in id order, so nothing lands behind); the Mac
-// writes the backlog with the same functions (ml/crawler/backlog.mjs), and only once that is marked done does the server add.
+// wrote the backlog with the same functions (its tool, removed 2026-12-03), and only once that is marked done does the server add.
 // Two hands' files are not equal byte for byte (the requesters grow, deflate differs), so what is compared is the roll-up
 // over each answer's id and checksum. It comes back with: node server/seal.mjs restore <dir> <out.db> [upto]
 import fs from "node:fs";
@@ -16,7 +16,7 @@ import { sha } from "./wire.mjs";
 
 export const CHUNK = 1000;
 export const PREFIX = "v1/";
-/** The key the lock is proved on (ml/crawler/backlog.mjs): nothing else under the prefix is ever written over or deleted by this code. */
+/** The key the lock was proved on by the backlog's copy: nothing else under the prefix is ever written over or deleted by this code. */
 export const PROBE = `${PREFIX}lock-probe.json`;
 export const MARK = `${PREFIX}backlog.json`;
 const MAX_FILE = 256 * 1024 * 1024;   // a chunk is about 13 MB

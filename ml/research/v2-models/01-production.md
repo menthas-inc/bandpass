@@ -54,28 +54,24 @@ featured track, then track 1 (`src/recommend/wiring.ts` `leadTrack`).
 Read from the code on 2026-12-01, after spec 022's slice D and spec 023. Since then the server builds nothing: it
 asks, Modal builds, the server takes and serves. The browser trains nothing. Where the sections above say "on the
 server, nightly" read "on Modal, served by the server", and the browser's Albums, Labels, Fans and New to me rows are
-gone (023).
+gone (023). The crawl's rows and its part of the picture were read again on 2026-12-03, after spec 024 took the crawl
+off the Mac: the Mac runs nothing now.
 
 ```mermaid
 flowchart LR
-  subgraph MAC["The Mac, under launchd"]
-    planner["Planner, ring1<br/>every 5 min"]
-    listed["Listed fans' pages<br/>every 6 h"]
-    crawl["Crawl service<br/>always on"]
-    upload["Upload<br/>every 5 min"]
-    agree["Ledger check<br/>daily"]
-    snap["Snapshot<br/>04:00 local"]
-    crawldb[("crawl.db")]
-    snaps[("snapshots")]
+  subgraph SLOT["The Whatbox slot"]
+    worker["Worker<br/>a program beside a real Chrome"]
   end
   subgraph DEV["Browser and phone"]
-    fetcher["Research fetcher<br/>dev build, research profile"]
     pass["Collection pass<br/>a call every 5 s"]
     extdb[("Extension storage<br/>graph, buyer lists")]
     sync["Device sync<br/>on page load and marks"]
     lists["For you, Your scenes, Like this"]
   end
   subgraph SRV["The server, Railway"]
+    planner["Planner, ring1<br/>every 5 min"]
+    listed["Listed fans' pages<br/>every 6 h"]
+    crawl["Crawl queue and rate<br/>always on"]
     archive[("archive.db")]
     seal["Seal<br/>every minute"]
     scrub["Scrub<br/>each file in 30 days"]
@@ -97,16 +93,13 @@ flowchart LR
   end
   planner -->|jobs| crawl
   listed -->|jobs| crawl
-  crawl -->|next job| fetcher
-  fetcher -->|answers| crawl
-  crawl --> crawldb
-  crawldb -->|new answers| planner
-  crawldb --> snap --> snaps
-  crawldb --> upload --> archive
+  crawl -->|next job| worker
+  worker -->|answers| crawl
+  crawl --> archive
+  archive -->|new answers| planner
   archive --> seal --> r2a
   r2a --> scrub
   archive --> scrub --> statedb
-  statedb -->|figure| agree
   statedb -->|listed fans| listed
   statedb -->|fans| ask --> r2w
   r2a --> night
@@ -126,16 +119,14 @@ flowchart LR
 
 | Job | Runs on | Clock | Reads | Writes | Who reads the output | Source |
 | --- | --- | --- | --- | --- | --- | --- |
-| **Crawl service** | Mac, launchd `com.bandpass.crawl`, kept alive | Always on. One call at a time, a call a second at the start, 15% faster after 15 quiet minutes, a 30 minute pause on trouble | Jobs from the planner, the listed-fans task and agents; answers from the research fetcher (the dev extension in the research Chrome profile, which asks `/api/next`) | `ml/data/crawl.db`: `responses`, `jobs`, `calls` | Planner, upload, snapshot, the dashboard at `127.0.0.1:8787` | `ml/service/install.sh:43`, `ml/crawler/server.mjs:142`, `ml/crawler/rate.mjs:17` |
-| **Planner (ring1)** | Mac, launchd `com.bandpass.ring1`, in the research Docker image | A cycle every 300 s. On the first cycle of a new date (the container's clock) it reads the person's newest export and copies its state | `GET /api/answers` after its last id, `/api/policy`, its own waiting jobs | Jobs as `bg-ring1` (1,000 waiting at most, priority -1); `ml/data/policies/ring1/state.pkl`, `state.prev.pkl`, `log.csv` | The crawl service's queue; the dashboard | `ml/service/install.sh:45`, `ml/policies/ring1/run.py:416` |
-| **Listed fans' pages** | Mac, inside the crawl service | 60 s after start, then every 6 hours. Each ask is good for a day, so a fan costs two calls a day | `GET /crawl/fans` on the server (25 fans at most) | Jobs as `listed`, priority 50: the first page of each fan's collection and wishlist | The night, through the archive: a listed fan's history | `ml/crawler/listed.mjs:42`, `ml/crawler/server.mjs:37` |
-| **Upload** | Mac, inside the crawl service | Batch after batch while 500 answers wait, else every 5 minutes. Retries from 30 s to 15 minutes | `crawl.db`, read-only | `POST /crawl/responses` into the server's `archive.db`; the ledger `ml/data/upload.db` | Seal, scrub, ledger check | `ml/crawler/upload.mjs:129`, `ml/crawler/server.mjs:32` |
-| **Ledger check** | Mac, inside the crawl service | Looks every minute; asks hourly until the figures agree, then every 24 hours | `GET /crawl/status` (the scrub's figure), `upload.db` | Nothing on disk: one line of state for the dashboard | The dashboard's upload panel | `ml/crawler/upload.mjs:194`, `ml/crawler/server.mjs:34` |
-| **Mac night (snapshot only)** | Mac, launchd `com.bandpass.nightly` | 04:00 every day, the Mac's local time | `crawl.db` | `ml/data/snapshots/crawl-*.db`, the newest kept, older ones removed once checked as prefixes | The planner's one-time seed, research on the Mac, the queue's only local backup | `ml/service/install.sh:57`, `ml/service/nightly.sh:20` |
+| **Crawl queue** | Server, with `BANDPASS_CRAWL=on` (spec 024, since 2026-12-02 at answer 838,824) | Always on. One call at a time, the adaptive rate as before, never faster than a call a second | Jobs from the planner, the listed-fans task and the operator; answers from the worker (`GET /crawl/next`, `POST /crawl/result`, one key) | `archive.db`: each answer under the next id, and the queue's own tables (`jobs`, `calls`, `kv`) in the same file | Planner, seal, the operator's page `/ops` | `server/crawl.mjs`, `server/queue.mjs`, `server/rate.mjs`, `server/main.mjs` |
+| **Worker** | Whatbox slot, two rootless podman containers (Chrome alone; the program with the key), cron watchdog every 5 min | Asks for a job, makes its one call from a logged-out bandcamp.com page, strips stream addresses, hands the answer in. Stops after five answers the guard refuses | A job from the server | Nothing on disk | The crawl queue | `ml/crawler/worker/worker.mjs`, `ml/crawler/worker/run.sh` |
+| **Planner (ring1)** | Server, a child process of the crawl (Node port of `ml/policies/ring1/run.py`, which is frozen as the replay reference) | A cycle every 300 s | The archive's answers after its last id, the policy, its own waiting jobs | Jobs as `bg-ring1`; its state `/data/planner/state.bin`, a daily copy in `bandpass-work` under `planner/` | The crawl queue; `/ops` | `server/planner.mjs`, `server/planner-run.mjs` |
+| **Listed fans' pages** | Server, inside the crawl | 60 s after start, then every 6 hours. Each ask is good for a day, so a fan costs two calls a day | The listed fans in `state.db` | Jobs as `listed`, priority 50: the first page of each fan's collection and wishlist | The night, through the archive: a listed fan's history | `server/listed.mjs`, `server/crawl.mjs` |
 | **Seal** | Server | Every 60 s, one file of 1,000 answers once it is whole | `archive.db` | `bandpass-archive`: `v1/cNNNNNN.db` and its `.json` list | Modal's night, scrub, a restore | `server/main.mjs:244`, `server/seal.mjs:146` |
-| **Scrub** | Server | Every 60 s, one file when one is due: never read first, then one found wrong a day ago, then the longest unread, so each is read again within 30 days. 30 minutes off after a failure | A file and its list from `bandpass-archive`; the same ids in `archive.db` | Table `scrub` in `state.db` | `GET /night` (the nights page), `GET /crawl/status` (the Mac's ledger check) | `server/main.mjs:243`, `server/scrub.mjs:50` |
+| **Scrub** | Server | Every 60 s, one file when one is due: never read first, then one found wrong a day ago, then the longest unread, so each is read again within 30 days. 30 minutes off after a failure | A file and its list from `bandpass-archive`; the same ids in `archive.db` | Table `scrub` in `state.db` | `GET /night` (the nights page), `GET /crawl/status`, `/ops` | `server/main.mjs:243`, `server/scrub.mjs:50` |
 | **Ask** | Server, only with `BANDPASS_JOBS=serve` and both buckets set | Looks every 60 s; writes between 08:50 and 09:00 UTC, once a day for the night, and on Sundays (UTC) for the training too | The archive bucket's lists up to the last whole file; the listed fans in `state.db`; release numbers used | `bandpass-work`: `asks/night.json`, `asks/train.json`; a row in `run` | Modal's night and training, and the take | `server/ask.mjs:9`, `server/ask.mjs:20`, `server/main.mjs:253` |
-| **Take** | Server, same condition | Every 60 s for a run asked under 8 hours ago, hourly up to 24 hours | `bandpass-work`: `runs/<id>/lists`, `scenes`, `like`, `progress.json`, `report.json` | `/data/taken/<kind>/<run>/`, and the links `recs`, `scenes`, `like` swapped to it; `/data/night/modal/` (`latest.json`, `history.jsonl`, `progress.json`); `run.outcome` and `job_run` in `state.db` | `GET /recs`: For you on the web (dev build) and the phone. `GET /scenes`: Your scenes on the web (dev build). `POST /like`: Like this on both. `GET /night`: the nights page on the Mac | `server/take.mjs:59`, `server/main.mjs:104`, `server/main.mjs:143` |
+| **Take** | Server, same condition | Every 60 s for a run asked under 8 hours ago, hourly up to 24 hours | `bandpass-work`: `runs/<id>/lists`, `scenes`, `like`, `progress.json`, `report.json` | `/data/taken/<kind>/<run>/`, and the links `recs`, `scenes`, `like` swapped to it; `/data/night/modal/` (`latest.json`, `history.jsonl`, `progress.json`); `run.outcome` and `job_run` in `state.db` | `GET /recs`: For you on the web (dev build) and the phone. `GET /scenes`: Your scenes on the web (dev build). `POST /like`: Like this on both. `GET /night`: the nights report, drawn on `/ops` | `server/take.mjs:59`, `server/main.mjs:104`, `server/main.mjs:143` |
 | **Sweep** | Server, inside the take | At the first take after a start, then 24 hours after the last. No wall clock | Listings of `bandpass-work` and `bandpass-releases` | Deletes runs and models past 60 days (never the newest two of a kind), logs past 30 days, files of unlisted fans; releases other than the two newest and the Sunday ones | Nobody | `server/take.mjs:70`, `server/take.mjs:204` |
 | **Volume backups** | Railway | Not in the repo (Railway's dashboard; `docs/specs/006-server/impl-spec.md:17` says daily, weekly and monthly) | The server's volume | Railway's own backups | A restore, by hand | not in the repo |
 | **Night** | Modal, app `bandpass-jobs`, 2 to 16 cores, 16 to 32 GB, 6 hour limit, one retry | Cron `0 9 * * *`. No time zone is passed, so Modal's default, UTC. Does nothing without an ask under 2 hours old | `asks/night.json`; `bandpass-archive` `v1/`, synced to the volume; the volume's dataset parts and last releases; `models/current.json` with its pair, and `state/` (the scenes' carried files) from `bandpass-work` | Steps build, predict, scenes, like. `bandpass-releases`: `v<N>/`. `bandpass-work`: `runs/<id>/` (lists and scenes a fan, `like/index.db`, progress, log, report), `state/`. The volume: parts and the two newest releases | The take (lists, scenes, index, report); the training (the release on the volume); research (`bandpass-releases` with the key `bandpass-releases-read`, `ml/research/v2-models/train/app.py:36`) | `ml/jobs/app.py:41`, `ml/jobs/night.py:189`, `ml/service/nightly-server.sh:29` |
@@ -147,16 +138,15 @@ flowchart LR
 - **No longer runs, though the plan lists it:** the server's own night and its Sunday training (022 slice D:
   `server/main.mjs:246`; both are Modal's rows above), Modal's shadow night (it is the night now; the code has no
   shadow mode, only `serve` or off, `server/main.mjs:248`), and the extension's Build (023: `src/recommend/model.ts:1`;
-  the browser's graph now feeds only Like this and Fans like you). The Mac's night builds nothing either: it is the
-  snapshot row.
-- **Scheduled, and not in the plan's list:** seal, ask, take and sweep on the server; the listed fans' pages and the
-  ledger check on the Mac; Railway's volume backups; the two devices' sync; the phone's feed refresh. A fourth launchd
-  agent, `com.bandpass.tunnel`, keeps the SOCKS tunnel up and moves no data (`ml/service/install.sh:42`).
+  the browser's graph now feeds only Like this and Fans like you). The Mac runs nothing since 2026-12-03 (024): its crawl
+  service, upload, ledger check, snapshot night and tunnel are gone, and `crawl.db` there is deleted.
+- **Scheduled, and not in the plan's list:** seal, ask, take and sweep on the server; the crawl queue, the planner and
+  the listed fans' pages there too; the worker on the slot; Railway's volume backups; the two devices' sync; the
+  phone's feed refresh.
 - **Not in the repo:** whether `BANDPASS_JOBS=serve` is set (a Railway variable; `docs/specs/022-jobs-off-the-server/tasks.md`
   C7 records it set on 2026-12-01 at 16:15 UTC, after that day's 09:00 run) and whether both Modal clocks were declared
-  at the last deploy (`JOBS_NIGHT=0` or `JOBS_TRAIN=0` leaves one out, `ml/jobs/app.py:24`). The Mac serves two stale
-  files nothing rebuilds since 2026-11-19: `/api/recs` (no reader left) and `/api/scenes` (read only when the browser
-  is not connected, `src/worker/research.ts:91`).
+  at the last deploy (`JOBS_NIGHT=0` or `JOBS_TRAIN=0` leaves one out, `ml/jobs/app.py:24`). The Mac's local page, when started by hand
+  (`node ml/crawler/server.mjs`), serves two stale files nothing rebuilds since 2026-11-19: `/api/recs` and `/api/scenes`.
 
 ## What this means for round 2
 

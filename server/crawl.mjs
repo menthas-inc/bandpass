@@ -177,7 +177,7 @@ export class Crawl {
   stop() { this.planner.stopped = true; try { this.planner.child?.kill(); } catch { /* gone */ } for (const t of this.timers) t(); this.timers = []; }
 }
 
-/** The rate as the handover carried it (ml/crawler/handover.mjs): its times as lengths, set here against this clock. */
+/** The rate as the handover carried it: its times as lengths, set here against this clock. */
 function carriedRate(json, now) {
   let c; try { c = JSON.parse(json); } catch { return null; }
   if (!c || typeof c !== "object") return null;

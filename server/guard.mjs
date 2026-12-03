@@ -26,7 +26,7 @@ function scrub(v) {
 /**
  * A parsed answer, in place: a fan page's private and hidden items, stream addresses and the viewer's fields go. How many went.
  * `keepPrivate` (spec 024, the person, 2026-12-02): what the crawl fetches from the handover on keeps private and hidden
- * items, flag and all. The upload passes nothing and strips them as it always has: let-go.mjs and backlog.mjs work its
+ * items, flag and all. The upload passes nothing and strips them as it always has: the Mac's tools worked its
  * answers' checksums out again from the Mac's copy, and those must come out as they were sent.
  */
 export function strip(endpoint, b, { keepPrivate = false } = {}) {

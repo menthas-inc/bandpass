@@ -85,7 +85,7 @@ export function trim(endpoint, body) {
 }
 
 /** The answer as it is saved: trimmed, and a release's details without their prose (the person, 2026-11-24: dates and tags, no text). Here and not in
- *  `trim`: the uploader and let-go.mjs recompute an older answer's checksum through `trim`, and those were sent with their prose. */
+ *  `trim`: the uploader recomputes an older answer's checksum through `trim`, and those were sent with their prose. */
 export function toStore(endpoint, body) {
   if (endpoint !== "tralbum_details") return trim(endpoint, body);
   try { const b = JSON.parse(body); delete b.about; delete b.credits; return JSON.stringify(b); } catch { return body; }
@@ -145,7 +145,7 @@ export class Queue {
     // A lease that ended without its answer, for five minutes: that answer, if it still comes, is told to the rate once.
     this.spent = new Map(); this.unleased = 0;
     db.exec(JOBS + (this.archive ? SERVED : LEGACY));
-    // A database from before the column is used as it is: adding it is a write to crawl.db the person runs by hand (cursor-fill.mjs).
+    // A database from before the column is used as it is: adding it is a write to crawl.db nobody makes here.
     // The archive has no such column: its bodies never leave it, so a cursor is always worked out from the answer.
     this.cursors = !this.archive && db.prepare("pragma table_info(responses)").all().some((c) => c.name === "next");
   }

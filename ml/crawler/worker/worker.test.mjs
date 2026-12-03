@@ -11,7 +11,6 @@ import { execFileSync } from "node:child_process";
 import { GUARD, strip } from "../../../server/guard.mjs";
 import { trim } from "../../../server/queue.mjs";
 import { CHROME_PORT, LAUNCH, PAGE, browserFor, client, host, launch, pageCall, serve, session } from "./worker.mjs";
-import { door } from "./trial-door.mjs";
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
 const fixture = JSON.parse(fs.readFileSync(path.join(HERE, "../../../src/host/__fixtures__/research-requests.json"), "utf8"));
@@ -181,7 +180,7 @@ test("Chrome is launched with exactly this list, and the worker names Bandcamp o
   // What is really passed, not what a constant says.
   const passed = []; launch({ launch: (o) => { passed.push(o); return "browser"; } }, "/profile");
   assert.deepEqual(passed, [{ pipe: true, args: [], userDataDir: "/profile" }]);
-  for (const f of ["worker.mjs", "main.mjs", "run.sh", "trial-door.mjs"]) {
+  for (const f of ["worker.mjs", "main.mjs", "run.sh"]) {
     const src = fs.readFileSync(path.join(HERE, f), "utf8");
     assert.equal((src.match(/bandcamp\.com/g) ?? []).length, f === "worker.mjs" ? 1 : 0, `${f} names bandcamp.com`);
     assert.doesNotMatch(src, /\/api\/(fancollection|tralbumcollectors|mobile|discover)|setUserAgent|setExtraHTTPHeaders|user-agent|AutomationControlled|webdriver|stealth|no-sandbox|disable-/i, f);
@@ -314,23 +313,6 @@ test("the queue's client reads no more than a megabyte of an answer", async () =
   const server = http.createServer((req, res) => { res.writeHead(200); res.end("x".repeat(2 * 1024 * 1024)); });
   await new Promise((r) => server.listen(sock, r));
   try { await assert.rejects(client(`unix:${sock}`)("GET", "/api/next"), /too large/); } finally { server.close(); fs.rmSync(dir, { recursive: true }); }
-});
-
-// The trial's door: the tunnel reaches this, not the Mac's whole crawl service (which trusts whoever can reach it).
-test("the trial's door passes the worker's two routes to the crawl service and nothing else", async () => {
-  const seen = [];
-  const service = http.createServer((req, res) => { const c = []; req.on("data", (d) => c.push(d)); req.on("end", () => { seen.push(`${req.method} ${req.url} ${Buffer.concat(c).toString("utf8")}`); res.writeHead(200, { "Content-Type": "application/json" }); res.end('{"waitMs":9}'); }); });
-  await new Promise((r) => service.listen(0, "127.0.0.1", r));
-  const d = http.createServer(door(`http://127.0.0.1:${service.address().port}`));
-  await new Promise((r) => d.listen(0, "127.0.0.1", r));
-  const at = `http://127.0.0.1:${d.address().port}`; const json = { method: "POST", headers: { "Content-Type": "application/json" }, body: '{"id":1}' };
-  try {
-    assert.deepEqual(await (await fetch(`${at}/api/next?start=1`)).json(), { waitMs: 9 });
-    assert.equal((await fetch(`${at}/api/result`, json)).status, 200);
-    for (const [p, init] of [["/api/answers?after=0", {}], ["/api/rate", json], ["/api/jobs", json], ["/api/snapshot", json], ["/api/next", json], ["/api/result", {}], ["/api/next/../rate", json], ["/", {}]])
-      assert.equal((await fetch(at + p, init)).status, 404, p);
-    assert.deepEqual(seen, ["GET /api/next?start=1 ", 'POST /api/result {"id":1}']);
-  } finally { service.close(); d.close(); }
 });
 
 test("the queue's client takes https or a socket, nothing else, and needs a key over https", () => {

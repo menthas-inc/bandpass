@@ -1,6 +1,6 @@
 // The worker's entry (spec 024), bundled into one file by `pnpm build:worker`: the loop (worker.mjs) wired to the host
 // adapter's mapping, the server's strip and guard, and a real Chrome.
-//   QUEUE        https://<the server>   or   unix:<socket> for the trial (the Mac's service behind trial-door.mjs, through a tunnel)
+//   QUEUE        https://<the server>   or   unix:<socket> (a queue at the end of a tunnel, as the trial's was)
 //   KEY_FILE     a file holding the worker's key (https only); never a variable or an argument, which other users of a shared host can read
 //   PROFILE_DIR  the one logged-out profile, kept across restarts
 //   CHROME       on the slot: the loopback address of a Chrome running in a container of its own (ROLE=chrome there)

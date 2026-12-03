@@ -39,7 +39,7 @@ export function run(argv, { state, archive, out = console.log, dataDir = null, b
       const c = archive.check(...(argv.length === 3 ? [id(a), id(b)] : []));
       out(`${c.count} answers, ids ${c.minId} to ${c.maxId}, checksum ${c.sha}`);
     } else if (cmd === "check-bucket" && argv.length === 1) {
-      // Spec 022 AC-2: the same figure as `node ml/crawler/backlog.mjs check` prints on the Mac, against its ledger. Asynchronous, unlike the rest.
+      // Spec 022 AC-2: the bucket's figure beside the archive's (the Mac's own check against its ledger went with its tools, 2026-12-03). Asynchronous, unlike the rest.
       if (!bucket) { out("No bucket is set."); return 2; }
       return compareCopy(bucket, "The server", (c) => { const r = archive.check(c * CHUNK, c * CHUNK + CHUNK - 1); return { count: r.count, rollup: r.sha }; })
         .then((r) => { r.lines.forEach((l) => out(l)); return r.ok ? 0 : 1; }, (e) => { out(String(e.message ?? e)); return 2; });
