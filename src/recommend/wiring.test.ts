@@ -354,6 +354,34 @@ describe("startRecommend", () => {
     fireEvent.click(two);
     await waitFor(() => expect(carted[1]).toEqual({ key: "t502", itemType: "t", itemId: 502, bandId: 12, unitPrice: 1, currency: "USD" }));
   });
+  it("025 4.1 (AC-19): a For you item that is a track sold on its own draws as a track card: it plays the track, and More like this, Not for me, the heard chip and the owned mark all use its t<id> key", async () => {
+    const single = { key: "t77", score: 0.9, neighbours: 0, shared: 0, bandId: 6, reason: { form: "local", text: "from your list" }, item: { type: "t", id: 77, bandId: 6, artId: 9, title: "Single", artist: "Other", supporters: 0 } };
+    await fakeBrowser.storage.local.set({ "recommend:result:9": { ...result(), releases: [single, rel(2)] }, "collection:9": { writtenAt: Date.now(), owned: [], wishlisted: [], following: [], purchasedAt: {} } });
+    cached.set("t77", { key: "t77", type: "t", id: 77, albumId: 0, bandId: 6, title: "Single", artist: "Other", trackCount: 1, tracks: [{ id: 77, title: "Single", duration: 100, num: 1, price: 2 }], artId: 9, label: "", releaseDate: 0, purchasable: true, price: 2, currency: "USD" } as never);
+    const linked: string[] = [];
+    deps.like = { connected: async () => true, lookup: async () => ({ ok: true, value: null }), read: async () => ({ stopped: "done", calls: 0 }) };
+    deps.likeLinks = { href: (_doc, key) => { linked.push(key); return `https://bandcamp.com/fan/feed#bandpass-like=${key.replace(/\D/g, "").padStart(16, "0")}`; }, press: () => undefined };
+    heardKeys.add("t77");
+    handle = startRecommend(deps);
+    await waitFor(() => expect(text()).toContain("Single"));
+    await waitFor(() => expect(buttons(/^Add track \$2$/).length).toBe(1));         // a track card: its own cart control in the row, no track list
+    expect(root().querySelector('[role="group"][aria-label="Tracks on Single"]')).toBeNull();
+    expect(root().querySelector<HTMLAnchorElement>("a[aria-label='More like Single']")!.getAttribute("href")).toBe("https://bandcamp.com/fan/feed#bandpass-like=0000000000000077");
+    expect(linked).toContain("t77");
+    expect(root().querySelectorAll("[aria-label='Heard']").length).toBe(1);        // t77 is heard; a2 is not
+    buttons(/^play$/i)[0]!.click();
+    await waitFor(() => expect(plays.length).toBe(1));
+    expect(plays[0]![0]).toMatchObject({ key: "t77", type: "t", tralbumId: 77, bandId: 6, featuredTrackId: 77 });
+    expect(plays[0]![2]).toBe("local@1");
+    buttons(/not for me/i)[0]!.click();
+    await waitFor(async () => expect((await readNegatives(9)).items).toEqual(["t77"]));
+    handle.stop(); document.body.innerHTML = fixture;
+    // Owned: the mark is by the same key.
+    await fakeBrowser.storage.local.set({ "recommend:negatives:9": { writtenAt: NOW, items: [], fans: [] }, "collection:9": { writtenAt: Date.now(), owned: ["t77"], wishlisted: [], following: [], purchasedAt: {} } });
+    handle = startRecommend(deps);
+    await waitFor(() => expect(text()).toContain("You own this"));
+    expect(buttons(/^Add track/)).toEqual([]);
+  });
   it("every card in a run has its own identity, so the run's cursor is the pressed card and Next moves down the feed (2026-09-10 night: all cards shared one element and Next had nowhere to go)", async () => {
     handle = startRecommend(deps);
     await waitFor(() => expect(host()).not.toBeNull());

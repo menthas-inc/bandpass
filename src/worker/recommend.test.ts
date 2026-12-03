@@ -80,6 +80,27 @@ describe("RecommendHub", () => {
     expect((stored.releases[0] as { item?: { title?: string } }).item?.title).toBe("Album");
     expect(JSON.stringify(stored)).not.toMatch(/No band|"track_id"|"art_id"|"label_id"|"age_days"/);
   });
+  it("025 4.1 (AC-18, AC-19): a list with an item that has a track and no album is kept whole; that item is a track sold on its own, keyed t<id>, with its own band, words and art", async () => {
+    const answer = { built_at: NOW - 1_000, items: [
+      { album_id: 11, band_id: 5, score: 1, reasons: ["a"], title: "Album", artist: "Band", art_id: 77, track_id: 111 },   // an album's lead track, as before: still the album
+      { track_id: 77, band_id: 6, score: 0.9, reasons: ["bought by fans who buy what you buy"], title: "Single", artist: "Other", art_id: 9 },
+      { track_id: 78, album_id: null, band_id: 6, score: 0.8, reasons: [] },
+    ] };
+    hub = new RecommendHub({ store: async () => store, broadcastFeeds: (m) => { feeds.push(m); }, now: () => NOW, fetchLocal: async () => answer });
+    hub.onFeed(port(), { type: "generate", fanId: 9, settings: { what: "local" } }); await hub.idle();
+    expect(feeds.at(-1)).toEqual({ type: "generateState", state: "done" });
+    const { readResult } = await import("../recommend/stores");
+    const rec = (await readResult(9))!;
+    expect(rec.releases.map((r) => r.key)).toEqual(["a11", "t77", "t78"]);
+    expect(rec.releases[1]).toMatchObject({ key: "t77", bandId: 6, reason: { form: "local", text: "bought by fans who buy what you buy" }, item: { type: "t", id: 77, bandId: 6, artId: 9, title: "Single", artist: "Other" } });
+    expect(rec.releases[2]!.item).toMatchObject({ type: "t", id: 78, bandId: 6, title: "" });
+    expect((await fakeBrowser.storage.local.get("metrics:builds:9"))["metrics:builds:9"]).toEqual([expect.objectContaining({ list: ["a11", "t77", "t78"] })]);
+    // An item that names neither is still no item: the list is of another shape, and the old one stays.
+    hub = new RecommendHub({ store: async () => store, broadcastFeeds: (m) => { feeds.push(m); }, now: () => NOW, fetchLocal: async () => ({ items: [{ album_id: 12, band_id: 5, score: 1, reasons: [] }, { band_id: 6, score: 0.9, reasons: [] }] }) });
+    hub.onFeed(port(), { type: "generate", fanId: 9, settings: { what: "local" } }); await hub.idle();
+    expect(feeds.at(-1)).toMatchObject({ type: "generateState", state: "failed" });
+    expect((await readResult(9))!.releases.map((r) => r.key)).toEqual(["a11", "t77", "t78"]);
+  });
   it("023: with no source for the list (a build with no server) a generate fails as not connected, asks no model and keeps the list; with one, the record names the one list and its Build has no slots", async () => {
     await fakeBrowser.storage.local.set({ "recommend:result:9": { kept: true } });
     hub.onFeed(port(), { type: "generate", fanId: 9, settings: { what: "local" } }); await hub.idle();

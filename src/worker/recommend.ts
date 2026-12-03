@@ -36,9 +36,10 @@ const HOLD = 3;
 /** To one tab's port; a tab that is gone hears nothing. */
 function post(port: PortOut, m: WorkerToFeed): void { try { port.postMessage(m); } catch { /* tab gone */ } }
 /** 015: the nightly list as the server sends it (ml/local/recs.py predict): ids, a score and short reasons. */
-const LocalRecsSchema = z.object({ items: z.array(z.object({ album_id: z.number().check(z.int(), z.positive()), band_id: z.nullable(z.optional(z.number().check(z.int(), z.positive()))), score: z.number(), reasons: z.array(z.string().check(z.maxLength(120))).check(z.maxLength(5)),
+/** 025 AC-18: an item with an album is the album (its `track_id`, if any, is the album's lead track, not read here); one with a track and no album is a track sold on its own. One with neither is no item. */
+const LocalRecsSchema = z.object({ items: z.array(z.object({ album_id: z.optional(z.nullable(z.number().check(z.int(), z.positive()))), track_id: z.optional(z.nullable(z.number().check(z.int(), z.positive()))), band_id: z.nullable(z.optional(z.number().check(z.int(), z.positive()))), score: z.number(), reasons: z.array(z.string().check(z.maxLength(120))).check(z.maxLength(5)),
   /** 021: the server's list carries the album's own words; a card draws them when the graph has never seen the album. Text, drawn as text. */
-  title: z.optional(z.string().check(z.maxLength(300))), artist: z.optional(z.nullable(z.string().check(z.maxLength(300)))), art_id: z.optional(z.nullable(z.number().check(z.int(), z.positive()))) })).check(z.maxLength(200)) });
+  title: z.optional(z.string().check(z.maxLength(300))), artist: z.optional(z.nullable(z.string().check(z.maxLength(300)))), art_id: z.optional(z.nullable(z.number().check(z.int(), z.positive()))) }).check(z.refine((i) => Boolean(i.album_id || i.track_id)))).check(z.maxLength(200)) });
 const LIST_FAILED = "The list could not be read";
 
 function debug(message: string): void { if (import.meta.env.DEV) console.debug(`[bandpass] recommend: ${message}`); }
@@ -115,9 +116,12 @@ export class RecommendHub {
       if (raw !== null) debug(`list refused: ${parsed.error.issues.length} issues`);
       this.d.broadcastFeeds({ type: "generateState", state: "failed", reason: why }); return;
     }
-    const list = parsed.data.items.map((i) => ({ key: `a${i.album_id}`, score: i.score, neighbours: 0, shared: 0, ...(i.band_id ? { bandId: i.band_id } : {}), reason: { form: "local" as const, text: i.reasons[0] || "from your list" } }));
+    // 025 AC-18: a track sold on its own is its own item, keyed `t<id>`, with its own band, words and art.
+    const idOf = (i: (typeof parsed.data.items)[number]) => (i.album_id ? { type: "a" as const, id: i.album_id } : { type: "t" as const, id: i.track_id! });
+    const keyOf = (i: (typeof parsed.data.items)[number]) => { const x = idOf(i); return `${x.type}${x.id}`; };
+    const list = parsed.data.items.map((i) => ({ key: keyOf(i), score: i.score, neighbours: 0, shared: 0, ...(i.band_id ? { bandId: i.band_id } : {}), reason: { form: "local" as const, text: i.reasons[0] || "from your list" } }));
     // 021: the list's own words by key, for the cards this browser cannot name.
-    const words = new Map(parsed.data.items.flatMap((i) => (i.title && i.band_id ? [[`a${i.album_id}` as string, { type: "a" as const, id: i.album_id, bandId: i.band_id, artId: i.art_id ?? 0, title: i.title.slice(0, 200), artist: (i.artist ?? "").slice(0, 200), supporters: 0 }] as const] : [])));
+    const words = new Map(parsed.data.items.flatMap((i) => (i.title && i.band_id ? [[keyOf(i), { ...idOf(i), bandId: i.band_id, artId: i.art_id ?? 0, title: i.title.slice(0, 200), artist: (i.artist ?? "").slice(0, 200), supporters: 0 }] as const] : [])));
     const { itemOf } = await this.catalogue(fanId);
     const releases = await Promise.all(list.map(async (r) => {
       const own = await itemOf(r); const w = words.get(r.key);

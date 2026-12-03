@@ -98,7 +98,7 @@ independent read of it, and the person's yes. A task that spends on Modal says s
 
 ## 4 · Tracks in the list (AC-18 to AC-20)
 
-- [ ] **4.1 · The web takes a track item.** `src/worker/recommend.test.ts`: a list with one item that has a track and
+- [x] **4.1 · The web takes a track item.** *(Built 2026-12-03 on `claude/recs-web-883f7a`. The red was the worker's: `LocalRecsSchema` dropped the list. The page already drew a track card by its `t<id>` key, so the `wiring.test.ts` case named here was green on arrival and pins that; an item naming neither id still fails the list.)* `src/worker/recommend.test.ts`: a list with one item that has a track and
   no album is kept whole (today it is dropped whole: the red); the item's key is `t<id>`.
   `src/recommend/wiring.test.ts`: it draws as a track card, plays the track, and its More like this, Not for me,
   heard and owned marks use that key. *(AC-18, AC-19)*
