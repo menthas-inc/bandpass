@@ -19,7 +19,7 @@ strata. Expected: +1.6 to +2.0 at 100 (the first half's level difference is abou
 choices made on it, each small and most of them several intervals wide), the niche row up by 3 or more. Not this
 entry: the test window (later, on what is live, D25); the independent read of the entry and the code follows this
 run, before the person decides. CPU: six fits; about $3.
-Ran: 0498bd0 · `uvx modal run --detach A::ranker --spec r7-confirm/spec.json` · 2026-12-03 11:40 to about 12:25 EST ·
+Ran: 4001887 (the checkout's head at the launch; the round's code and `ml/local` are 0498bd0's, no file of either differs) · `uvx modal run --detach A::ranker --spec r7-confirm/spec.json` · 2026-12-03 11:40 to about 12:25 EST ·
 CPU, six fits (today's 6 minutes each, the final's 35 to 38 on 87 million rows), about $3. The run kept each fit
 as it finished (`rank.kept`), after R5b.
 Result (`r7-confirm/summary-r7.json`; the held-back half: 5,502 fans, 77,708 purchases, three cutoffs, three seeds
@@ -50,6 +50,22 @@ does not show: tracks sold on their own are 10.4% of these purchases (from the t
 nights serve the album part; and the cost of a week-old model is unmeasured (D27). The half is spent. Next: the
 independent read of this entry's code path without the conclusion, then the switch (the person, 2026-12-03:
 "Switch if it passes").
+**The independent read (2026-12-03, a reader given the bar and the code and not the result): nothing blocking
+found.** Sound, with the lines it rests on: no label window reaches a benchmark cutoff (they end 14 to 15 days
+before); the graph, the counts, the histories and the candidate model's catalogue all cut at the cutoff; the
+held-back fans are in no training table and no candidate model's training fans; both arms are scored on the same
+fans and targets with one denominator, seeds averaged a fan before the arms are paired; the kept-fit cache returns
+nothing for another configuration, cutoff set, seed, arm or half. **To be said beside the number, and now said:**
+(1) the held-back half is new fans, not new time: the same three cutoffs and release every choice was made on, so
+the interval says nothing about fit to these months (the test window is for that, D25); (2) `final` is scored with
+a model trained at the scoring day, and the night's is up to a week old and its ranker's newest cutoff seven weeks
+back and 28 days apart, not 30 (the week-old check is set aside, D27); (3) `today` is the night's recipe on the
+round's purchases (tracks sold on their own counted, another 3,000 training fans by hash, release v14 without
+024's flagged items), not literally the list served tonight; (4) "read by nothing" overstated it: the preparing
+run joined the held-back fans' labels into their tables and reported each table's count of positives, S1 and S1b
+drew Like this cases from the whole validation bucket, and round 1 and the night's weekly gate use both halves;
+none of them chose anything in either arm; (5) the candidate model is one seed a cutoff, so the interval carries
+none of its training variance. Its check of the commit: the summary reads 4001887, clean, as above.
 
 ## 2026-12-02 · s3-stale-source · a week-old candidate model as the ranker's source
 Bar: the serving plan's one thing to measure before the new night ships (`docs/tech/recs-serving-plan.md`). The

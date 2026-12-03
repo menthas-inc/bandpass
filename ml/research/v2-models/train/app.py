@@ -912,7 +912,7 @@ def board(rows: list):
     ci = lambda v: "" if v is None or v[0] != v[0] else f"{v[0]:.2f} [{v[1]:.2f}, {v[2]:.2f}]"
     cell = lambda r, s, k: ci(r["metrics"].get(s, {}).get(k))
     out = ["# Leaderboard (round 2)", "",
-           "Forward in time, validation fans (the select half), recall in points with 95% fan-bootstrap intervals. Drawn by",
+           "Forward in time, validation fans (the select half; the rows named r7/ are the held-back half, read once on 2026-12-03), recall in points with 95% fan-bootstrap intervals. Drawn by",
            "`train/app.py` from `leaderboard.jsonl`; do not edit by hand. `any`: a set scored by membership, not a ranked list.", "",
            "| Model | Seed | Release | Cutoffs | Fans | R@100 | R@300 | R@300 new band | R@300 old, new band | R@300 singles | Adds @300 (against) | When |",
            "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
