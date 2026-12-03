@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { RecommendHub } from "./recommend";
 import { GraphStore } from "../recommend/graphStore";
+import { graphCounts, seedGraph } from "../../tests/graphRaw";
 import { putCollectors } from "../feed/collectorsStore";
 import { LikeListsSchema } from "../recommend/stores";
 import type { LikeAnswer, Liked } from "../sync/lists";
@@ -407,6 +408,40 @@ describe("RecommendHub", () => {
     await hub.start();
     const keys = Object.keys(await fakeBrowser.storage.local.get(null)).filter((k) => k.startsWith("fancoll:"));
     expect(keys).toEqual(["fancoll:6", "fancoll:swept"]);
+  });
+  describe("027 AC-3: the graph's cleanup, once", () => {
+    const OLD = { "recommend:pass:9": { phase: "fans" }, "recommend:driver": { state: "waiting", at: 1 }, pass: { holder: "x" }, "recommend:like:9": [{ v: 1 }] };
+    const KEPT = { "recommend:negatives:9": { writtenAt: 1, items: ["a5"], fans: [] }, "recommend:ui:9": { tab: "like" }, "recommend:likes:9": [] };
+    const keys = async () => Object.keys(await fakeBrowser.storage.local.get(null));
+    it("at start with no mark: the four stores emptied, the pass's keys and the old kept lists removed, the plays and every other key left, and the mark written", async () => {
+      await seedGraph(); await fakeBrowser.storage.local.set({ ...OLD, ...KEPT });
+      await store.putListen({ key: "a1", at: NOW, seconds: 30, outcome: "ended" }, { cap: 10, maxAgeMs: 1e12 });
+      await hub.start();
+      expect(await graphCounts()).toEqual([0, 0, 0, 0]);
+      expect((await store.listens(0)).map((r) => r.key)).toEqual(["a1"]);
+      const left = await keys();
+      for (const k of Object.keys(OLD)) expect(left).not.toContain(k);
+      for (const k of [...Object.keys(KEPT), "collection:9", "collectors:aA"]) expect(left).toContain(k);
+      expect((await fakeBrowser.storage.local.get("recommend:graph-cleared"))["recommend:graph-cleared"]).toBe(NOW);
+    });
+    it("a cleanup that fails leaves no mark, and the next start tries again", async () => {
+      await seedGraph(); await fakeBrowser.storage.local.set(OLD);
+      let fail = true;
+      const flaky = new RecommendHub({ store: async () => ({ clearGraph: async () => { if (fail) throw new DOMException("blocked", "AbortError"); await store.clearGraph(); } }) as unknown as GraphStore, toOffscreen: async () => undefined, broadcastFeeds: () => undefined, now: () => NOW });
+      await flaky.start();
+      expect(await graphCounts()).toEqual([1, 1, 1, 1]);
+      expect(await keys()).not.toContain("recommend:graph-cleared");
+      expect(await keys()).toContain("recommend:pass:9");   // the mark is last: nothing after the failed transaction ran
+      fail = false; await flaky.start();
+      expect(await graphCounts()).toEqual([0, 0, 0, 0]);
+      expect(await keys()).toContain("recommend:graph-cleared");
+    });
+    it("with the mark set nothing is touched", async () => {
+      await seedGraph(); await fakeBrowser.storage.local.set({ ...OLD, "recommend:graph-cleared": 1 });
+      await hub.start();
+      expect(await graphCounts()).toEqual([1, 1, 1, 1]);
+      for (const k of Object.keys(OLD)) expect(await keys()).toContain(k);
+    });
   });
   it("013: a fan row for the viewer's own id is refused; the others land", async () => {
     hub.onFeed(port(), { type: "graphWrite", viewerId: 1, fans: [{ ...fan(1), source: "opened" }, { ...fan(2), source: "opened" }] });

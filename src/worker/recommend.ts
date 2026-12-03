@@ -33,6 +33,7 @@ const RESULT = (fanId: number) => `recommend:result:${fanId}`;
 const LIKE = (fanId: number) => `recommend:like:${fanId}`;
 type LikeRelease = { key: string; score: number; fans: number; bandId?: number; trackBuyers?: Array<[number, number]> };
 const NEGATIVES = (fanId: number) => `recommend:negatives:${fanId}`;
+const GRAPH_CLEARED = "recommend:graph-cleared";
 /** 020 AC-11: of the server's 500, what the device keeps (019's 200). */
 const LIKE_KEPT = 200;
 /** 015: the nightly list as the server sends it (ml/local/recs.py predict): ids, a score and short reasons. */
@@ -317,7 +318,18 @@ export class RecommendHub {
     return { items, itemOf };
   }
   /** 013 AC-15: at worker start, fan collection copies older than thirty days go, whether or not their fan is opened again. */
-  async start(): Promise<void> { const t = this.d.now(); const n = await sweepCopies(t); debug(`collection sweep: ${n} removed in ${this.d.now() - t} ms`); }
+  async start(): Promise<void> {
+    const t = this.d.now(); const n = await sweepCopies(t); debug(`collection sweep: ${n} removed in ${this.d.now() - t} ms`);
+    await this.clearGraph().catch((e) => debug(`graph cleanup failed, tried again at the next start: ${(e as Error).name}`));
+  }
+  /** 027 AC-3: once, one-way. The graph's four stores, then the keys only strings name (the pass's cursor, driver and lease, the lists kept before 027); the mark is written last, so a run that failed is run again. */
+  private async clearGraph(): Promise<void> {
+    if ((await browser.storage.local.get(GRAPH_CLEARED))[GRAPH_CLEARED] !== undefined) return;
+    await (await this.d.store()).clearGraph();
+    const old = Object.keys(await browser.storage.local.get(null)).filter((k) => k.startsWith("recommend:pass:") || k.startsWith("recommend:like:") || k === "recommend:driver" || k === "pass");
+    if (old.length) await browser.storage.local.remove(old);
+    await browser.storage.local.set({ [GRAPH_CLEARED]: this.d.now() });
+  }
   /** Forget (AC-5): the graph, every `recommend:` key and the rate-limit events; says what it freed. */
   private async forget(): Promise<void> {
     this.pending = null;

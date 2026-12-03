@@ -159,5 +159,11 @@ export class GraphStore {
     for (const s of ["fans", "fetches", "items", "listen", "follows"]) tx.objectStore(s).clear();
     await done(tx);
   }
+  /** 027 AC-3: the graph's four kinds of record emptied in one transaction; the listen log is not named and not touched. */
+  async clearGraph(): Promise<void> {
+    const tx = this.tx(["fans", "fetches", "items", "follows"], "readwrite");
+    for (const s of ["fans", "fetches", "items", "follows"]) tx.objectStore(s).clear();
+    await done(tx);
+  }
   close(): void { this.db.close(); }
 }

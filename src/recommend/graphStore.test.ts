@@ -3,9 +3,33 @@ import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
 import { beforeEach, describe, expect, it } from "vitest";
 import { GRAPH_DB, GraphStore, type FanRow } from "./graphStore";
+import { graphCounts, seedGraph } from "../../tests/graphRaw";
 
 const fan = (fanId: number, shared: number, fetchedAt: number, n = 3): FanRow => ({ fanId, slug: `f${fanId}`, fetchedAt, shared, source: "buyers", items: Array.from({ length: n }, (_, i) => ({ key: `a${fanId * 100 + i}`, month: 202609 })) });
 const item = (key: string) => ({ key, type: "a" as const, id: 1, bandId: 1, artId: 1, title: "t", artist: "a", supporters: 1, seenAt: 1 });
+
+describe("027: the listen log is fenced from the graph's cleanup", () => {
+  let store: GraphStore;
+  beforeEach(async () => { Object.defineProperty(globalThis, "indexedDB", { value: new IDBFactory(), configurable: true }); store = await GraphStore.open(); });
+  const KEEP = { cap: 100, maxAgeMs: 1e12 };
+  it("clearGraph empties the four graph stores and leaves every play, in order", async () => {
+    await seedGraph();
+    for (let i = 0; i < 5; i++) await store.putListen({ key: `a${i}`, at: 1_000 + i, seconds: 30 + i, outcome: i % 2 ? "skipped" : "ended", origin: "feed" }, KEEP);
+    const before = await store.listens(0);
+    expect(await graphCounts()).toEqual([1, 1, 1, 1]);
+    await store.clearGraph();
+    expect(await graphCounts()).toEqual([0, 0, 0, 0]);
+    expect(await store.listens(0)).toEqual(before);
+    expect(before.map((r) => r.key)).toEqual(["a0", "a1", "a2", "a3", "a4"]);
+  });
+  it("a play logged while the cleanup runs lands", async () => {
+    await seedGraph();
+    await store.putListen({ key: "a1", at: 1_000, seconds: 30, outcome: "ended" }, KEEP);
+    await Promise.all([store.clearGraph(), store.putListen({ key: "a2", at: 1_001, seconds: 31, outcome: "ended" }, KEEP)]);
+    expect((await store.listens(0)).map((r) => r.key)).toEqual(["a1", "a2"]);
+    expect(await graphCounts()).toEqual([0, 0, 0, 0]);
+  });
+});
 
 describe("GraphStore", () => {
   let store: GraphStore;
