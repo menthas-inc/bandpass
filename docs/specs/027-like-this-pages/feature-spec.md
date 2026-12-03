@@ -87,13 +87,13 @@ says". What a fan bought next is not the same thing as "like this", and only lis
   Worst case on Bandcamp for a press is 020's, unchanged (three search calls, one discography call, three buyer
   lists); for a load, none. Cards load their tracks and supporters as every card does, under the page's cap.
 - **AC-9 Two lists are two lists.** Two browser tabs on two seeds do not change each other; a tab showing a list
-  ignores changes to the links. Asks from one browser go one at a time. **The server allows three asks in flight a
+  ignores changes to the links. Asks from one browser go one at a time, and never hold up the logging of a play. **The server allows three asks in flight a
   fan** (020 AC-7a allowed one), so the web and the phone, or two tabs restored together, do not refuse each other;
   the 30 a minute stands.
 - **AC-10 The links, web.** With no seed chosen, the content column (where "Paste a link to find music like it."
   stands) shows the last 20 requests made in this browser by this fan, newest first: the seed's title and artist
-  **as the server's answer names them** (the answer gains the seed's own words, from its index; text the page or a
-  fragment supplied is never stored), and when ("5 h ago", the kit's own form). A row opens that list in a new tab,
+  **as the server's answer names them** (the answer gains the seed's own words, from its index; an artist's or a
+  label's name is the device's own lookup's; text a fragment supplied is never stored), and when ("5 h ago", the kit's own form). A row opens that list in a new tab,
   as More like this does. Asking for a seed already listed moves it to the top. The view's head reads "Recent: 12 ·
   Clear", with Undo after the press. Reset on a list returns to this view. Kept on the device only, under the
   recommendations' never-synced keys; Forget removes them, Disconnect and Recommendations off leave them.
@@ -124,7 +124,8 @@ says". What a fan bought next is not the same thing as "like this", and only lis
   and **Nearby albums**, the albums nearest the seed in the candidate model, whoever asks. Drawn as the rail's
   chips, so it does not read as three more orders. A press asks the server again for the same seed: the column
   says "Finding similar…", both groups wait, the list is replaced when the answer lands, and it is announced.
-- **AC-17 Defaults and memory.** Fans also bought in List order. Each choice is remembered a device, not a seed. A
+- **AC-17 Defaults and memory.** Fans also bought in List order. Each choice is remembered a device, not a seed
+  (the order's from slice B on). A
   remembered engine or order that cannot answer draws the default and says so once, not on every press.
 - **AC-18 When Nearby albums cannot answer** (the seed is not in the model, the night built no index): the mark
   stays on the engine whose list is drawn, the sentence sits under the switch, and that list stays.
@@ -170,7 +171,8 @@ or on a build that cannot reach it; the person chose that ("Remove all three", a
 ## Supersedes
 
 019 AC-8, AC-12, AC-16 and AC-17 (the browser's walk, its reads, the kept list, "nothing about the seed leaves the
-device"); 020 AC-7a's one ask in flight, AC-12, AC-14's button, AC-18's browser lines, AC-19, AC-21 and AC-26's kept
+device"); 014's lead track by its buyers on a Like this card (the walk was its only source); 020 AC-7a's one ask
+in flight, AC-12, AC-14's button, AC-18's browser lines, AC-19, AC-21 and AC-26's kept
 list; 023's open C1 (the person cards' dead code), which slice 0 sweeps. Each gets a status line when its slice
 lands.
 
