@@ -267,6 +267,28 @@ object Wire {
     /** The code a play from a Like this list is logged with: the server's ranking version, when the plays' own pattern takes it (AC-20). */
     fun listCode(version: String): String = version.takeIf(ORIGIN::matches).orEmpty()
 
+    // ---- spec 026: Your taste. The body is keys and nothing else; the answer is whole numbers, sorted by and never drawn. ----
+    const val MAX_TASTE = 2_000
+
+    /** The request: 1 to 2,000 item keys, a repeat dropped, and nothing else (AC-10). Null for what the server would refuse: it is then not sent. */
+    fun tasteBody(keys: List<String>): String? = keys.distinct().takeIf { it.isNotEmpty() && it.size <= MAX_TASTE && it.all(KEY::matches) }
+        ?.let { k -> buildJsonObject { putJsonArray("keys") { k.forEach { add(it) } } }.toString() }
+
+    /**
+     * The server's answer (server/taste.mjs), or null when any of it is of another shape: a night past 2100, more pairs than
+     * were asked for at most, a key that was not [asked], a number that is not whole or not 0 to 1000. Nothing of such an
+     * answer is used, and nothing of any answer is ever drawn.
+     */
+    fun tastePage(text: String, asked: Set<String>): TastePage? = runCatching {
+        val o = Json.parseToJsonElement(text).jsonObject
+        val builtAt = whole(o["built_at"])?.takeIf { it in 1..BUILT_MAX } ?: return null
+        val rows = (o["scores"] as? JsonArray)?.takeIf { it.size <= MAX_TASTE } ?: return null
+        TastePage(builtAt, rows.associate { e ->
+            val pair = (e as? JsonArray)?.takeIf { it.size == 2 } ?: return null
+            (text(pair[0])?.takeIf { it in asked } ?: return null) to (whole(pair[1])?.takeIf { it <= 1000 }?.toInt() ?: return null)
+        })
+    }.getOrNull()
+
     /** The plays answer: how many were new to the server. */
     fun stored(text: String): Long? = runCatching { whole(Json.parseToJsonElement(text).jsonObject["stored"]) }.getOrNull()
 
@@ -316,6 +338,19 @@ sealed interface Liked {
     /** Unreachable, an error, five seconds gone, or an answer of another shape. */
     data object Away : Liked
 }
+/** Spec 026: the fan's scores for keys that were asked and that the server has one for, whole numbers 0 to 1000. [builtAt]: the night they are from, in seconds. */
+data class TastePage(val builtAt: Long, val scores: Map<String, Int>)
+/** What the server said to a taste ask: scores, or which of the reasons there are none (026, the States). */
+sealed interface Tasted {
+    data class Ok(val page: TastePage) : Tasted
+    /** The token: refused, not there, or another account's; or a build with no server. */
+    data object Refused : Tasted
+    /** Nothing built for this fan yet. */
+    data object None : Tasted
+    data object TooMany : Tasted
+    /** Unreachable, busy, five seconds gone, or an answer of another shape. */
+    data object Away : Tasted
+}
 /** [set]: the whole Not for me set, or null when the server's version is the one the phone holds. */
 data class NegPage(val seq: Long, val set: List<Hidden>?)
 
@@ -338,6 +373,8 @@ interface Server {
     suspend fun recs(token: String, tag: String, fan: Long): Answer<RecsAnswer> = Answer.Unreachable
     /** Spec 020: music like [seeds] (`[type, id]`), with a thin seed's [buyers] when the phone read them. */
     suspend fun like(token: String, seeds: List<Pair<String, Long>>, buyers: List<Long>): Liked = Liked.Away
+    /** Spec 026: this fan's scores for [keys] (item keys, 2,000 at most). */
+    suspend fun taste(token: String, keys: List<String>): Tasted = Tasted.Away
 }
 
 /** The server over HTTPS. No cookie store is attached to these connections, and a redirect is not followed. */
@@ -375,29 +412,48 @@ class HttpServer(private val base: String) : Server {
         } catch (e: IOException) { Answer.Unreachable } catch (e: SecurityException) { Answer.Unreachable }
     }
 
+    /** Spec 020: music like a seed. */
+    override suspend fun like(token: String, seeds: List<Pair<String, Long>>, buyers: List<Long>): Liked = asked(token, "/like", Wire.likeBody(seeds, buyers)).let { (status, text) ->
+        when (status) {
+            200 -> text?.let { Wire.likePage(it) }?.let { Liked.Ok(it) } ?: Liked.Away
+            401 -> Liked.Refused
+            404 -> Liked.NoData
+            409 -> Liked.Busy
+            429 -> Liked.TooMany
+            else -> Liked.Away
+        }
+    }
+
+    /** Spec 026: the fan's scores for a list's keys. Keys the server would refuse are not sent. */
+    override suspend fun taste(token: String, keys: List<String>): Tasted {
+        val (status, text) = asked(token, "/taste", Wire.tasteBody(keys) ?: return Tasted.Away)
+        return when (status) {
+            200 -> text?.let { Wire.tastePage(it, keys.toSet()) }?.let { Tasted.Ok(it) } ?: Tasted.Away
+            401 -> Tasted.Refused
+            404 -> Tasted.None
+            429 -> Tasted.TooMany
+            else -> Tasted.Away
+        }
+    }
+
     /**
-     * Spec 020: a POST, so every id travels in the body (AC-7); the same connection rules as [call]. Five seconds to connect
-     * and five between bytes: the server refuses by itself after four, so its word arrives inside them.
+     * An ask the person pressed for (020, 026): a POST, so every id travels in the body (020 AC-7); the same connection rules
+     * as [call]. Five seconds to connect and five between bytes: the server refuses by itself after four, so its word arrives
+     * inside them. The status (0 when there was none), and a 200's text when it is under a megabyte.
      */
-    override suspend fun like(token: String, seeds: List<Pair<String, Long>>, buyers: List<Long>): Liked = withContext(Dispatchers.IO) {
+    private suspend fun asked(token: String, path: String, body: String): Pair<Int, String?> = withContext(Dispatchers.IO) {
         try {
-            val c = URL("$base/like").openConnection() as HttpURLConnection
+            val c = URL(base + path).openConnection() as HttpURLConnection
             try {
                 c.instanceFollowRedirects = false; c.useCaches = false
                 c.connectTimeout = LIKE_MS; c.readTimeout = LIKE_MS
                 c.setRequestProperty("Authorization", "Bearer $token")
                 c.requestMethod = "POST"; c.doOutput = true; c.setRequestProperty("Content-Type", "application/json")
-                c.outputStream.use { it.write(Wire.likeBody(seeds, buyers).toByteArray()) }
-                when (c.responseCode) {
-                    200 -> c.inputStream.use { it.readNBytes(RECS_BYTES + 1) }.takeIf { it.size <= RECS_BYTES }?.let { Wire.likePage(String(it)) }?.let { Liked.Ok(it) } ?: Liked.Away
-                    401 -> Liked.Refused
-                    404 -> Liked.NoData
-                    409 -> Liked.Busy
-                    429 -> Liked.TooMany
-                    else -> Liked.Away
-                }
+                c.outputStream.use { it.write(body.toByteArray()) }
+                val status = c.responseCode
+                status to if (status == 200) c.inputStream.use { it.readNBytes(RECS_BYTES + 1) }.takeIf { it.size <= RECS_BYTES }?.let { String(it) } else null
             } finally { c.disconnect() }
-        } catch (e: IOException) { Liked.Away } catch (e: SecurityException) { Liked.Away }
+        } catch (e: IOException) { 0 to null } catch (e: SecurityException) { 0 to null }
     }
 
     private suspend fun <T : Any> call(token: String, path: String, body: String?, read: (String) -> T?): Answer<T> = withContext(Dispatchers.IO) {
@@ -554,6 +610,21 @@ class HeardSync(
         val r = s.like(token, seeds, buyers)
         if (r == Liked.Refused) lock.withLock { quiet = true; store.state()?.let { store.save(it.copy(error = SyncState.REFUSED)) } }
         return if (store.state()?.fanId == state.fanId) r else Liked.Refused
+    }
+
+    /**
+     * Spec 026: the fan's scores for a list's keys, asked when the person chooses the order or a list in it gains items. The
+     * standing is [like]'s: never asked with no token, with another account's, or while the token stands refused; a 401 is
+     * the sync's own refusal; an answer that lands after a disconnect is dropped. A build with no server has no such order.
+     */
+    suspend fun taste(keys: List<String>): Tasted {
+        val s = server ?: return Tasted.Refused
+        val state = store.state() ?: return Tasted.Refused
+        if (quiet || state.error == SyncState.REFUSED || state.error == SyncState.OTHER) return Tasted.Refused
+        val token = store.token() ?: return Tasted.Refused
+        val r = s.taste(token, keys)
+        if (r == Tasted.Refused) lock.withLock { quiet = true; store.state()?.let { store.save(it.copy(error = SyncState.REFUSED)) } }
+        return if (store.state()?.fanId == state.fanId) r else Tasted.Refused
     }
 
     /** One sync, never two at once, and at most one a minute. [fan]: the fan logged in to Bandcamp on this phone, when known. */

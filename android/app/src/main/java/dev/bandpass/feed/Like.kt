@@ -48,7 +48,7 @@ data class LikeSeed(
 /** What a press came to: a list, or which of the reasons there is none. */
 sealed interface LikeOutcome {
     /** [builtAt]: the server's night, in milliseconds. [origin]: the code its plays are logged with, or "". [title], [artist]: the answer's words for the seed, or "". */
-    data class Listed(val rows: List<RecRow>, val builtAt: Long, val origin: String, val title: String = "", val artist: String = "", val what: String = "") : LikeOutcome
+    data class Listed(val rows: List<RecRow>, val builtAt: Long, val origin: String, val title: String = "", val artist: String = "", val what: String = "", val page: LikePage? = null) : LikeOutcome
     /** [retry]: whether asking again can help; a refused token asks nothing more (AC-26). */
     enum class None(val retry: Boolean) : LikeOutcome { Away(true), Refused(false), TooMany(true), NoData(true), Busy(true), NotEnough(false), AllYours(false) }
     /** A thin seed whose buyer lists Bandcamp would not give, with nothing else to show: said in Bandcamp's terms, not as Bandpass's data being short. */
@@ -66,6 +66,8 @@ data class LikeList(
     val rows: List<RecRow> = emptyList(), val builtAt: Long = 0, val origin: String = "", val line: String? = null, val retry: Boolean = false,
     /** Spec 027: the link record this list was asked for, which is also its screen's address. */
     val id: String = "",
+    /** Spec 026 AC-8: the whole answer, held while the list is, so Your taste sorts all of it and not the 200 it was cut to. Memory only. */
+    val page: LikePage? = null,
     /** A link's screen, opened before Bandcamp's search named a seed that turned out to have a record of its own: the screen this list moved from. */
     val from: String = "",
 )
@@ -138,18 +140,19 @@ object Like {
         }
         if (page.items.isEmpty()) return LikeOutcome.None.NotEnough
         val rows = cut(page)
-        return if (rows.isEmpty()) LikeOutcome.None.AllYours else LikeOutcome.Listed(rows, page.builtAt, Wire.listCode(page.version), page.seedTitle, page.seedArtist, page.seedType)
+        return if (rows.isEmpty()) LikeOutcome.None.AllYours else LikeOutcome.Listed(rows, page.builtAt, Wire.listCode(page.version), page.seedTitle, page.seedArtist, page.seedType, page)
     }
 
     /**
      * The answer as the list's rows (AC-11, AC-8), in this order: an artist's or label's own releases out; what the person
      * owns ([mine]) and hid out; three a band and three a label a page of twenty; 200 kept. A row needs its band and its lead
-     * track, as 021's rows do.
+     * track, as 021's rows do. [taste]: the fan's scores, when the list is in that order; null for the engine's own.
      * shortcut: a single (type `t`) is still left out. A list row can be a track since 025 slice 4 (RecRow.type); let singles through here when they are missed.
      */
-    fun rows(page: LikePage, seed: LikeSeed, mine: Set<String>, hidden: Set<String>): List<RecRow> {
+    fun rows(page: LikePage, seed: LikeSeed, mine: Set<String>, hidden: Set<String>, taste: Map<String, Int>? = null, reversed: Boolean = false): List<RecRow> {
         val kept = page.items.filter { it.type == "a" && it.band > 0 && it.track > 0 && (seed.band == 0L || (it.band != seed.band && it.label != seed.band)) && it.key !in mine && it.key !in hidden }
-        return variety(kept).mapIndexed { i, it ->
+        // 026 AC-8: an order is applied to the whole answer, before the caps and the cut, which both go by order.
+        return variety(if (taste == null) kept else Taste.order(kept, reversed) { taste[it.key] }).mapIndexed { i, it ->
             RecRow(i + 1, it.id, it.band, it.title, it.artist, it.art, it.track,
                 if (it.k > 0 && page.looked > 0) "%,d of %,d fans who bought it also bought this".format(it.k, page.looked) else "Fans who bought it also bought this", isNew = false)
         }

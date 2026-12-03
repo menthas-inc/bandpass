@@ -72,6 +72,8 @@ data class BandItem(val release: BandRelease) : Rankable {
 data class BandState(
     val band: Band?, val label: String?, val status: Status, val rows: List<BandItem>, val held: Int, val counts: ListCounts,
     val selection: ListSelection, val owned: Set<String>, val slow: Reading? = null, val moreToRead: Int = 0,
+    /** Spec 026: where the order Your taste stands. */
+    val taste: dev.bandpass.feed.TasteNote = dev.bandpass.feed.TasteNote(),
 )
 
 /** A photo or cover by its image id. */
@@ -92,6 +94,7 @@ fun BandScreen(
     onReleaseArtist: (BandRelease) -> Unit = {},
     /** Spec 020 AC-22: Like this for the artist or label, beside Play all, and for a release on its long press; null with no token. */
     onLike: (() -> Unit)? = null, onLikeRelease: ((BandRelease) -> Unit)? = null,
+    onTasteRetry: () -> Unit = {},
 ) {
     val label = s.band?.kind == Bands.Kind.Label
     val full = GridItemSpan(2)
@@ -137,6 +140,7 @@ fun BandScreen(
                     ListChip("Albums only", s.counts.albums, s.selection.albumsOnly) { onSelect { it.copy(albumsOnly = !it.albumsOnly) } }
                     ListChip("Not owned", s.counts.notOwned, s.selection.notOwned) { onSelect { it.copy(notOwned = !it.notOwned) } }
                 }
+                TasteLine(s.taste, onTasteRetry)
                 s.slow?.let { ProgressLine(it, onStop) }
                 if (s.slow == null && s.moreToRead > 0) Text("Read the next 800", style = t("secondary"), color = Tide.accent,
                     modifier = pad.defaultMinSize(minHeight = sz("minTouch")).clickable(role = Role.Button, onClick = onReadNext).padding(vertical = 14.dp))
@@ -153,7 +157,7 @@ fun BandScreen(
     }
 }
 
-/** The order menu (the list's own order, Supporters, Bought by fans you follow; chosen again reverses) and the chips. */
+/** The order menu (the list's own order, Supporters, Bought by fans you follow, Your taste; chosen again reverses) and the chips. */
 @Composable
 internal fun ListControls(sel: ListSelection, position: String, onSelect: ((ListSelection) -> ListSelection) -> Unit, chips: @Composable () -> Unit) {
     var menu by remember { mutableStateOf(false) }
@@ -162,7 +166,7 @@ internal fun ListControls(sel: ListSelection, position: String, onSelect: ((List
         Box {
             OrderButton(sel.orderLabel(position), sel.reversed) { menu = true }
             DropdownMenu(menu, onDismissRequest = { menu = false }) {
-                listOf(ListOrder.Position to position, ListOrder.Supporters to "Supporters", ListOrder.Following to "Bought by fans you follow").forEach { (o, name) ->
+                listOf(ListOrder.Position to position, ListOrder.Supporters to "Supporters", ListOrder.Following to "Bought by fans you follow", ListOrder.Taste to dev.bandpass.feed.Order.Taste.label).forEach { (o, name) ->
                     DropdownMenuItem(
                         text = { Text(name, style = t("body"), color = if (sel.order == o) Tide.accent else Tide.text) },
                         onClick = { menu = false; onSelect { if (it.order == o) it.copy(reversed = !it.reversed) else it.copy(order = o, reversed = false) } },

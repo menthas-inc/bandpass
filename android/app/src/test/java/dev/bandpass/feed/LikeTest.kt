@@ -57,6 +57,7 @@ class LikeTest {
         val a = Asks(listOf(Liked.Ok(page(listOf(item(1))).copy(seedTitle = "Colourgrade", seedArtist = "Tirzah"))))
         val got = a.run(seed) as LikeOutcome.Listed
         assertEquals("Colourgrade" to "Tirzah", got.title to got.artist); assertEquals("", got.what)
+        assertEquals(listOf("a1"), got.page?.items?.map { it.key })                          // 026: the whole answer comes with the list, for its orders
         val typed = Asks(listOf(Liked.Ok(page(listOf(item(1))).copy(seedTitle = "Colourgrade", seedType = "a"))))
         assertEquals("a", (typed.run(seed) as LikeOutcome.Listed).what)
         // A thin seed: the words of the answer whose list is drawn.
@@ -181,6 +182,21 @@ class LikeTest {
         assertEquals(listOf(1L, 7L), rows.map { it.albumId }); assertEquals(listOf(1, 2), rows.map { it.rank })
         assertTrue(rows.all { it.drawable })
         assertEquals(RecRow(1, 1, 1, "Album 1", "Artist 1", 55, 5, "3 of 37 fans who bought it also bought this", false), rows[0])
+    }
+
+    /** 026 AC-8: Your taste sorts the whole answer, before the caps and the cut to what is shown. */
+    @Test fun yourTasteSortsTheWholeAnswerBeforeTheCapsAndTheCut() {
+        val p = page((1..300L).map { item(it) })
+        val taste = mapOf("a300" to 900, "a250" to 950, "a1" to 10)
+        val rows = Like.rows(p, seed, emptySet(), emptySet(), taste = taste)
+        assertEquals(listOf(250L, 300L, 1L, 2L, 3L), rows.take(5).map { it.albumId })                 // two from past the 200 the list's own order would keep
+        assertEquals(200, rows.size); assertEquals((1..200).toList(), rows.map { it.rank })
+        assertEquals(listOf(1L, 300L, 250L, 2L), Like.rows(p, seed, emptySet(), emptySet(), taste = taste, reversed = true).take(4).map { it.albumId })
+        assertEquals(listOf(1L, 2L, 3L), Like.rows(p, seed, emptySet(), emptySet()).take(3).map { it.albumId })
+        // The caps hold in taste order too: a band at the top of taste still shows three a page.
+        val crowd = page((1..40L).map { item(it, band = if (it > 30) 9 else it) })
+        assertEquals(3, Like.rows(crowd, seed, emptySet(), emptySet(), taste = (31..40L).associate { "a$it" to 900 }).take(20).count { it.bandId == 9L })
+        assertEquals(listOf(31L, 32L, 33L), Like.rows(crowd, seed, emptySet(), emptySet(), taste = (31..40L).associate { "a$it" to 900 }).take(3).map { it.albumId })
     }
 
     @Test fun aLargeCountReadsWithItsSeparatorAsTheWebWritesIt() {   // S6 live pass 2026-11-19: "117 of 1696"

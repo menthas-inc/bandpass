@@ -36,6 +36,20 @@ class FeedOrdersTest {
         assertEquals(4, Ranking.rank(items, Selection(range = Range.All), facts).total)
     }
 
+    /** 026 AC-1, AC-2: Your taste, both ways; no score sorts last either way, in the feed's own order; a track of an album goes by its album's score. */
+    @Test fun yourTasteSortsByTheFansScoreUnscoredLastAndATrackByItsAlbum() {
+        val sel = Selection(order = Order.Taste, range = Range.All)
+        val scored = facts.copy(taste = mapOf("t1" to 300, "a2" to 900, "t3" to 5))                  // t3 is a track of album 2: its own number is never read
+        assertEquals(listOf("a2", "t3", "t1", "a4"), keys(Ranking.rank(items, sel, scored)))        // the album and its track tie, and keep the feed's order
+        assertEquals(listOf("t1", "a2", "t3", "a4"), keys(Ranking.rank(items, sel.copy(reversed = true), scored)))
+        assertEquals(listOf("t1", "a2", "t3", "a4"), keys(Ranking.rank(items, sel, facts)))         // no score yet: the feed's own order
+        assertEquals(listOf("Your taste", "Closest to your taste first", "Furthest from your taste first"), Order.Taste.let { listOf(it.label, it.forward, it.backward) })
+        assertEquals(listOf("a2", "t1", "a2"), listOf(Taste.key("t3", "t", 2), Taste.key("t1", "t", 0), Taste.key("a2", "a", 2)))
+        // The one comparator every list of taste uses: scored first, the rest after in the list's order, either way.
+        assertEquals(listOf("b", "c", "a", "d"), Taste.order(listOf("a", "b", "c", "d"), false) { mapOf("a" to 1, "b" to 9, "c" to 9)[it] })
+        assertEquals(listOf("a", "b", "c", "d"), Taste.order(listOf("a", "b", "c", "d"), true) { mapOf("a" to 1, "b" to 9, "c" to 9)[it] })
+    }
+
     @Test fun newestKeepsTheFeedsOrderAndReversedIsOldestFirst() {
         assertEquals(listOf("t1", "a2", "t3", "a4"), keys(Ranking.rank(items, Selection(), facts)))
         assertEquals(listOf("a4", "t3", "a2", "t1"), keys(Ranking.rank(items, Selection(reversed = true), facts)))

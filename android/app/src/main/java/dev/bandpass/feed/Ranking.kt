@@ -9,6 +9,8 @@ enum class Order(val label: String, val forward: String, val backward: String) {
     Following("Bought by fans you follow", "Fans you follow, most first", "Fans you follow, fewest first"),
     Supporters("Supporters", "Supporters, most first", "Supporters, fewest first"),
     Released("Release date", "Release date, newest first", "Release date, oldest first"),
+    /** Spec 026: the fan's own score for each item, from the Bandpass server. */
+    Taste("Your taste", "Closest to your taste first", "Furthest from your taste first"),
     Random("Random", "Random", "Random"),
 }
 
@@ -43,6 +45,8 @@ data class Facts(
     val playing: String? = null,
     /** Spec 021: the releases in Not for me. They leave the feed whatever the filters say, and count nowhere. */
     val hidden: Set<String> = emptySet(),
+    /** Spec 026: the fan's scores by taste key ([Taste.key]), as held in memory; empty until asked for. */
+    val taste: Map<String, Int> = emptyMap(),
 )
 
 data class FanRow(val id: Long, val count: Int, val on: Boolean)
@@ -97,6 +101,7 @@ object Ranking {
             Order.Supporters -> known(supporters)
             Order.Following -> known { following[it.key]?.toLong() }
             Order.Released -> known(::released)
+            Order.Taste -> known { facts.taste[Taste.key(it.key, it.type, it.albumId)]?.toLong() }
             Order.Random -> known { shuffle[it.key] }
         }.thenBy { position.getValue(it.key) }
 

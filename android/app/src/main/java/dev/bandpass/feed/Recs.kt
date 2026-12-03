@@ -27,6 +27,11 @@ data class RecFacts(
     val bands: Set<Long> = emptySet(),
 )
 
+/** Spec 026 AC-9: a Like this list's order: the engine's own, or the fan's taste, which runs both ways. */
+data class RecOrder(val taste: Boolean = false, val reversed: Boolean = false) {
+    val label get() = when { !taste -> "List order"; reversed -> Order.Taste.backward; else -> Order.Taste.forward }
+}
+
 /** How many albums each filter would keep on its own. */
 data class RecCounts(val unheard: Int, val newToMe: Int, val newOnly: Int)
 data class RecEntry(val row: RecRow, val heard: Boolean)

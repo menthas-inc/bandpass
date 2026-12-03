@@ -34,6 +34,15 @@ class ListRankingTest {
         assertEquals(1, r.unknown)
     }
 
+    /** 026 AC-2: Your taste on Owned, Wishlist and a band's list: both ways, unscored last, a track by its album. */
+    @Test fun yourTasteBothWaysUnscoredLastAndATrackByItsAlbum() {
+        val k = Known(taste = mapOf("a1" to 200, "a4" to 800, "t2" to 999))                          // t2 is a track of album 1
+        assertEquals(listOf("a4", "a1", "t2", "a3"), keys(ListRanking.rank(items, ListSelection(ListOrder.Taste), k)))
+        assertEquals(listOf("a1", "t2", "a4", "a3"), keys(ListRanking.rank(items, ListSelection(ListOrder.Taste, reversed = true), k)))
+        assertEquals(listOf("a1", "t2", "a3", "a4"), keys(ListRanking.rank(items, ListSelection(ListOrder.Taste), none)))
+        assertEquals(1, ListRanking.rank(items, ListSelection(ListOrder.Taste), k).unknown)
+    }
+
     @Test fun filtersCombineAndCountAlone() {
         val k = Known(owned = setOf("a1"), heard = setOf("a3"))
         assertEquals(listOf("a1", "a3", "a4"), keys(ListRanking.rank(items, ListSelection(albumsOnly = true), k)))

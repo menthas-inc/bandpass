@@ -3,12 +3,14 @@ package dev.bandpass.feed
 /** What the list ranking reads of an item. [supporters] is -1 when the list itself does not say. */
 interface Rankable { val key: String; val type: String; val albumId: Long; val supporters: Int; val purchasable: Boolean }
 
-enum class ListOrder { Position, Supporters, Following }
+enum class ListOrder { Position, Supporters, Following, /** Spec 026: the fan's own score. */ Taste }
 data class ListSelection(
     val order: ListOrder = ListOrder.Position, val reversed: Boolean = false,
     val albumsOnly: Boolean = false, val purchasable: Boolean = false, val notOwned: Boolean = false, val unheardOnly: Boolean = false,
 )
-data class Known(val owned: Set<String> = emptySet(), val heard: Set<String> = emptySet(), val followedFans: Set<Long> = emptySet(), val buyers: Map<String, List<Long>> = emptyMap())
+data class Known(val owned: Set<String> = emptySet(), val heard: Set<String> = emptySet(), val followedFans: Set<Long> = emptySet(), val buyers: Map<String, List<Long>> = emptyMap(),
+    /** Spec 026: the fan's scores by taste key, as held in memory. */
+    val taste: Map<String, Int> = emptyMap())
 data class ListCounts(val albums: Int, val purchasable: Int, val notOwned: Int, val unheard: Int)
 data class ListRanked<T>(val items: List<T>, val total: Int, val counts: ListCounts, val following: Map<String, Int>, val unknown: Int)
 
@@ -26,6 +28,7 @@ object ListRanking {
             ListOrder.Position -> 0
             ListOrder.Supporters -> i.supporters.takeIf { it >= 0 } ?: known.buyers[i.key]?.size
             ListOrder.Following -> following[i.key]
+            ListOrder.Taste -> known.taste[Taste.key(i.key, i.type, i.albumId)]
         }
         val dir = if (sel.reversed) -1 else 1
         val kept = items.withIndex().filter { (_, i) ->

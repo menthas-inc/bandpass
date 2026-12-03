@@ -61,6 +61,9 @@ import androidx.compose.ui.unit.dp
 import dev.bandpass.R
 import dev.bandpass.data.FeedRun
 import dev.bandpass.feed.Order
+import dev.bandpass.feed.TasteNote
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import dev.bandpass.feed.Range
 import dev.bandpass.feed.Selection
 import dev.bandpass.play.TrackRef
@@ -76,6 +79,8 @@ data class FeedState(
     val walk: Walk? = null,
     /** Spec 021: how many entries Not for me holds, for the sheet's Hidden line; the feed leaves its releases out. */
     val hidden: Int = 0,
+    /** Spec 026: where the order Your taste stands. */
+    val taste: TasteNote = TasteNote(),
 )
 
 private fun Selection.orderLabel() = if (reversed) order.backward else order.forward
@@ -90,12 +95,13 @@ fun FeedScreen(
     onMarkHeard: (FeedEntry.Row) -> Unit = {}, onClearHidden: () -> Unit = {},
     /** Spec 020: Like this on a row's long press; null with no token. */
     onLike: ((FeedEntry.Row) -> Unit)? = null,
+    onTasteRetry: () -> Unit = {},
 ) {
     var sheet by rememberSaveable { mutableStateOf(false) }
     // Held above the sheet, so closing it returns to the same place in the list (UX review).
     val list = rememberListPosition("feed", ready = s.view.entries.isNotEmpty())
     BackHandler(sheet) { sheet = false }
-    if (sheet) { FeedSheet(s, onSelect, onRebuild = { sheet = false; onRebuild() }, onStop = onStop, onClearHidden = onClearHidden, onClose = { sheet = false }); return }
+    if (sheet) { FeedSheet(s, onSelect, onRebuild = { sheet = false; onRebuild() }, onStop = onStop, onClearHidden = onClearHidden, onClose = { sheet = false }, onTasteRetry = onTasteRetry); return }
     val sel = s.selection
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), state = list, contentPadding = bottomRoom()) {
         item {
@@ -125,6 +131,7 @@ fun FeedScreen(
             }
             // The range on a row of its own: four 48 dp targets do not fit beside the order at phone width (access check).
             RangeSegment(sel.range, pad.padding(top = 4.dp).fillMaxWidth()) { r -> onSelect { it.copy(range = r) } }
+            TasteLine(s.taste, onTasteRetry)
         }
         item {
             val c = s.view.counts
@@ -286,7 +293,7 @@ private fun HeardMark(heard: Boolean, title: String, onMark: () -> Unit, modifie
 // ---- The sheet (frame 06): the desktop rail, less Mark all as seen ----
 
 @Composable
-private fun FeedSheet(s: FeedState, onSelect: ((Selection) -> Selection) -> Unit, onRebuild: () -> Unit, onStop: () -> Unit, onClearHidden: () -> Unit, onClose: () -> Unit) {
+private fun FeedSheet(s: FeedState, onSelect: ((Selection) -> Selection) -> Unit, onRebuild: () -> Unit, onStop: () -> Unit, onClearHidden: () -> Unit, onClose: () -> Unit, onTasteRetry: () -> Unit) {
     val sel = s.selection
     val c = s.view.counts
     // Changing the order or the range fills Rebuild feed, as on the web (frame 06's note).
@@ -303,20 +310,14 @@ private fun FeedSheet(s: FeedState, onSelect: ((Selection) -> Selection) -> Unit
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             SheetHead("Order", "tap again to reverse or reshuffle")
             Order.entries.forEach { o ->
-                val chosen = sel.order == o
-                Row(Modifier.padding(horizontal = 8.dp).fillMaxWidth().defaultMinSize(minHeight = sz("sheetRow")).clip(rad("row"))
-                    .background(if (chosen) Tide.accentTint else Tide.accentTint.copy(alpha = 0f))
-                    .clickable(role = Role.Button) { changed = true; onSelect { when {
-                        o == Order.Random -> it.copy(order = o, reversed = false, seed = System.nanoTime())
-                        it.order == o -> it.copy(reversed = !it.reversed)
-                        else -> it.copy(order = o, reversed = false)
-                    } } }
-                    .semantics(mergeDescendants = true) { if (chosen) contentDescription = "${sel.orderLabel()}, chosen" }
-                    .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(o.label, style = t("body"), color = if (chosen) Tide.accent else Tide.text, modifier = Modifier.weight(1f))
-                    if (chosen) Icon(painterResource(R.drawable.ic_sort), null, tint = Tide.accent, modifier = Modifier.size(20.dp).rotate(if (sel.reversed) 180f else 0f))
-                }
+                OrderRow(o.label, sel.order == o, sel.reversed, sel.orderLabel()) { changed = true; onSelect { when {
+                    o == Order.Random -> it.copy(order = o, reversed = false, seed = System.nanoTime())
+                    it.order == o -> it.copy(reversed = !it.reversed)
+                    else -> it.copy(order = o, reversed = false)
+                } } }
             }
+            // 026 AC-4: the mark stays on the order the feed is in while Your taste's scores are asked for; this line says so.
+            TasteLine(s.taste, onTasteRetry)
             SheetHead("Range")
             RangeSegment(sel.range, pad.fillMaxWidth()) { r -> changed = true; onSelect { it.copy(range = r) } }
             SheetHead("Filters")
@@ -356,6 +357,32 @@ private fun FeedSheet(s: FeedState, onSelect: ((Selection) -> Selection) -> Unit
             .clickable(role = Role.Button, onClick = onRebuild), contentAlignment = Alignment.Center) {
             Text("Rebuild feed", style = t("body"), color = if (changed) Tide.onAccent else Tide.text)
         }
+    }
+}
+
+/** A sheet's order row (frame 06): the chosen one tinted, with the arrow of its direction. [spoken]: the chosen order with its direction. */
+@Composable
+internal fun OrderRow(label: String, chosen: Boolean, reversed: Boolean, spoken: String, onClick: () -> Unit) {
+    Row(Modifier.padding(horizontal = 8.dp).fillMaxWidth().defaultMinSize(minHeight = sz("sheetRow")).clip(rad("row"))
+        .background(if (chosen) Tide.accentTint else Tide.accentTint.copy(alpha = 0f))
+        .clickable(role = Role.Button, onClick = onClick)
+        .semantics(mergeDescendants = true) { if (chosen) contentDescription = "$spoken, chosen" }
+        .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = t("body"), color = if (chosen) Tide.accent else Tide.text, modifier = Modifier.weight(1f))
+        if (chosen) Icon(painterResource(R.drawable.ic_sort), null, tint = Tide.accent, modifier = Modifier.size(20.dp).rotate(if (reversed) 180f else 0f))
+    }
+}
+
+/**
+ * Spec 026 (AC-3, AC-4, the States): where the order Your taste stands, under the controls that chose it: being asked for,
+ * how many of the list were scored, or why it could not sort, with Try again when asking again can help. Announced politely.
+ */
+@Composable
+internal fun TasteLine(note: TasteNote, onRetry: () -> Unit) {
+    val line = note.line ?: return
+    Row(pad.fillMaxWidth().defaultMinSize(minHeight = sz("minTouch")), verticalAlignment = Alignment.CenterVertically) {
+        Text(line, style = t("secondary"), color = Tide.textMuted, modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
+        if (note.retry) SmallAction("Try again", "Try again", onRetry)
     }
 }
 

@@ -23,6 +23,8 @@ object SlowOrder {
         ListOrder.Position -> emptyList()
         ListOrder.Supporters -> items.filter { it.supporters < 0 && it.key !in known }
         ListOrder.Following -> items.filter { it.key !in known }
+        // Spec 026: the scores are the Bandpass server's; nothing of Bandcamp's is read for them.
+        ListOrder.Taste -> emptyList()
     }
 
     /** Buyer lists to rank by: a row left by a 404 or a changed answer is not asked again, and is not a count of zero. */
