@@ -82,6 +82,33 @@ class CollectionReadTest {
         assertEquals(249, keys().size)
     }
 
+    @Test fun aListThatDiffersFromTheSummaryIsReadWholeAtMostOnceADay() = runTest {
+        // Live pass 2026-12-03: the wishlist held 66 against the summary's 65; something had left it elsewhere.
+        store.read(call, Collections.Kind.Wishlist, fanId = 1)
+        server.remove(9_990L)
+        now += 86_400_000L + 60_000
+        cursors.clear()
+        store.read(call, Collections.Kind.Wishlist, fanId = 1, listed = 249)
+        assertEquals(3, cursors.size)
+        assertTrue("a9990" !in keys())
+
+        // Still differing the same day: newest first only, and nothing is dropped.
+        server.remove(9_991L)
+        now += 60_000
+        cursors.clear()
+        store.read(call, Collections.Kind.Wishlist, fanId = 1, listed = 248)
+        assertEquals(1, cursors.size)
+        assertTrue("a9991" in keys())
+    }
+
+    @Test fun aListThatAgreesWithTheSummaryIsReadNewestFirstAsBefore() = runTest {
+        store.read(call, Collections.Kind.Wishlist, fanId = 1)
+        now += 2 * 86_400_000L
+        cursors.clear()
+        store.read(call, Collections.Kind.Wishlist, fanId = 1, listed = 250)
+        assertEquals(1, cursors.size)
+    }
+
     @Test fun aRefusalStopsTheReadAndKeepsTheList() = runTest {
         store.read(call, Collections.Kind.Owned, fanId = 1)
         now += 31 * 86_400_000L
