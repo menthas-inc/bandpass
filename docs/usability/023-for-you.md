@@ -22,9 +22,9 @@
 
 **Person:** a fan who has not pasted a token, or whose token was refused.
 **Starts at:** the feed, Recommendations on.
-**Wants to:** use the feed and Like this.
-**Done when:** the rail offers Feed and Like this only, and Like this still finds music with the browser's own data.
-**Watch for:** whether the missing tab is looked for; whether Options' Sync section explains it.
+**Wants to:** use the feed.
+**Done when:** the rail offers Feed only: no For you, and since 027 slice 0 no Like this tab and no More like this on any card.
+**Watch for:** whether the missing tabs are looked for; whether Options' Sync section explains it.
 **Must not:** nothing is asked of the server.
 
 ## S4 · Recommendations off
@@ -40,3 +40,12 @@
 **Wants to:** wishlist a card, add one to the cart, follow a band from a card, then go back to the Feed tab.
 **Done when:** each control answers as it does on Bandcamp's own story cards.
 **Must not:** a real cart add is a real cart add: remove it after.
+
+## S6 · A track sold on its own in the list (025 AC-18 to AC-20)
+
+**Person:** the connected fan, on a night after `LIST_TRACKS=1` (both devices on builds that take such an item).
+**Starts at:** the For you tab; on the phone, the For you screen.
+**Wants to:** play a track that has no album, and treat it as any other recommendation.
+**Done when:** the card is a track card under the track's own title and artist; it plays that track; More like this opens a list for it; Not for me takes it out and it stays out after a reload and on the other device; once played it carries the heard mark.
+**Watch for:** whether a track card among album cards reads as a mistake; the count line ("N of M albums") when one of them is a track; an album and a track that share a number must not share a mark.
+**Must not:** a device on an older build must not be left with no list: the setting goes on only after both are updated.
