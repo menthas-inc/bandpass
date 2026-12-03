@@ -150,6 +150,26 @@ test("a walk gives the loop back every fifty fans; a deadline passed or a caller
   await assert.rejects(like.ask({ seeds: [["a", 10]] }, { closed: () => asked++ > 2 }), (e) => e.status === 400);
 });
 
+test("a walk its caller's time ran out on goes on for the file's sake: 503 at the deadline, the rest read, its answer kept nowhere, two such at most", async (t) => {
+  // Live pass, 2026-12-03: on a cold file a 2,000-buyer seed answered 503 three presses running, each walk dropped at four seconds and the next as cold.
+  const { like } = big(t);
+  await like.ask({ seeds: [["a", 10]] });
+  // A cold file, in small: each fan's read takes a twentieth of a millisecond, so a walk is a tenth of a second and a deadline falls inside it.
+  const q = like.night.q, owns = q.owns; let read = 0;
+  q.owns = { all: (...a) => { read++; for (const end = performance.now() + 0.05; performance.now() < end;); return owns.all(...a); } };
+  const idle = async () => { for (let i = 0; i < 600 && like.lates; i++) await new Promise((r) => setTimeout(r, 5)); assert.equal(like.lates, 0, "the walks nobody waits for have ended"); };
+  let gone = false;
+  await assert.rejects(like.ask({ seeds: [["a", 10]] }, { deadline: Date.now() + 40, closed: () => gone }), (e) => e.status === 503 && e.message === "deadline");
+  gone = true; assert.ok(read > 0 && read < 2000, `the caller was answered while the walk was under way (${read} fans in)`); assert.equal(like.lates, 1);
+  await idle(); assert.equal(read, 2000, "every fan of the walk was read, though nobody waited and the caller had gone");
+  read = 0; const again = await like.ask({ seeds: [["a", 10]] }); assert.equal(read, 2000, "nothing of the late walk was kept: the next ask walks"); assert.deepEqual(ids(again), [30]);
+  read = 0; const three = await Promise.all([1, 2, 3].map(() => like.ask({ seeds: [["a", 10]] }, { deadline: Date.now() + 40 }).then(() => 200, (e) => e.status)));
+  assert.deepEqual(three, [503, 503, 503]); assert.equal(like.lates, 2, "two go on, the third does not");
+  await idle(); assert.ok(read >= 4000 && read < 6000, `two went on to their end and the third stopped where it was (${read} reads)`);
+  // An ask with no deadline is as it was: nothing goes on after it.
+  await like.ask({ seeds: [["a", 10]] }); assert.equal(like.lates, 0);
+});
+
 test("no index is 404; a new night's file is read by the next ask", async (t) => {
   const dir = folder(t); const like = new Like(fileIn(dir));
   await assert.rejects(like.ask({ seeds: [["a", 10]] }), (e) => e.status === 404 && e.message === "none");

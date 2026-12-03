@@ -17,6 +17,8 @@ const WORD = 300;            // a seed's title or artist in the answer (027): th
 const THIN = 20;             // under this many known buyers the device may improve the answer (AC-5)
 const FLOOR = 5;             // under this many fans to walk from, no list
 const SET_FLOOR = 3;         // of supplied fans, how many must have bought an album for it to be named (AC-9)
+const LATE_MS = 20_000;      // a walk whose caller has been answered 503 may go on this long, to leave the file's pages read
+const LATE_MAX = 2;          // such walks at once: each holds a walk's arrays (about 18 MB)
 const TAU_DAYS = 365;
 const BETA = 0.2;
 const DAY_S = 86_400;
@@ -72,7 +74,7 @@ class Night {
 }
 
 export class Like {
-  constructor(file) { this.file = file; this.night = null; }
+  constructor(file) { this.file = file; this.night = null; this.lates = 0; }
   /** The file as it is now: opened again when the night has replaced it. A walk under way keeps the one it began with. */
   open() {
     let ino; try { ino = fs.statSync(this.file).ino; } catch { throw new Refused(404, "none"); }
@@ -93,9 +95,26 @@ export class Like {
    */
   async ask({ seeds, buyers, engine = "walk" }, { deadline = Infinity, closed = () => false, near } = {}) {
     const n = this.open(); n.users++;
-    const check = () => { if (closed()) throw new Refused(400, "cut off"); if (Date.now() > deadline) throw new Refused(503, "deadline"); };
-    try { return engine === "near" ? await nearby(n, seeds, near, check, { deadline, closed }) : await walk(n, seeds, buyers, check); }
-    finally { if (!--n.users && n.stale) n.db.close(); }
+    // `late`: the time until which a walk goes on though its caller has been answered 503 (below). Until then the caller's own limits hold.
+    let late = 0;
+    const check = () => {
+      if (late) { if (Date.now() > late) throw new Refused(503, "deadline"); return; }
+      if (closed()) throw new Refused(400, "cut off"); if (Date.now() > deadline) throw new Refused(503, "deadline");
+    };
+    const work = engine === "near" ? nearby(n, seeds, near, check, { deadline, closed }) : walk(n, seeds, buyers, check);
+    // The night's file is this ask's until its work has ended, however the caller was answered.
+    work.then(() => undefined, () => undefined).finally(() => { if (late) this.lates--; if (!--n.users && n.stale) n.db.close(); });
+    if (engine === "near" || !Number.isFinite(deadline)) return work;
+    // The caller's time is up a moment before a slice of the walk would find it so. On a cold file (after a deploy, after a night) a
+    // popular seed's walk needs longer than four seconds, and one dropped there leaves the next press as cold as this one (live pass,
+    // 2026-12-03: three presses running). So it goes on to its end, for the file's pages alone: its answer is given to nobody and kept
+    // nowhere, and the press that follows walks a warm file. Two such at most, each for LATE_MS at most.
+    let timer;
+    const up = new Promise((_, reject) => { timer = setTimeout(() => {
+      if (this.lates < LATE_MAX) { this.lates++; late = Date.now() + LATE_MS; }
+      reject(new Refused(503, "deadline"));
+    }, Math.max(0, deadline - Date.now() - 25)); });
+    try { return await Promise.race([work, up]); } finally { clearTimeout(timer); }
   }
 }
 
