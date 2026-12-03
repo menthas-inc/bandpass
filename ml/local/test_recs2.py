@@ -100,7 +100,12 @@ class Week(unittest.TestCase):
         self.assertEqual(set(G.fan), set(fans[:10])); self.assertGreaterEqual(int(G.cg.notna().sum()), int(0.9 * len(G)))
 
     def test_3_the_week_fits_two_rankers_gates_the_new_one_and_keeps_its_tables(self):
-        ev = R2.train(TINY, n_fans=60, n_gate=40); md = self.data / "recs/model"
+        # A table at a time first (the runner keeps each as it is made, so a training stopped halfway goes on from there): the first of the plan's with none, and how many are left.
+        td = self.data / "recs/tables"; first = [f"{self.plan['anchors'][-3]}.{x}" for x in ("fans.json", "parquet")]
+        self.assertEqual(R2.table_next(TINY, n_fans=60), 2); self.assertEqual(sorted(os.listdir(td)), first); made = {f: os.path.getmtime(td / f) for f in first}
+        self.assertEqual(R2.table_next(TINY, n_fans=60), 1); self.assertEqual(json.loads((self.data / "recs/left.json").read_text()), {"left": 1}); self.assertEqual(len(os.listdir(td)), 4)
+        ev = R2.train(TINY, n_fans=60, n_gate=40); md = self.data / "recs/model"; self.assertEqual({f: os.path.getmtime(td / f) for f in first}, made, "the training reads a table made before it")
+        self.assertEqual(R2.table_next(TINY, n_fans=60), 0, "none to make: none made")
         self.assertEqual(sorted(os.listdir(md)), ["eval.json", "ranker-base.txt", "ranker.txt"]); self.assertEqual(json.loads((md / "eval.json").read_text()), ev)
         self.assertEqual((ev["serve"], ev["gate"], ev["cutoffs"], ev["cutoff"]), ("cg", {"replace": True, "why": "nothing in service to compare with", "served": None}, self.plan["anchors"][-3:], self.plan["gate"]))
         self.assertEqual(ev["features"][-4:], R2.CG_FEATURES); self.assertEqual(ev["features_base"], recs.FEATURES); self.assertEqual(set(ev["recall100"]), {"cg", "base", "blend", "model"}); self.assertIn("cg", ev["niche300"])

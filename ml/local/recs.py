@@ -594,10 +594,10 @@ def selfcheck():
 if __name__ == "__main__":
     # Spec 025 slice 3: with BANDPASS_RECS=2 the week and the night go through the new ranker's path (recs2.py), which falls back
     # here by itself when no pair of the new kind is in service. Unset, nothing of it runs.
-    if os.environ.get("BANDPASS_RECS") == "2" and sys.argv[1] in ("plan", "train", "predict"):
+    if os.environ.get("BANDPASS_RECS") == "2" and sys.argv[1] in ("plan", "table", "train", "predict"):
         sys.modules.setdefault("recs", sys.modules["__main__"])   # recs2 imports this module by name: one copy of it, not two
         import recs2
-        {"plan": recs2.plan, "train": recs2.train, "predict": lambda: recs2.predict(fans_arg(sys.argv))}[sys.argv[1]]()
+        {"plan": recs2.plan, "table": recs2.table_next, "train": recs2.train, "predict": lambda: recs2.predict(fans_arg(sys.argv))}[sys.argv[1]]()
     elif sys.argv[1] == "plan": print("plan: nothing to plan without BANDPASS_RECS=2")
     elif sys.argv[1] == "train": train("--scenes" in sys.argv)
     elif sys.argv[1] == "predict": predict(fans_arg(sys.argv))

@@ -15,6 +15,8 @@ STEP = ". ml/service/numerics.sh; R='python ml/dataset/night_report.py'; $R star
 
 # Spec 025 slice 3 (BANDPASS_RECS=2): the plan is a step of its own, before the runner brings what it names. A plan that fails ends the run's account there.
 PLAN = ". ml/service/numerics.sh; R='python ml/dataset/night_report.py'; $R start; $R run plan -- python ml/local/recs.py plan || { $R finish; exit 1; }"
+# A table a step, each kept as it is made: a training that stops (a failed fit, a container taken back) goes on from the tables it has.
+TABLE = ". ml/service/numerics.sh; R='python ml/dataset/night_report.py'; $R run table -- python ml/local/recs.py table || { $R finish; exit 1; }"
 NEAR = 3      # days: a model or a table made within this many of a cutoff's day is that cutoff's (recs2.NEAR_DAYS)
 
 
@@ -35,7 +37,17 @@ class Train(Night):
         if recs2:
             # Spec 025 slice 3: the week plans its days, is brought what they need (the steps hold no key), and trains.
             self.at = "plan"; code = self._steps(["sh", "-c", PLAN])
-            if code == 0: self.at = "needs"; had = self._needs(); self.at = "steps"; code = self._steps(["sh", "-c", STEP.replace("$R start; ", "")])
+            if code == 0:
+                self.at = "needs"; had = self._needs(); self.at = "steps"
+                for _ in range(12):                           # the first training makes five; a week after, one
+                    code = self._steps(["sh", "-c", TABLE])
+                    if code: break
+                    self._tables(had)
+                    try:
+                        with open(os.path.join(self.data, "recs/left.json")) as f: left = json.load(f)["left"]
+                    except (OSError, ValueError, KeyError, TypeError): left = 0
+                    if not left: break
+                if code == 0: code = self._steps(["sh", "-c", STEP.replace("$R start; ", "")])
         else:
             self.at = "steps"; code = self._steps()
         names = [*PAIR, *(n for n, rel in PAIR_MORE.items() if os.path.exists(os.path.join(self.data, rel)))] if recs2 else list(PAIR)
@@ -44,7 +56,6 @@ class Train(Night):
         if code == 0 and not all(map(os.path.exists, made)): code = 1; more.update(outcome="failed", failed_step="model")
         if code == 0:
             self.at = "model"; run = self.ask["run"]
-            if recs2: self._tables(had)
             for p in made: self.work.put(p, f"models/{run}/{os.path.basename(p)}")
             keep = False
             if recs2:
@@ -102,9 +113,11 @@ class Train(Night):
         return had
 
     def _tables(self, had: set):
-        """The tables this week made, kept for the weeks that will use them again: the files, then the list that names them."""
+        """The tables this week made, kept for the weeks that will use them again: the files, then the list that names them.
+        `had` gains each, so one is put once."""
         d = os.path.join(self.data, "recs/tables")
         for name in sorted(n[:-8] for n in (os.listdir(d) if os.path.isdir(d) else []) if n.endswith(".parquet") and n[:-8] not in had):
+            had.add(name)
             files = []
             for n in (f"{name}.parquet", f"{name}.fans.json"):
                 p = os.path.join(d, n); self.work.put(p, f"tables/{n}"); files.append({"name": n, "size": os.path.getsize(p), "sha256": sha(p)})

@@ -84,7 +84,7 @@ class Recs2(Train):
 
     def test_the_days_models_and_tables_are_brought_the_new_tables_kept_and_the_pair_of_three_made_current(self):
         self.served(); self.table("2026-07-12"); self.dated("2026-07-12", "t-20260712-000000a1"); self.dated("2026-08-08", "t-20260808-000000a2"); self.dated("2026-10-25", "t-20261025-000000a4")
-        self.put_ask(); self.assertEqual(self.train(), 0, self.said); self.assertEqual(self.steps(), ["plan", "train"])
+        self.put_ask(); self.assertEqual(self.train(), 0, self.said); self.assertEqual(self.steps(), ["plan", "table", "train"])
         b = json.loads((self.data / "brought.json").read_text())
         self.assertEqual(b["model"], ["eval.json", "ranker.txt"], "the pair in service, for the gate"); self.assertEqual(b["tables"], ["2026-07-12.fans.json", "2026-07-12.parquet"], "a kept table comes as it is")
         self.assertEqual(b["cg"], [f"{d}/{n}" for d in ("2026-08-08", "2026-10-25") for n in ("catalog.npz", "pointer.json", "weights.safetensors")], "a model only where a table must be made (a day off its target is its day), and the gate's; none for a day with neither")
@@ -93,6 +93,12 @@ class Recs2(Train):
         cur = self.work.json("models/current.json"); self.assertEqual((cur["run"], [f["name"] for f in cur["files"]]), (RUN, ["ranker.txt", "eval.json", "ranker-base.txt"]))
         t = self.work.json("tables/2026-08-08.json"); self.assertEqual([f["name"] for f in t["files"]], ["2026-08-08.parquet", "2026-08-08.fans.json"]); self.assertEqual(t["files"][0]["size"], len("table of 2026-08-08"))
         self.assertEqual(self.work.json(f"runs/{RUN}/report.json")["outcome"], "ok")
+
+    def test_each_table_is_kept_as_it_is_made_so_a_training_that_stops_goes_on_from_there(self):
+        self.served(); self.dated("2026-08-08", "t-20260808-000000a2"); self.dated("2026-09-06", "t-20260906-000000a3"); self.dated("2026-10-25", "t-20261025-000000a4"); (self.ctl / "fail").write_text("train")
+        self.put_ask(); self.assertEqual(self.train(), 1); self.assertEqual(self.steps(), ["plan", "table", "table", "train"], "a step a table, then the fit, which fails here")
+        self.assertEqual([k for k in self.work.puts if k.startswith("tables/")], [f"tables/2026-{d}.{x}" for d in ("08-08", "09-06") for x in ("parquet", "fans.json", "json")], "both are kept though no ranker was made")
+        self.assertEqual(self.work.json("models/current.json")["run"], "t-20261122-00000000")
 
     def test_a_ranker_the_gate_does_not_take_is_kept_and_what_serves_stays(self):
         self.served(); self.dated("2026-09-06", "t-20260906-000000a3"); self.dated("2026-10-25", "t-20261025-000000a4"); (self.ctl / "worse").write_text("")

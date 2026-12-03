@@ -214,6 +214,35 @@ def models() -> dict:
     return out
 
 
+def _days(p: dict, M: dict):
+    """The kept tables ({day: file}) and, for each of the plan's cutoffs, the day whose table or model is its (None: neither)."""
+    tdir = os.path.join(recs.OUT, "tables"); os.makedirs(tdir, exist_ok=True)
+    kept = {os.path.basename(f)[:-8]: f for f in glob.glob(os.path.join(tdir, "*.parquet"))}        # <day>.parquet: a table by its own cutoff's day
+    cutoff_of = {d: int(pd.read_parquet(f, columns=["T"])["T"].iloc[0]) for d, f in kept.items()} | {d: T for d, (_, T) in M.items()}
+    return kept, [(target, nearest(target, cutoff_of)) for target in p["anchors"]]
+
+
+def _make(d, C, A, person, seen, M, n_fans, cfg) -> pd.DataFrame:
+    """Day d's table from its model, kept: its account first, the table last, so a table that is there is whole."""
+    tdir = os.path.join(recs.OUT, "tables"); T = M[d][1]
+    fans = sorted(set(recs.sample_fans(C, T, person, ("train",), n_fans, d, seen)) | ({person} if (C.fan_id == person).any() else set()))   # the person trains, never scores
+    t = table(C, A, fans, M[d][0], T, cfg)
+    with open(os.path.join(tdir, d + ".fans.json"), "w") as f: json.dump({"T": T, "fans_sha": hashlib.sha256(",".join(map(str, fans)).encode()).hexdigest()[:16], "fans": len(fans), "rows": len(t)}, f)
+    t.to_parquet(os.path.join(tdir, d + ".parquet.part")); os.replace(os.path.join(tdir, d + ".parquet.part"), os.path.join(tdir, d + ".parquet"))
+    return t
+
+
+def table_next(cfg: dict | None = None, n_fans: int = FANS_PER_CUTOFF) -> int:
+    """One table: the first of the plan's cutoffs that has a model and none. Says how many are still to make (recs/left.json), for
+    the runner, which keeps each as it is made: the first training makes five, and one that stops goes on from those it has."""
+    C, A, person, rel = load()
+    with open(os.path.join(recs.OUT, "plan.json")) as f: p = json.load(f)
+    M = models(); kept, each = _days(p, M); todo = [d for _, d in each if d is not None and d not in kept]
+    if todo: _make(todo[0], C, A, person, recs.last_read(rel), M, n_fans, cfg); log(f"table {todo[0]} made, {len(todo) - 1} to make")
+    with open(os.path.join(recs.OUT, "left.json"), "w") as f: json.dump({"left": max(0, len(todo) - 1)}, f)
+    return max(0, len(todo) - 1)
+
+
 def train(cfg: dict | None = None, n_fans: int = FANS_PER_CUTOFF, n_gate: int = recs.FANS_PER_CUTOFF) -> dict:
     """The week's two rankers and their gate (spec 025 AC-10 to AC-12). Tables kept from earlier weeks are read, a missing one
     is made from its day's model and kept; the gate's table is made with the gate week's model. `eval.json` says whether
@@ -221,21 +250,11 @@ def train(cfg: dict | None = None, n_fans: int = FANS_PER_CUTOFF, n_gate: int = 
     import lightgbm as lgb
     C, A, person, rel = load(); seen = recs.last_read(rel)
     with open(os.path.join(recs.OUT, "plan.json")) as f: p = json.load(f)
-    M = models(); tdir = os.path.join(recs.OUT, "tables"); os.makedirs(tdir, exist_ok=True)
-    kept = {os.path.basename(f)[:-8]: f for f in glob.glob(os.path.join(tdir, "*.parquet"))}        # <day>.parquet: a table by its own cutoff's day
-    cutoff_of = {d: int(pd.read_parquet(f, columns=["T"])["T"].iloc[0]) for d, f in kept.items()} | {d: T for d, (_, T) in M.items()}
+    M = models(); kept, each = _days(p, M)
     tabs, days = [], []
-    for target in p["anchors"]:
-        d = nearest(target, cutoff_of)
+    for target, d in each:
         if d is None: log(f"cutoff {target}: no candidate model and no table within {NEAR_DAYS} days: left out"); continue
-        if d in kept: t = pd.read_parquet(kept[d])
-        else:
-            T = M[d][1]
-            fans = sorted(set(recs.sample_fans(C, T, person, ("train",), n_fans, d, seen)) | ({person} if (C.fan_id == person).any() else set()))   # the person trains, never scores
-            t = table(C, A, fans, M[d][0], T, cfg)
-            t.to_parquet(os.path.join(tdir, d + ".parquet.part")); os.replace(os.path.join(tdir, d + ".parquet.part"), os.path.join(tdir, d + ".parquet"))
-            with open(os.path.join(tdir, d + ".fans.json"), "w") as f: json.dump({"T": T, "fans_sha": hashlib.sha256(",".join(map(str, fans)).encode()).hexdigest()[:16], "fans": len(fans), "rows": len(t)}, f)
-        tabs.append(t); days.append(d)
+        tabs.append(pd.read_parquet(kept[d]) if d in kept else _make(d, C, A, person, seen, M, n_fans, cfg)); days.append(d)
     gd = nearest(p["gate"], {d: T for d, (_, T) in M.items()})
     if len(tabs) < 3 or gd is None:
         raise SystemExit(f"recs2: {len(tabs)} cutoffs with a table and {'no' if gd is None else 'a'} model for the gate: no ranker this week")
