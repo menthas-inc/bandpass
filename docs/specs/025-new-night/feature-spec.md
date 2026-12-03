@@ -1,10 +1,12 @@
 # 025 The new night: the candidate model and the new ranker behind For you, feature spec
 
-Status: **drafted and clarified 2026-12-03 (the person's two answers folded in), before any review.** Product-level. It puts the
-research's two models (`ml/research/v2-models/`) into the weekly training and the night that 022 moved to Modal, and
-makes the one file 026 and 027 read. The clients do not change. The plan it comes from is
-`docs/tech/recs-serving-plan.md`. **It does not ship before the ship gate is read** (`ml/research/v2-models/LOG.md`,
-r7-confirm: the held-back half, once, then an independent read, then the person).
+Status: drafted and clarified 2026-12-03 (the person's answers, quoted below), reviewed the same day by the project
+lead and security, and revised (what changed is at the end). The night touches no Bandcamp page and draws nothing
+new on a device, so the host-page and UX reviews had nothing to read. Product-level; no impl-spec yet. It puts the
+research's two models (`ml/research/v2-models/`) into the weekly training and the night that 022 moved to Modal,
+and makes the one file 026 and 027 read. The plan it comes from is `docs/tech/recs-serving-plan.md`. **Slice 3 does
+not ship before the ship gate is read** (`ml/research/v2-models/LOG.md`, r7-confirm: the held-back half, once, then
+an independent read, then the person). Slices 1 and 2 do not wait for it.
 
 ## Why
 
@@ -13,7 +15,7 @@ boosted ranker. Round 2 of the research found two things that move what it finds
 benchmark's validation fans (three cutoffs, 81,142 purchases):
 
 - **A candidate model** (a two-layer transformer over a fan's last 256 purchases) that names albums the walk and EASE
-  do not reach, and scores any album for any fan.
+  do not reach, and scores any album it knows for any fan.
 - **A ranker fed by it:** its first 600 and its first 300 little-bought albums as candidates, its score and rank as
   features, a purchase of a little-bought album counted twice, 12,000 training fans a cutoff in place of 3,000.
 
@@ -21,96 +23,178 @@ Together: recall@100 12.26 against today's 10.32, recall@300 17.53 against 13.93
 buyers 16.49 against 12.80 (one seed, the half the choices were made on; the held-back half is the gate). The same
 model's vectors are what Sort by your taste (026) and Like this's second engine (027) read.
 
+**Those numbers were measured on purchases the night does not load today.** The research counts a track sold on its
+own as an album of one track (the person, 2026-11-27); the night's loader drops such purchases, 11% of all. Both
+arms of every comparison had them, so the gain is fair, but it is the gain on that data: the night must load them
+to ship what was measured (AC-9).
+
 ## Decided by the person
 
-1. The list stays 200 items ("let's keep the size as 200 for now to avoid changes").
-2. Training's cutoffs are **fixed dates, each made once**, with a new gate against the ranker being served ("Fixed
-   monthly, new gate", 2026-12-02), and **the ranker is refitted every week, as the candidate model is** (2026-12-03:
-   "why not do the ranker weekly like CG? otherwise replace unless worse sounds good"). Monthly was chosen to avoid
-   five GPU trainings a week; keeping each week's own model as that week's cutoff costs no GPU time at all, so the
-   cutoffs are weekly.
+1. The list stays 200 items.
+2. Training's cutoffs are fixed dates, each made once, with a gate against the ranker being served; **the ranker is
+   refitted every week, as the candidate model is** (2026-12-03: "why not do the ranker weekly like CG? otherwise
+   replace unless worse sounds good"), each week's own model kept as that week's cutoff.
 3. The ship gate is the held-back half and an independent read; the test window is opened later, on what is live.
 4. The candidate model is the round's final (two layers, 40 epochs), listing from its last step, not its best.
-5. The ranker keeps the night's settings: the tuning pass and the week-old check were set aside (2026-12-03: "let's
-   skip both the week-old check and HP tuning for now").
-6. The model's list enters the ranker at 600 ("Model's list at 600").
-7. A little-bought album's purchase counts twice; a new band's does not ("Niche only").
+5. The ranker keeps the night's settings: the tuning pass and the week-old check are set aside (2026-12-03).
+6. The model's list enters the ranker at 600.
+7. A little-bought album's purchase counts twice; a new band's does not.
 8. The server's stores stay SQLite and files.
 9. No personal layer, no longer feed, for now.
-10. **The gate replaces unless worse** ("replace unless worse sounds good").
-11. **It goes live by a switch with a way back**, not shadow nights ("Switch, with a way back").
+10. **The gate replaces unless worse.**
+11. **It goes live by a switch with a way back**, not shadow nights.
+12. A purchase a fan's page flags private or hidden is used like any other (spec 024, change 6; the dataset build
+    and the Like index since 2026-12-03). What this spec makes names albums, never who bought them.
 
 ## What
 
-### The weekly training
+### Slice 1: a weekly candidate model, and the vectors (For you untouched)
 
 - **AC-1 A candidate model as of now, weekly.** Each week's training makes one candidate model from the newest
-  release, on a GPU, and keeps its last step. A training that fails or is cut short leaves the model in use where
-  it is, and the night's report says so.
-- **AC-2 Every week's model is that week's cutoff, made once.** The model AC-1 makes is kept. Once the 30 days after
-  its date are known, its lists for that date's 12,000 training fans and the ranker's table for that date are made,
-  once, and kept. No candidate model is ever trained a second time for a date. The first training has no kept
-  weeks to use and makes its five cutoffs itself, once.
-- **AC-3 The ranker is fitted every week** on five cutoffs four weeks apart, the newest being the newest whose labels
-  are complete, with the candidates, features and label of decisions 5 to 7. A week moves the five by a week.
-- **AC-4 The gate: replace unless worse.** The newly fitted ranker is compared with the one being served, on
-  validation fans at the newest cutoff whose 30 days are known, fans paired. It takes over unless its recall@100 is
-  clearly below the served one's (the interval of the difference wholly below zero) or albums with 5 to 49 buyers
-  at 300 fall more than 0.5 below it. A ranker that fails is kept and reported, and the served pair stays.
-- **AC-5 A model and its ranker are one pair.** The ranker is only ever served with the candidate model whose lists
-  it is fed; the pair is put whole or not at all, as the model and its report are today.
+  release, on a GPU, and keeps its last step. It reads the release, never the archive, and holds no archive key. A
+  training that fails or is cut short leaves the model in use where it is, and the report says so.
+- **AC-2 A model is kept with the catalogue it was trained on,** and that catalogue is never rebuilt: the same albums
+  in the same places, the same bands, labels and genres. (Rebuilt from a later release, every place moves and the
+  weights point at other albums.) Kept: the ten newest weeks.
+- **AC-3 Nothing carried between runs can be code.** Weights, catalogue, tables and rankers are kept in forms that
+  only hold numbers and names; each is named with its size and checksum where the next run reads it first, and a
+  file that does not match is refused. The report prints the checksum of the pair in service every night.
+- **AC-4 A model is checked before it serves.** A week's model replaces the one in use only if its numbers are whole
+  (no value that is not a number), its albums are spread as the last model's were (the round's own health figure,
+  within a stated band), and its lists for the listed fans share a stated minimum with last week's. A model that
+  fails is kept and reported, and last week's serves on. *This check exists because the ranker's gate (AC-12) only
+  sees a model five weeks after it was made.*
+- **AC-5 The vectors, every night.** The night makes, from the model in use: a vector for every album and
+  stand-alone track the release knows, and one for every listed fan from their purchases up to that night. An album
+  first sold since the model was trained gets its vector from its band, label and genre where the model knows
+  them, and none where it knows none. One file, with the night it is from. This is what 026 scores with.
+- **AC-6 The server takes it as it takes the Like index:** one file named by the run it asked for, opened as data
+  (read-only, its tables named on an allow-list), a vector checked for its exact size, its album count not a tenth
+  under the one in service, the previous run kept and one command to step back. A fan who is no longer listed has
+  no row in any kept file after the next sweep. No route ever returns a vector: only scores, and only from the
+  asking token's own row (026).
 
-### The night
+### Slice 2: neighbours (unblocks 027's second engine)
 
-- **AC-6 The candidate model lists for each listed fan** from their purchases up to the night's release: its first
-  600 and its first 300 little-bought albums, with its score for every candidate. The ranker then orders the
-  walk's 300, EASE's 300, the new releases and those, and the list is its first 200, with the words the phone
-  draws, as today.
-- **AC-7 A night without the model is a night as before.** If the model or its lists cannot be made, the night
-  serves the list today's ranker makes and its report says which ranker served. No night serves nothing because
-  the new part failed.
-- **AC-8 The vectors.** The night hands the server one file beside the lists: a vector for every album and
-  stand-alone track the release knows and for every listed fan, with the night it is from. This is what 026 scores
-  with. Albums' vectors change with the weekly model; fans' every night.
-- **AC-9 Neighbours.** With them, for every album with five or more buyers, the albums nearest it in the model, a
-  few hundred each, made with the weekly model. This is what 027's second engine reads, as a lookup: it settles
-  027 AC-20 with the fallback the plan named. Only titled albums no fan's page marks private or hidden are in it.
-- **AC-10 The server takes the new file as it takes the Like index:** named by the run it asked for, checked before
-  it is used, the previous one kept to go back to.
+- **AC-7 Nearby albums, weekly.** With each week's model, for every album with five or more buyers: the hundred
+  albums nearest it in the model, in order, with no score. The night puts them in the same file as the vectors.
+  It is a lookup: the server reads one row an ask, holds nothing resident, and runs no search. **This settles 027
+  AC-20**, and a seed with no row (too few buyers, or newer than the model) is 027's "cannot answer".
+- **AC-8 What it names.** Albums with a title, by id. No fan, no count, no title. Five buyers is where the model
+  gives an album a vector of its own; under it an album's vector is its band, label and genre, which say nothing
+  of who bought it.
 
-### What the person can see, and the way back
+### Slice 3: the new ranker behind For you (after the ship gate and the person's yes)
 
-- **AC-11 The list says what made it.** A fan's list carries which ranker and which candidate model made it; plays
-  from the new list carry a new origin (`local@2`), so the listen log can tell the two apart.
-- **AC-12 The night's report** gains the new steps (their time and memory), the candidate model's age in days, the
-  gate's numbers when a training ran, and whether the night fell back (AC-7).
-- **AC-13 The switch, and the way back.** The first night after the person's yes serves the new list. For the
-  fourteen nights after, the night still makes today's ranker's list beside it, and one command on the jobs serves
-  that one again from the next night (the server's own step back returns the last night's files at once). After
-  fourteen nights the old ranker's step leaves the night at the person's word.
+- **AC-9 The night loads what the research measured:** a track sold on its own counts as an album of one track, in
+  the walk, EASE, the candidate model and the ranker alike. This changes what today's ranker sees too, and lands
+  with the new one.
+- **AC-10 Every week's model is that week's cutoff, made once.** When the 30 days after a model's date are known,
+  its lists for that date's 12,000 training fans and the ranker's table for that date are made, once, and kept with
+  the fans they were made for. No candidate model is trained a second time for a date. Kept: seventeen weeks of
+  tables. **The first training has no kept weeks** and makes its cutoffs itself from the newest release, once.
+- **AC-11 The ranker is fitted every week** on five cutoffs four weeks apart, the newest of them seven weeks before
+  the gate's date so that none of its labels reach the gate, with the candidates, features and label of decisions
+  5 to 7. (The research's cutoffs were 30 days apart; 28 is the same recipe on a weekly calendar and is not
+  measured apart.) Two rankers are fitted on the same tables: the new one, and one that uses no candidate model.
+- **AC-12 The gate: replace unless worse.** On validation fans at the newest date whose 30 days are known, with that
+  week's own model feeding the table, the newly fitted ranker and the one being served score the same rows, fans
+  paired. The new one takes over unless its recall@100 is clearly below the served one's (the interval of the
+  difference wholly below zero) or albums with 5 to 49 buyers at 300 fall more than 0.5 below it. A ranker that
+  fails is kept and reported, and the served pair stays. The served ranker is a week older in what it trained on,
+  which leans the gate toward replacing: that is the rule's intent.
+- **AC-13 The night's list.** The candidate model lists for each listed fan (its first 600 and its first 300
+  little-bought albums, with its score for every candidate); the ranker orders the walk's 300, EASE's 300, the new
+  releases and those; the list is its first 200, with the words the phone draws, as today.
+- **AC-14 A night without the model is a night with the other ranker.** If the model, its lists or the pair's new
+  files are missing, the night serves the list made by that week's ranker without a candidate model, and says so.
+  A pair from before this spec is served the old way, not refused. No night serves nothing because the new part
+  failed.
+- **AC-15 The switch, and the way back.** The first night after the person's yes serves the new list. One setting
+  on the jobs serves the ranker without a candidate model again from the next night, and the server's own step
+  back returns last night's files at once. Nothing else is kept running for it.
+
+### What the person can see
+
+- **AC-16 The list says what made it,** once, at the top of a fan's file: the ranker's run and the candidate model's
+  run. No field is added to an item, and plays keep `local@1`: the listen log is read by the date of the switch.
+- **AC-17 The night's report**, every night: the run and checksum of the pair in service, the candidate model's age
+  in days, whether the night fell back (AC-14), the share of fans whose list is the same as last night's and the
+  mean overlap with it; and when a training ran, AC-4's figures and the gate's numbers. Times, sizes, counts, run
+  ids and outcome words only: no album, no fan, no title.
 
 ## States
 
-- **The training failed or the gate refused:** the served pair stays; the report says why.
-- **The model is more than fourteen days old** (two trainings missed): the report flags it; the night still serves.
-- **The night fell back:** the list is today's ranker's; its file says so; `local@1` plays.
+- **The training failed, the model failed its check, or the gate refused:** what is in use stays; the report says why.
+- **The model is more than fourteen days old:** the report flags it; the night still serves.
+- **The night fell back:** AC-14; the file says which ranker.
 - **No vectors taken:** 026 and 027's second engine say their own "built overnight" lines; For you is unaffected.
 
 ## Switch-off story
 
-One setting on the jobs returns the night to today's ranker alone (no model, no vectors); the server goes back one
-run for lists and vectors with the command it has for the Like index. Nothing on a device changes either way.
+Slice 1 and 2: the training's schedule off and the server stepped back one run; 026 and 027 say their own lines.
+Slice 3: AC-15. Nothing on a device changes either way.
 
 ## Out of scope
 
-- The clients (026, 027). The crawl (024). A personal layer, a longer list, new sources.
-- The tuning pass and the week-old check (decision 5): **what a week-old model costs the ranker is not measured.**
-  Weekly training is the plan; if the listen log or a later check says it costs, training more often is a change
-  to one schedule.
+- The clients (026, 027); a new origin code for plays. The crawl (024). A personal layer, a longer list, new sources.
+- The tuning pass and the week-old check: **what a week-old model costs the ranker is not measured.** Weekly
+  training is the plan; training more often is a change to one schedule.
+- Reproducing a model bit for bit: a GPU training run twice does not give the same weights, which is one more
+  reason a week's model is never trained twice (AC-10). 022's "a run started again gives the result of one that
+  ran once" holds for everything upstream of the model and, downstream of it, for a given model's files.
 - The test window.
 
 ## What it costs (estimates from the research's rates, to be measured in the first runs and written here)
 
-One GPU training a week (about 70 minutes on a T4), one table a week of 12,000 fans (about 25 minutes of eight
-cores), a weekly fit (about ten minutes a cutoff), minutes of CPU a night: about $12 a month on top of today's
-jobs. The first training makes five cutoffs at once: about $12, once.
+One GPU training a week (about 70 minutes on a T4) with the neighbours after it (minutes on the same GPU), one
+table a week of 12,000 fans (about 30 minutes of eight cores), a weekly fit of two rankers, minutes of CPU a night:
+about $12 a month on top of today's jobs. The first training's own cutoffs: about $12, once. Kept: about 3 GB of
+models and 10 GB of tables in the work bucket, and about 1.4 GB on the server's volume for two runs of the vectors
+and neighbours. The month's actual spend is read off Modal's billing page before slice 3 is switched on.
+
+## Constitution gate (2026-12-03, against `docs/constitution/principles.md` read whole)
+
+- **DEV-1** compliant: three slices that ship alone; no second list made for a way back; no client change.
+- **DEV-2** compliant: 022's parity and "runs once" lines get the stated limit above; the plan's "2.2 million" is
+  corrected to the releases' own counts (v18: 1.75 million albums, 624,461 with five or more buyers; the research's
+  v14 with stand-alone tracks: 2.06 million).
+- **DEV-3** flagged, justified: torch and a GPU function are new to the jobs. There is no boring tool that trains
+  this model; the night itself gains CPU torch only, and the server gains nothing.
+- **QUAL-1, QUAL-3** compliant: every AC is testable; the ranker's new arithmetic goes into `recs.py`'s own
+  self-check, red first.
+- **QUAL-4** not applicable: no visible result on a page; the report's lines are checked on the operator's page.
+- **SEC-1** compliant: AC-3 and AC-6 (no file is code; the server reads a job's file as data).
+- **SEC-2** compliant: nothing new is authorised; the fan is the token's.
+- **DATA-1** compliant: the impl-spec states every file's shape before code.
+- **BP-1, BP-4, BP-5** not applicable or unchanged: no host page, no adapter, no permission.
+- **BP-3** compliant: vectors and neighbours are computed from the archive's copy, held on our server and on job
+  runners as BP-3 allows; they name albums and listed fans' own rows; nothing of one fan's page is served to
+  another; a flagged purchase is used as the person decided (decision 12) and never shown.
+- **BP-6** compliant: AC-17.
+- **BP-7, BP-9** not applicable. **BP-8** not applicable.
+- **Background work:** none on Bandcamp.
+
+`GATE: PASS` for slices 1 and 2. Slice 3: PASS as a plan, and held on the ship gate and the person's yes.
+
+## What the reviews changed (2026-12-03)
+
+Checked against the code before taking: the night's loader drops stand-alone tracks the research counted (lead:
+`bench.py`'s own comment, `recs.py:62`), so AC-9; a catalogue rebuilt later moves every album's place (lead:
+`data.py:20-35`), so AC-2; the gate's date would have been a training date (lead: `GATE_GAP`), so the seven weeks;
+a ranker fed by the model cannot score without it, so two rankers a week and a fallback that is refitted, not
+frozen (lead); a silent bad training would have served for five weeks, so AC-4 (lead and security); three slices,
+the vectors first (lead); neighbours as one packed row an album, a hundred each, made on the weekly GPU (lead's
+arithmetic: a row a pair is 6 GB); fourteen nights of two lists cut, and `local@2` cut, since both were more than
+was asked and the second is a client change (lead); files that cannot be code, with checksums (security); the
+server's checks for the new file, a removed fan's row, the report naming the pair nightly (security).
+
+Not taken: dropping flagged purchases before training (security): the person decided the opposite in 024 and the
+dataset build follows it since 2026-12-03; the reviewer read 024's older line. A floor of twenty buyers for
+neighbours (security): five is where a vector of its own begins, the list carries no score or count, and albums
+with 5 to 19 buyers are the niche the round was steered toward; said here so the person can overrule it. The
+server recording the pair's checksum itself (security): the report prints it nightly and no file can be code;
+revisit if a second writer ever holds the bucket's key. Descoping the vectors to albums the model knows (lead):
+kept for new albums through their band, label and genre, because 026's feed is mostly recent releases; it costs
+keeping three lists of names with the catalogue. Waiting for kept weeks instead of the first training's own
+cutoffs (lead): five cutoffs four weeks apart need half a year of kept weeks.

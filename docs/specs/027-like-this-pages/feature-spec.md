@@ -135,9 +135,10 @@ says". What a fan bought next is not the same thing as "like this", and only lis
 - **AC-20 The index is the night's,** read by the server as data, read-only. It holds albums only, and only those
   with a title that no fan's page marks private or hidden; no fan's vector is read by this engine. An ask is not a
   scan of every album: its work and the memory it holds resident are bounded and stated in the impl-spec, and it
-  never stops the server answering a sync. **Open, and not this spec's to settle alone:** which index. 025 fixes the
-  vectors' file, and 026 proposes one built for point reads; if no nearest-neighbour index passes review on the
-  server as it is, the fallback is a list of neighbours the night writes for every album with five or more buyers.
+  never stops the server answering a sync. **Settled by 025 AC-7 (2026-12-03):** a lookup, not a search. Each week
+  the hundred albums nearest every album with five or more buyers are written beside the vectors, in order, with
+  no score; an ask reads one row. A seed with no row cannot answer (AC-18). The rule on flagged purchases is 025's
+  decision 12: they are used like any other, and the file names albums, never who bought them.
 
 ### Plays, and the design log
 
@@ -185,8 +186,7 @@ Seeds beyond 020's. The store build's return, which is the person's later update
 
 - **DEV-1** compliant: slice 0 is deletion; A stores twenty small records and nothing else; B adds no route.
 - **DEV-2** compliant: the superseded lines are named.
-- **DEV-3** open on slice C only: the index is not chosen, and a vector extension is not a boring tool. C does not
-  start until AC-20's question is answered in 025.
+- **DEV-3** compliant since 2026-12-03: slice C reads a table the weekly job writes (025 AC-7).
 - **QUAL-1, QUAL-3** compliant: every AC is testable; tasks name the tests.
 - **QUAL-4** open by design: scenarios come with the impl-spec, a live pass a slice.
 - **SEC-1** compliant: the answer's words are bounded, checked and drawn as text; a fragment is an id looked up, never
@@ -202,7 +202,8 @@ Seeds beyond 020's. The store build's return, which is the person's later update
 - **BP-8** compliant: nothing has to outlive the worker.
 - **BP-9** compliant: AC-22.
 
-`GATE: PASS` for slices 0, A and B. Slice C is held on AC-20's open question (DEV-3).
+`GATE: PASS` for slices 0, A and B, and for C since 025 AC-7 answered AC-20 with a lookup (no index, no extension:
+DEV-3 is met). C's impl-spec is still to write, after 025's.
 
 ## What the reviews changed (2026-12-02)
 
