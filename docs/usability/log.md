@@ -44,6 +44,19 @@ Friction and defects:
 
 Not run: the slot fix (it needs both grids standing in: the collection's needs a whole read, the wishlist's needs scores); a narrow window on discover; anything not connected or with Recommendations off (no setting was changed); the phone (not on adb).
 
+## 2026-12-03 · 027 A10 to A13, 026 D, on the phone, before any vectors exist (lead: the Pixel 9 over USB adb)
+
+The release build of 2026-12-03 15:29 (the play codes' commit) was already installed over the daily app; the app was running with its data (1,640 unheard, 3,078 stories, For you 84 of 193, Owned 1,714, Wishlist 65). Every input went through a guard that refuses unless Bandpass is the focused app; the screen was read as text, not pictures. Nothing was played, hearted, queued or shared. No crash was logged.
+
+- **A list from a feed row — pass.** Long-press a row, "Like this": the screen opened on the seed's own words with "Finding similar…", then "Like the album <title> by <artist>" (a track row, answered as its album), 200 of 200 albums, each "N of 776 fans who bought it also bought this".
+- **A second list over the first — pass.** Long-press a row of that list, "Like this": a second screen, its own heading, its own 200. Back: the first list, under its own heading, drawn within a second (whether it asked again was not observable from the text).
+- **Recent lists — pass.** Home has "Recent lists · 2" under Following. The screen lists both, newest first, each with artist and age ("Ferrari · 1 min ago"). Pressing the older one drew its list; Back showed it moved to the top ("just now").
+- **Your taste on the feed (026 D) — pass for today's state.** Sort and filter lists Your taste between Release date and Random; pressed, the mark stayed on Supporters and one line read "Your taste is built overnight. Nothing to sort by yet."
+
+Seen in passing: the feed showed "Couldn't refresh · Retry" under "Updated just now" when first opened (not pressed).
+
+Not run: Like this from the player and from an artist's page, a shared link, Owned, Wishlist and a band's list in Your taste, the Like this list's Order head, Disconnect, TalkBack, a track in For you (needs `LIST_TRACKS`). Left on the phone: two Recent lists rows from this pass (the phone has no Clear).
+
 ## 2026-11-19 · 020 S6 Like this on the phone, and the evening's fixes re-checked (lead: the Pixel over wireless adb, Claude in Chrome)
 
 The release build with slice B (63430f5) installed with `adb install -r` over the daily app at 19:09; the app opened on its data (1,466 unheard, For you 127 of 193). The phone was held in landscape.
