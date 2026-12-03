@@ -30,6 +30,10 @@ vi.mock("../host/streams", async (orig) => ({
 vi.mock("./walk", async (orig) => ({ ...(await orig<typeof import("./walk")>()), walk: vi.fn(async () => ({ stopped: "covered", inRange: 10, walk: { oldest: null, newest: null, end: false, stories: [] } })) }));
 vi.mock("./loadCards", async (orig) => ({ ...(await orig<typeof import("./loadCards")>()), loadCards: vi.fn(async () => "covered") }));
 
+// The sync's standing, for the Like this tab (which exists only while connected): a storage read in the real thing.
+const connection = vi.hoisted(() => ({ on: false }));
+vi.mock("../sync/client", async (orig) => ({ ...(await orig<typeof import("../sync/client")>()), connectedAs: vi.fn(async () => connection.on), watchConnected: vi.fn(() => () => undefined) }));
+
 const tick = (n = 4) => Array.from({ length: n }).reduce<Promise<void>>((p) => p.then(() => new Promise((r) => setTimeout(r, 0))), Promise.resolve());
 
 describe("startFeedData: Your taste on the feed (026 slice B)", () => {
@@ -51,7 +55,7 @@ describe("startFeedData: Your taste on the feed (026 slice B)", () => {
     port = new FakePort();
     vi.spyOn(fakeBrowser.runtime, "connect").mockReturnValue(port as never);
   });
-  afterEach(() => { handles?.stop(); handles = null; document.body.innerHTML = ""; vi.unstubAllGlobals(); });
+  afterEach(() => { handles?.stop(); handles = null; document.body.innerHTML = ""; vi.unstubAllGlobals(); connection.on = false; });
 
   it("with Recommendations on, a stored Your taste is rebuilt by the scores and its plays carry feed@026; switched off, the order leaves the rail and plays carry feed", async () => {
     await fakeBrowser.storage.local.set({ settings: { enabled: true, background: false, recommend: true, buyAtMinimum: true } });
@@ -77,6 +81,21 @@ describe("startFeedData: Your taste on the feed (026 slice B)", () => {
     expect(stories(list).map((c) => c.li)).toEqual(cards0.map((c) => c.li));
     press(cards0[0]!); await tick(12);
     expect(port.plays().at(-1)!.origin).toBe("feed");
+  });
+
+  it("026 C1, 027 B3: on the Like this tab the rail's Order group is that tab's own three, in its 44 px form, and a press there reaches the tab; the Feed tab's orders are not drawn", async () => {
+    connection.on = true;
+    await fakeBrowser.storage.local.set({ settings: { enabled: true, background: false, recommend: true, buyAtMinimum: true }, "recommend:ui:1": { tab: "like", unheard: false, purchasable: false, albumsOnly: false } });
+    handles = startFeedData(document, { enabled: true, background: false }, readPageData(document)!, (p) => p, { trusted: () => true, taste: { offered: true, load: vi.fn<typeof loadTaste>(async () => "done") } });
+    await vi.waitFor(() => expect(orderRows()).toContain("List order"), { timeout: 5_000 });
+    const group = () => Array.from(rail().querySelectorAll<HTMLElement>("[role='radiogroup'][aria-label='Order'] [role='radio']"));
+    expect(group().map((r) => (r.textContent ?? "").replace(/[^A-Za-z ]/g, "").trim())).toEqual(["List order", "Blended", "Your taste"]);
+    expect(group().every((r) => r.style.minHeight === "44px")).toBe(true);
+    expect(group().map((r) => r.getAttribute("aria-checked"))).toEqual(["true", "false", "false"]);
+    expect(orderRows()).not.toContain("Newest first");
+    group()[2]!.click();                                                  // no list on screen: the choice alone moves
+    await vi.waitFor(() => expect(group().map((r) => r.getAttribute("aria-checked"))).toEqual(["false", "false", "true"]));
+    connection.on = false;
   });
 
   it("with Recommendations off, or in a build with no server, the rail has no Your taste", async () => {

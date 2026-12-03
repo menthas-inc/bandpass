@@ -100,6 +100,13 @@ export async function fetchCollectionPage(pageFanId: number, cursor: string | nu
   return r.ok ? parseCollectionPage(r.value) : r;
 }
 
+/** 026: one page of a fan's wishlist at a hundred, for sorting it by the person's taste. The same answer shape as the collection's (research/wishlist/WISHLIST_REFERENCE.md), so the same parser. */
+export async function fetchWishlistPage(pageFanId: number, cursor: string | null, o: { now?: () => number } = {}): Promise<Result<CollectionPage>> {
+  if (!validIds(pageFanId)) return { ok: false, failure: { kind: "shape" } };
+  const r = await bandcampFetch("/api/fancollection/1/wishlist_items", { json: { fan_id: pageFanId, older_than_token: cursor ?? firstCursor((o.now ?? Date.now)()), count: SCHEDULER.fanCollPageSize } });
+  return r.ok ? parseCollectionPage(r.value) : r;
+}
+
 export { firstCursor };
 
 /** Bandcamp's image host for a fan's or a band's photo id, ten digits zero-padded at the 42 px thumb size (009: the supporter row, the card's sidebar); undefined for none. */

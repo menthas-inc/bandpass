@@ -4,10 +4,13 @@ export interface FilterRailProps {
   /** Viewport-bounded height; the middle scrolls, header and footer stay. */
   maxHeight?: number | string;
   /** `names` (2026-10-07): the chosen row's accessible name in each direction, e.g. "Supporters, most first" / "Supporters, fewest first". */
-  orders?: Array<{ id: string; label: string; count?: number | string; names?: { forward: string; reversed: string }; /** A shuffle (2026-11-10): ↻ in place of the arrow; the caller reshuffles on a second press. */ shuffle?: boolean }>;
+  orders?: Array<{ id: string; label: string; count?: number | string; names?: { forward: string; reversed: string }; /** A shuffle (2026-11-10): ↻ in place of the arrow; the caller reshuffles on a second press. */ shuffle?: boolean; /** 027: false for an order with one direction (List order, Blended): no arrow, and its `forward` name whatever `orderReversed` says. Default true. */ reversible?: boolean }>;
   order?: string;
   /** The chosen order runs the other way (2026-10-07): the row shows an up arrow and its reversed name. Pressing the chosen order again asks `onOrder` with the same id; the caller flips. */
   orderReversed?: boolean;
+  /** 027 (the Like this tab's Order group; absent, the feed's group is as it was): rows 44 px tall; one tab stop, the chosen row, with the arrows, Home and End moving the focus and choosing nothing.
+      `blocked`: the group waits (a re-cut is asked for): every row aria-disabled, a press ignored, the focus kept. `line`: one muted sentence under the group, which the group is described by. */
+  orderGroup?: { blocked: boolean; line: string | null };
   ranges?: Array<{ id: string; label: string }>;
   range?: string;
   /** The story filters (not owned, purchasable, albums only). Switch rows in the top block with Unheard only, one per row; `count` is how many cards the filter alone would keep (since 2026-09-09; was an "Only show" section of options). */

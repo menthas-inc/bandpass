@@ -32,6 +32,8 @@ export interface StandInDeps {
   onMore(e: Event): void;
   /** Where focus goes when Bandcamp's grid comes back with no card to land on: the row's chosen order. */
   focusFallback?(): void;
+  /** 026: the region's name on a wishlist; the collection's when absent. */
+  label?: string;
 }
 export interface StandIn {
   /** `focus`: "head" when the person swapped the grids, "end" when the last "Show more" went, else none. */
@@ -74,7 +76,7 @@ export function mountStandIn(d: StandInDeps): StandIn {
     shadowRoot = host.attachShadow({ mode: "closed" }); ownShadow(host, shadowRoot);
     shadows.set(host, shadowRoot);
     root = createRoot(shadowRoot);
-    d.parts.inner.insertBefore(host, d.parts.items);
+    d.parts.inner.insertBefore(host, d.parts.before ?? d.parts.items);
   };
 
   const render = () => {
@@ -90,7 +92,7 @@ export function mountStandIn(d: StandInDeps): StandIn {
       }));
     });
     try {
-      flushSync(() => root!.render(createElement(CollectionFrame, { heading, ...(gridWidth > 0 ? { gridWidth } : {}), onShowHost: d.onShowHost, ...(more ? { onMore: d.onMore, moreLabel: more } : {}), headRef: (el: HTMLElement | null) => { head = el; }, endRef: (el: HTMLElement | null) => { end = el; } }, ...children)));
+      flushSync(() => root!.render(createElement(CollectionFrame, { heading, ...(d.label ? { label: d.label } : {}), ...(gridWidth > 0 ? { gridWidth } : {}), onShowHost: d.onShowHost, ...(more ? { onMore: d.onMore, moreLabel: more } : {}), headRef: (el: HTMLElement | null) => { head = el; }, endRef: (el: HTMLElement | null) => { end = el; } }, ...children)));
     } catch { /* the page keeps working */ }
     // The cards as the fan page's machinery takes them: the slots are ours, the state holder is detached.
     byKey.clear();

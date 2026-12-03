@@ -66,12 +66,12 @@ export default defineBackground(() => {
   const sync = server ? new Sync({ server, listens: async (since) => (await store()).listens(since) }) : null;
   // 020: Like this asks the server for the connected fan; a refused token is the sync's own to mark.
   // 023: For you is the server's list in every build; with no server (`lists` null, as in the store build) it asks nobody and says so.
-  const hub = new RecommendHub({ fetchLocal: recsSource(lists), ...(lists && sync ? { likeServer: likeSource(lists, () => sync.refused()) } : {}), store, broadcastFeeds: (m) => worker.sendFeeds(m), broadcastPopups: (m) => worker.sendPopups(m), now: Date.now });
+  // 026: the taste scores for a list a page is sorting, asked of the server for the connected fan and held in memory for their night.
+  // With no server, or not connected, it answers that and asks nobody. 027: the hub's Like this orders read the same map.
+  const taste = new TasteRelay({ ownId: browser.runtime.id, ...tasteSource(lists, () => (sync ? sync.refused() : Promise.resolve())) });
+  const hub = new RecommendHub({ fetchLocal: recsSource(lists), ...(lists && sync ? { likeServer: likeSource(lists, () => sync.refused()) } : {}), taste: (keys) => taste.scores(keys), store, broadcastFeeds: (m) => worker.sendFeeds(m), broadcastPopups: (m) => worker.sendPopups(m), now: Date.now });
   worker.attachRecommend(hub);
   void hub.start().catch(() => undefined);
-  // 026: the taste scores for a list a page is sorting, asked of the server for the connected fan and held in memory for their night.
-  // With no server, or not connected, it answers that and asks nobody.
-  const taste = new TasteRelay({ ownId: browser.runtime.id, ...tasteSource(lists, () => (sync ? sync.refused() : Promise.resolve())) });
   if (sync) {
     sync.start();
     browser.runtime.onMessage.addListener(syncListener(sync, browser.runtime.id, browser.runtime.getURL("")) as never);

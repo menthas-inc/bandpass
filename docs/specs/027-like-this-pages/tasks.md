@@ -145,16 +145,40 @@ Corrections and choices made while building, each in the commit that found it:
 
 ## B · The order (AC-14, AC-15, AC-21)
 
-- [ ] **B1 · Fusion.** `src/recommend/model.test.ts` (or beside `cut`): two orders fused with the constant 60; an
+B1 to B4 built 2026-12-03 on `claude/recs-web-883f7a` with 026 C1. As built, where the tasks' words left room:
+
+- **The wire inside the extension.** The page's `like` message gains `order` (`list`, `blended`, `taste`; absent is
+  the engine's own) and `reversed` (Your taste alone); an order press is the same message again for the same record,
+  which the worker answers from its hold. The `likeList` back names the order the list is in, `scored` and `of`
+  (counts of the items kept, before the variety rule and the 200), and `tasteWhy` when the order could not answer:
+  the list is then in the engine's order. Its `version` is gone (B4).
+- **B2.** `cut` asks the relay for the keys it kept (nothing owned, hidden or of the seed's own band), once a cut,
+  through `TasteRelay.scores(keys)`: the relay's own map answers a repeat with no request. In an order that is not
+  the engine's, an item's place stands in for its score in the variety rule's fill, as a set walk's does; an entry
+  keeps the engine's score. "Read from the stored `ui`" is the page's half and is in `wiring.test.ts`.
+- **B3.** On a failed re-cut the page keeps the list it has and does not take the worker's list in the engine's
+  order (AC-15, "leaves the list as it was"); on a load in a remembered order that cannot answer it takes that list
+  and says why once, with "Found similar music" (AC-17). The remembered choice stays the choice. The line under the
+  group stays after a sort ("Sorted by your taste, 412 of 500 scored"; "Blended, 412 of 500 scored"), so the count
+  is on screen and not only announced (026 AC-3). A re-cut the worker never answers ends on "The server did not
+  answer." by the tab's own clock (20 s). With no list on screen a press moves the remembered choice and asks
+  nothing. The kit's group, where `orderGroup` is given: rows 44 px, one tab stop, and the arrows, Home and End move
+  the focus without choosing (a press asks the server and Your taste pressed again reverses, so moving is not
+  choosing). The feed's own Order group is as it was.
+- **B4.** `likeOrigin(engine, order)`: Fans also bought is `like@027.1` List order, `.2` Blended, `.3` Your taste;
+  Nearby albums (slice C) `.4`, `.5`, `.6`. The server's side of the pattern is pinned in `server/state.test.mjs`.
+  `originLabel` reads "Like this · Fans also bought · Blended"; a row from before 027 keeps "Like 020.1".
+
+- [x] **B1 · Fusion.** `src/recommend/model.test.ts` (or beside `cut`): two orders fused with the constant 60; an
   album one order lacks gets nothing from it; ties keep the engine's order; a set walk's places stand in for scores.
-- [ ] **B2 · `cut` takes an order.** `src/worker/recommend.test.ts`: each order is applied before `variety` and the
+- [x] **B2 · `cut` takes an order.** `src/worker/recommend.test.ts`: each order is applied before `variety` and the
   200 (a band with five albums at the top of taste still shows three a page); Your taste reverses, Blended does
   not; unscored last; an order change re-cuts the held answer with no `/like` ask and at most one `/taste` ask an
   answer, through `TasteRelay`'s own map; with the hold empty it asks `/like` again first; the order is read from
   the stored `ui` on the next load. *(AC-14)*
-- [ ] **B3 · The rail.** `src/recommend/wiring.test.ts`: three orders on the Like this tab only; the mark stays on
+- [x] **B3 · The rail.** `src/recommend/wiring.test.ts`: three orders on the Like this tab only; the mark stays on
   the applied order until the list is sent again; the line and the announcement; a failed taste ask leaves the
   list and says so once. Kit: `reversible: false` draws no arrow; a blocked group keeps focus. *(AC-15, AC-22)*
-- [ ] **B4 · The origin.** `src/recommend/metrics.test.ts`: six codes, each matching the wire's pattern on both
+- [x] **B4 · The origin.** `src/recommend/metrics.test.ts`: six codes, each matching the wire's pattern on both
   sides; `originLabel` names all six; a play from a reopened list carries the engine and order in force. *(AC-21)*
 - [ ] **B5 · [H] Live pass**, S3.

@@ -84,6 +84,41 @@ describe("the collection read at a hundred (013 H3)", () => {
   });
 });
 
+describe("the wishlist read, for sorting it (026 C2)", () => {
+  // 018's capture of a live wishlist_items answer, scrubbed: five rows, more_available false.
+  const wish = fx("wishlist-items.json").captured;
+  beforeEach(() => { calls.length = 0; answers = []; });
+  it("asks wishlist_items a hundred for the page fan, from the clock with no cursor and from the given one after, and gates ids", async () => {
+    const { fetchWishlistPage } = await import("./fan");
+    answers = [{ ok: true, value: wish }, { ok: true, value: wish }];
+    expect((await fetchWishlistPage(1000001, null, { now: () => 1_760_000_000_000 })).ok).toBe(true);
+    await fetchWishlistPage(1000001, "1793305120:1200000022:t::");
+    expect(calls).toMatchObject([
+      { path: "/api/fancollection/1/wishlist_items", json: { fan_id: 1000001, older_than_token: "1760000000::a::", count: 100 } },
+      { path: "/api/fancollection/1/wishlist_items", json: { fan_id: 1000001, older_than_token: "1793305120:1200000022:t::", count: 100 } }]);
+    expect((await fetchWishlistPage(-1, null)).ok).toBe(false);
+    expect(calls.length).toBe(2);
+  });
+  it("gives the collection read's items and pages from the last item's own token, whatever last_token says", async () => {
+    const { fetchWishlistPage } = await import("./fan");
+    const more = { ...structuredClone(wish), more_available: true, last_token: wish.items[1].token };   // as the collection's answer does at a hundred: it points part-way
+    answers = [{ ok: true, value: more }];
+    const r = await fetchWishlistPage(1000001, null);
+    expect(r).toMatchObject({ ok: true, value: { more: true, next: wish.items.at(-1).token, dropped: 0, private: false } });
+    if (!r.ok) return;
+    expect(r.value.items.map((i) => i.key)).toEqual(["a1200000006", "a1200000012", "a1200000017", "t1200000022", "a1200000024"]);
+    expect(r.value.items[0]).toMatchObject({ type: "a", id: 1200000006, bandId: 1200000007, albumId: 1200000006, artId: 1200000009, title: "Album 1", artist: "Artist 1", url: "https://example.bandcamp.com/album/1", supporters: 6, purchasable: true, trackCount: 10 });
+    expect(r.value.items[3]!.type).toBe("t");
+  });
+  it("stops on an error envelope: no items, nothing more, and the answer says so; a moved shape and a failed call are failures", async () => {
+    const { fetchWishlistPage } = await import("./fan");
+    answers = [{ ok: true, value: { error: true } }, { ok: true, value: { nope: 1 } }, { ok: false, failure: { kind: "rate-limited" } }];
+    expect(await fetchWishlistPage(1000001, null)).toMatchObject({ ok: true, value: { error: true, items: [], more: false, next: null } });
+    expect(await fetchWishlistPage(1000001, null)).toMatchObject({ ok: false, failure: { kind: "shape" } });
+    expect(await fetchWishlistPage(1000001, null)).toMatchObject({ ok: false, failure: { kind: "rate-limited" } });
+  });
+});
+
 describe("buyNowUrl (013)", () => {
   it("is the release page with the buy dialog asked for, only for a release on a Bandcamp subdomain", async () => {
     const { buyNowUrl } = await import("./fan");

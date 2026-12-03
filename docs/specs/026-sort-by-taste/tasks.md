@@ -122,24 +122,63 @@ B1 and B2 built 2026-12-03 on `claude/recs-web-883f7a`. As built, where the task
 
 ## C · The rows that are new (AC-8)
 
-- [ ] **C1 · Like this.** `src/recommend/wiring.test.ts`: the slice carries `orders` (List order, Your taste) only
+- [x] **C1 · Like this.** `src/recommend/wiring.test.ts`: the slice carries `orders` (List order, Your taste) only
   while the Like this tab is active; a press re-orders the whole answer before the cut and keeps the page; For you
   gets none. `src/feed/wiring.test.ts`: the rail receives them. The play's origin and the third order, Blended,
-  are 027's. *(AC-5, AC-8)*
-- [ ] **C2 · The wishlist's read.** `src/host/fan.test.ts` on a fixture cut from the wishlist capture:
+  are 027's. *(AC-5, AC-8)* Built 2026-12-03 in one change with 027 B1 to B4 (its tasks file has the notes), so
+  the slice carries three orders from the start; the rail's half is in `src/feed/wiring.taste.test.ts` (there is
+  no `src/feed/wiring.test.ts`).
+C2 to C4 built 2026-12-03 on `claude/recs-web-883f7a`. As built, where the tasks' words left room:
+
+- **C2:** the fixture is 018's capture of a live `wishlist_items` answer (`src/host/__fixtures__/wishlist-items.json`,
+  already scrubbed and scanned); `fetchWishlistPage` goes through the collection read's parser.
+- **C3:** the captures disagree on the nesting inside `#wishlist-grid` (the list directly in
+  `#wishlist-items-container`, one div deeper in `research/wishlist/capture`, and `div.inner > #wishlist-items` in
+  the derived not-mine fixture), so the block is found by its shape: the grid's own child that holds the list. That
+  whole block is what the takeover hides, so the row and our grid go beside the wishlist's grid: `inner` is its
+  parent (`#grids` on the page) and `before` the grid itself; a grid inside `#grid-tabs-sticky` is no wrapper.
+- **C4:** the wishlist's row is the collection's wiring with `surface: "wishlist"`, started by `startWishlist`, which
+  waits for the wrapper (another fan's `#wishlist-grid` is empty until its tab is opened). Nothing is read on
+  arrival: the press of Your taste reads, on its own under 500 (it counts in 013's hour of unpressed reads) and
+  behind "Read all N to sort" at 500 or more. No copy and no selection are stored. Date added is Bandcamp's own
+  order and does not reverse. Because the row and grid sit outside the tab's own grid, the wiring shows them only
+  on the wishlist tab and out of its search, and gives Bandcamp's block back when they hide; with Your taste not
+  offered there is no row. The row and grid are held to the width of Bandcamp's block and centred (measured; not
+  seen live). `CollectionFrame` gains `label` ("Bandpass's wishlist grid"). **Found on the way, and fixed with a
+  test:** the collection's stand-in kept the fan page's cards while another tab was shown (the wishlist's own
+  cards then got no treatment); it hands them back when its tab is left and takes them again on return. The
+  origin's test, missing since A8, is in `src/wishlist/wiring.test.ts` (`wishlist@026`, `collection@026`).
+
+- [x] **C2 · The wishlist's read.** `src/host/fan.test.ts` on a fixture cut from the wishlist capture:
   `wishlist_items` pages from the last item's own token, stops on an error envelope, and gives the collection
   read's items. *(BP-4)*
-- [ ] **C3 · The wishlist's wrapper.** `src/host/fanpage.test.ts` on `wishlist.html` and `wishlist-not-mine.html`:
+- [x] **C3 · The wishlist's wrapper.** `src/host/fanpage.test.ts` on `wishlist.html` and `wishlist-not-mine.html`:
   `wishlistWrapper` finds the grid, the inner block and the pager; the row's host is inside `#grids`, before the
   wishlist's grid, outside `#grid-tabs-sticky`; hiding and giving back restores every inline style. *(BP-1, BP-4)*
-- [ ] **C4 · The wishlist row.** `src/collection/wiring.test.ts`: started on the wishlist's parts, the row offers
+- [x] **C4 · The wishlist row.** `src/collection/wiring.test.ts`: started on the wishlist's parts, the row offers
   Date added and Your taste and no filter; a wishlist longer than loaded offers "Read all N to sort"; sorted, our
   grid stands in and the heading says the count scored; Show Bandcamp's grid puts it back; Bandcamp's search grid
   hides the row; a play carries `wishlist@026`. *(AC-8, AC-15)*
-- [ ] **C5 · `visualOrder` and the anchor.** `src/host/discover.test.ts` on `research/discover/capture`: sets `order`
+C5 and C6 built 2026-12-03 on `claude/recs-web-883f7a`. As built, where the tasks' words left room:
+
+- **C5:** `visualOrder(grid, lis)` gives the handed cards `order` below zero (the first of n is `-n`), so a card
+  not handed over (zero, the default) draws after them in Bandcamp's own order; it styles only cards that are the
+  grid's own children and returns its restore. The capture has sixty results, fifty-eight of them release cards.
+  The row's anchor is `discoverRowAnchor`: the results container, before `div.results-grid`. Both are in the
+  server's HTML, so they are the same two nodes after Vue replaces `ul.card-grid`; Bandcamp's own sort menu is in
+  the filter banner above, outside the container.
+- **C6:** the row is the collection's (`mountRow`, `CollectionControls`) with two orders, Bandcamp's order and Your
+  taste, drawn where the build has a server and shown while Recommendations is on; its host takes a whole row of
+  the container's CSS grid. Keys are the cards' own (`a<id>`, `t<id>`): the results call names no album for a
+  track, so a track of an album has no score here (the impl-spec's `shortcut:`). Only cards the results call has
+  joined are sorted; an unjoined card is untouched and draws after. The run the player gets is the drawn order. A
+  replaced grid node resets the row and drops the scores held. Not seen live: the gate in C7 (keyboard focus
+  follows Bandcamp's order) stands as written.
+
+- [x] **C5 · `visualOrder` and the anchor.** `src/host/discover.test.ts` on `research/discover/capture`: sets `order`
   on the given `li`s and nothing else, restore removes exactly what it set, a card not handed to it is untouched;
   the row's anchor resolves on the capture and again after the grid node is replaced. *(BP-1, BP-4)*
-- [ ] **C6 · The discover row.** `src/discover/wiring.test.ts`: Bandcamp's order and Your taste; a batch from "View
+- [x] **C6 · The discover row.** `src/discover/wiring.test.ts`: Bandcamp's order and Your taste; a batch from "View
   more results" is asked for and ordered in; a replaced grid node resets the row to Bandcamp's order; the player's
   queue follows the drawn order; a play carries `discover@026`. *(AC-8, AC-15)*
 - [ ] **C7 · [H] Live pass**, S3 and S4. **The gate on discover:** tabbing through a sorted grid; if the focus

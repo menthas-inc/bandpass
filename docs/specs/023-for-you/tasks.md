@@ -25,6 +25,15 @@ Each task started with the test named, seen red first (QUAL-3). **[H]** is the p
 - [ ] **N1 · New to me from the night.** After 022 B13 and C7: `ml/local/recs.py` writes a second list, 200 albums by bands the fan owns nothing from, in the fan's file; the take's checks, the parity digest, the phone's and the extension's parsers follow; an entry in `docs/tech/decisions.md` then. Read `docs/specs/022-jobs-off-the-server/tasks.md` first: a deploy kills a running night.
 - [ ] **P1 · [H] The production build.** Whether it may reach the server (BP-5, the manifest check); until then For you is the development build's. Not to be closed without a test that a production build hands the hub a source that asks nobody.
 
+## T · Tweak, 2026-12-03: say a newer list is ready (AC-12)
+
+Built on `claude/recs-web-883f7a` by the `/tweak` workflow; each test seen red first.
+
+- [x] **T1 · The worker's check.** `src/worker/recommend.test.ts`: one read of the list; the same list says not newer and another (or another order) says newer, to the asking port alone; the kept record, the Build log and every other tab untouched; nothing is said when it cannot tell; nobody is asked with nothing kept or no server. From the security review (run on this change; nothing critical or high): a read that never answers holds up no Like this ask (the check has its own queue), and a fan is checked once a minute at most. `src/messages.ts`: `recsCheck`, `recsNewer`.
+- [x] **T2 · The tab.** `src/recommend/wiring.test.ts`: a page that opens on the tab asks once and reads nothing; a newer list draws the line, fills Refresh list and is announced once; a read clears it; each new draw of the tab asks once more; a stale switch reads instead; the Feed tab, nothing kept and not connected ask nothing. `src/recommend/client.test.ts`: the message and its answer.
+- [x] **T3 · The line.** `src/recommend/kit.test.tsx`: `RecsControls` draws `newer` in ink under the built line, and alone.
+- [ ] **T4 · [H]** With a list at least a night old kept: open the feed on For you; the line and the filled button appear without a "Reading the list…"; the network panel shows one `GET /recs` (a 304 when nothing changed); Refresh list then shows a 304 and the new cards. The phone has no such line yet (not built here).
+
 ## Usability
 
 - [ ] **U1 · [H] The live pass,** `docs/usability/023-for-you.md`, after the extension and the tab are reloaded (a worker change): the tab with and without the connection, three tabs at 216 px, the short rail block, New to me's count, Refresh list pressed twice, the keyboard through the tab row.

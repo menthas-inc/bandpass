@@ -150,6 +150,9 @@ export const LikeSeedSchema = z.strictObject({ kind: z.enum(["release", "band", 
 export type LikeSeed = z.infer<typeof LikeSeedSchema>;
 /** 027: a Like this list's id, the fragment of its address and the name of its link record on this device: sixteen hex, never a word of the seed. */
 export const LikeId = z.string().check(z.regex(/^[0-9a-f]{16}$/));
+/** 027 AC-14 (026 AC-8): the order a Like this list is drawn in: the engine's own, the engine's and the fan's taste fused by rank, or taste alone. */
+export const LikeOrderSchema = z.enum(["list", "blended", "taste"]);
+export type LikeOrder = z.infer<typeof LikeOrderSchema>;
 /** A list's entry as a card draws it (the For you record's and a Like list's): ids, a score, a reason and the item's catalogue fields, as text. Moved here from the stores (027), which import it. */
 export const ReleaseEntrySchema = z.object({ key: StoryKey, score: z.number(), neighbours: Id, shared: Id, /** 010 */ bandId: z.optional(Id), reason: z.optional(ReasonSchema), /** The item's catalogue fields, so a card draws without a call (AC-6); absent when nothing held them. */ item: z.optional(z.object({ type: ItemType, id: Id, bandId: Id, artId: Id, title: Short, artist: Short, supporters: Id, /** 010: from a band's discography, no release call yet: buyability unknown. */ source: z.optional(z.literal("band")), /** 010: a future date gets no buyer list. */ releasedAt: z.optional(z.number()) })) });
 export type ReleaseEntry = z.infer<typeof ReleaseEntrySchema>;
@@ -173,9 +176,12 @@ export const FeedToWorker = z.discriminatedUnion("type", [
   z.object({ type: z.literal("hostPlaying") }),
   /** 023: read the server's list for this fan. */
   z.object({ type: z.literal("generate"), fanId: Id, settings: GenerateSettingsSchema }),
+  /** 023 tweak (2026-12-03): the For you tab is drawn over a kept list: does the server have a newer one? One read of the list; the kept one is not replaced. */
+  z.object({ type: z.literal("recsCheck"), fanId: Id }),
   /** 020: Find similar, asked of the Bandpass server. `seeds` are the keys to ask by (the release, or a band's twenty newest); `buyers` follow a thin answer
       (fan ids from the public buyer list, empty when it could not be read). 027: the browser's own walk is gone, and `source` with it. */
-  z.object({ type: z.literal("like"), fanId: Id, /** 027: the list's id; the worker's states and its list name it back. */ id: LikeId, like: LikeSeedSchema, seeds: z.array(StoryKey).check(z.minLength(1), z.maxLength(20)), buyers: z.optional(z.array(Id).check(z.maxLength(200))) }),
+  z.object({ type: z.literal("like"), fanId: Id, /** 027: the list's id; the worker's states and its list name it back. */ id: LikeId, like: LikeSeedSchema, seeds: z.array(StoryKey).check(z.minLength(1), z.maxLength(20)), buyers: z.optional(z.array(Id).check(z.maxLength(200))),
+    /** 027 AC-14: the order to cut the answer in (absent: the engine's own); `reversed` is Your taste's other direction and nothing else's. */ order: z.optional(LikeOrderSchema), reversed: z.optional(z.boolean()) }),
   z.object({ type: z.literal("forget") }),
   /** 014: the cards a feed tab drew, for the worker to log (one writer for the metrics). */
   z.object({ type: z.literal("impressions"), fanId: Id, rows: z.array(ImpressionSchema).check(z.maxLength(200)) }),
@@ -192,11 +198,16 @@ export const WorkerToFeed = z.discriminatedUnion("type", [
   z.object({ type: z.literal("needItem"), key: StoryKey, itemType: ItemType, id: Id, bandId: Id, startTrackId: Id, inAlbum: z.optional(z.boolean()) }),
   z.object({ type: z.literal("generateState"), state: GenerateState, progress: z.optional(z.object({ done: Id, of: Id })), /** 2026-09-15: why a build failed, a path and a code. */ reason: z.optional(z.string().check(z.maxLength(200))) }),
   z.object({ type: z.literal("forgotten"), bytes: z.number() }),
+  /** 023 tweak (2026-12-03): the answer to `recsCheck`, to the tab that asked; nothing is posted when the worker could not tell. */
+  z.object({ type: z.literal("recsNewer"), newer: z.boolean() }),
   /** 019: Find similar's own state, so the Recs tab never announces it. 027: posted to the tab that asked alone, naming the list's id. */
   z.object({ type: z.literal("likeState"), state: GenerateState, reason: z.optional(z.string().check(z.maxLength(200))), id: LikeId }),
   /** 027 AC-6: a list, to the page that asked for it and kept nowhere: at most 200 releases, the seed's words as the server's answer named them (none for an
-      artist's or a label's), when it was made and the night it was read from; `version` is the server's ranking version, for the play's origin until 027 B4. */
-  z.object({ type: z.literal("likeList"), id: LikeId, releases: z.array(ReleaseEntrySchema).check(z.maxLength(200)), seed: z.optional(LikeSeedWordsSchema), builtAt: z.number(), nightAt: z.optional(z.number()), version: z.optional(Origin) }),
+      artist's or a label's), when it was made and the night it was read from. 027 AC-14: the order it is in (absent: the engine's own) and, for an order that reads the fan's taste, how many of
+      the items kept had a score; `tasteWhy` when that order could not answer, and the list is then in the engine's order. Counts and codes, never a score. */
+  z.object({ type: z.literal("likeList"), id: LikeId, releases: z.array(ReleaseEntrySchema).check(z.maxLength(200)), seed: z.optional(LikeSeedWordsSchema), builtAt: z.number(), nightAt: z.optional(z.number()),
+    order: z.optional(LikeOrderSchema), reversed: z.optional(z.boolean()), scored: z.optional(z.number().check(z.int(), z.minimum(0), z.maximum(500))), of: z.optional(z.number().check(z.int(), z.minimum(0), z.maximum(500))),
+    tasteWhy: z.optional(z.enum(["not-connected", "none", "away", "too-many"])) }),
 ]);
 export type WorkerToFeed = z.infer<typeof WorkerToFeed>;
 

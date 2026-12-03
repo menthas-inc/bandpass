@@ -108,4 +108,20 @@ describe("TasteRelay", () => {
     expect(asked).toEqual([keys(6), ["a20"]]);
     expect(got).toEqual([{ scores: [["a2", 2], ["a4", 4]], builtAt: B, done: false }, { scores: [["a20", 20]], builtAt: B, done: true }]);
   });
+  it("027 B2: scores gives a whole request's answer at once, from the same map: one server ask an answer, none for a repeat; a new night's scores are never mixed with the old; each failure is its code; no keys asks nobody", async () => {
+    expect(await relay.scores(["a1", "a2", "a4"])).toEqual({ ok: true, scores: new Map([["a2", 2], ["a4", 4]]) });
+    expect(asked).toEqual([["a1", "a2", "a4"]]);
+    expect(await relay.scores(["a4", "a2"])).toEqual({ ok: true, scores: new Map([["a4", 4], ["a2", 2]]) });
+    expect(asked.length).toBe(1);                                                      // a re-cut of the same list asks the server nothing
+    // The next night scores a2 no longer: what went out as the old night's is dropped, not carried into the new night's answer.
+    night = B + 86_400; reply = (ks) => ({ ok: true, builtAt: night, scores: ks.filter((k) => k !== "a2" && scoreOf(k) !== null).map((k) => [k, 7] as [string, number]) });
+    expect(await relay.scores(["a2", "a4", "a6"])).toEqual({ ok: true, scores: new Map([["a6", 7], ["a4", 7]]) });
+    reply = () => ({ ok: false, why: "none" });
+    expect(await relay.scores(["a100"])).toEqual({ ok: false, why: "none" });
+    const n = asked.length;
+    expect(await relay.scores([])).toEqual({ ok: true, scores: new Map() });
+    expect(asked.length).toBe(n);
+    fan = null;
+    expect(await relay.scores(["a100"])).toEqual({ ok: false, why: "not-connected" });
+  });
 });

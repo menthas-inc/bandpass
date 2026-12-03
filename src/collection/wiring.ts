@@ -2,8 +2,8 @@
 // lists, and Bandpass's grid standing in for Bandcamp's while anything but purchase order with no
 // filter is chosen. The cards themselves are the fan page's (005's wiring): the stand-in hands them
 // over and they are treated, enriched, bought and played as Bandcamp's are.
-import { activeGrid, collectionWrapper, findFanContainer, isCollectionSearchActive, isPrivateGrid, observeGrids, type FanItem, type FanPageData, type GridCard } from "../host/fanpage";
-import { fetchCollectionPage, type CollectionPage, type CollectionPageItem } from "../host/fan";
+import { activeGrid, collectionWrapper, findFanContainer, isCollectionSearchActive, isPrivateGrid, isWishlistSearchActive, observeGrids, wishlistWrapper, type FanItem, type FanPageData, type GridCard } from "../host/fanpage";
+import { fetchCollectionPage, fetchWishlistPage, type CollectionPage, type CollectionPageItem } from "../host/fan";
 import type { Result } from "../host/http";
 import { reflectWishlisted, setWishlisted } from "../host/wishlist";
 import { collection, patchCollection } from "../feed/collectionCache";
@@ -41,6 +41,9 @@ export interface CollectionDeps {
   buyers?: Omit<BuyersDeps, "onProgress" | "onEnd">;
   /** 026: Your taste: whether this build offers it (it has a server), and the ask over the worker's port; tests hand in a fake. */
   taste?: { offered: boolean; load: typeof loadTaste };
+  /** 026 C4: the same row and grid on the wishlist tab (`startWishlist`): Date added and Your taste, no filter, the wishlist read on the press of Your
+      taste and held for the visit (no copy, no stored selection), and the row drawn only where Your taste is offered. Absent, the collection tab. */
+  surface?: "wishlist";
 }
 export interface CollectionHandle { stop(): void }
 
@@ -59,11 +62,12 @@ const queueBuyers = (): Omit<BuyersDeps, "onProgress" | "onEnd"> => ({
 export function startCollection(d: CollectionDeps): CollectionHandle {
   const noop: CollectionHandle = { stop: () => undefined };
   const container = findFanContainer(d.doc);
-  const parts = container ? collectionWrapper(container) : null;
+  const wish = d.surface === "wishlist";
+  const parts = container ? (wish ? wishlistWrapper(container) : collectionWrapper(container)) : null;
   if (!container || !parts) return noop;
   const viewer = d.data.fanId;
   const pageFan = d.data.pageFanId;
-  const count = d.data.collectionCount;
+  const count = wish ? d.data.counts.wishlist : d.data.collectionCount;
   const now = d.now ?? Date.now;
   const visible = d.isVisible ?? (() => d.doc.visibilityState === "visible");
   const trusted = d.trusted ?? ((e: Event) => e.isTrusted);
@@ -97,12 +101,12 @@ export function startCollection(d: CollectionDeps): CollectionHandle {
   const heard = watchHeard(viewer, (fromSync) => { if (!fromSync && selection.filters.unheard) apply(); });
   cleanups.push(() => heard.stop());
 
-  const collectionActive = () => activeGrid(container)?.tab === "collection" && !isCollectionSearchActive(container);
+  const collectionActive = () => (wish ? activeGrid(container)?.tab === "wishlist" && !isWishlistSearchActive(container) : activeGrid(container)?.tab === "collection" && !isCollectionSearchActive(container));
 
   // ---- mounts ----
-  const row = mountRow(d.doc, parts.inner, parts.inner.firstElementChild);
+  const row = mountRow(d.doc, parts.inner, parts.before ?? parts.inner.firstElementChild);
   const standIn = mountStandIn({
-    doc: d.doc, parts,
+    doc: d.doc, parts, ...(wish ? { label: "Bandpass's wishlist grid" } : {}),
     owned: (k) => owned.has(k),
     wishlisted: (k) => wishlisted.has(k),
     onPlay: (card, e) => { if (trusted(e)) d.fan.play(card); },
@@ -123,10 +127,20 @@ export function startCollection(d: CollectionDeps): CollectionHandle {
     return { key: i.key, type: i.type, tralbumId: i.id, albumId: i.albumId, bandId: i.bandId, featuredTrackId: i.featuredTrackId, supporters: i.supporters, artId: i.artId, purchasable: i.purchasable, preorder: i.preorder, owned: false, packageOnly: false, ...(sub ? { subdomain: sub } : {}), ...(i.trackCount !== undefined ? { trackCount: i.trackCount } : {}) };
   });
 
+  /** The wishlist's row and grid sit beside the tab's own grid, so nothing of Bandcamp's hides them: they are drawn only on the wishlist tab, out of its search,
+      and only where Your taste is offered (a row with one order is no row). At the width of Bandcamp's own block, centred as it is. */
+  const place = () => {
+    if (!wish) return;
+    let width = 0; try { width = parts.items.getBoundingClientRect().width; } catch { width = 0; }
+    row.place({ shown: tasteOn() && collectionActive(), width });
+    const box = standIn.box(); if (box && width > 0) Object.assign(box.style, { width: `${width}px`, maxWidth: "100%", marginLeft: "auto", marginRight: "auto" });
+  };
   const renderRow = () => {
     if (stopped) return;
     try {
+      place();
       row.render(controlsProps({
+        ...(wish ? { surface: "wishlist" as const } : {}),
         selection, applied, ...(tasteOn() ? { taste: { state: taste.state, scored: scoredCount(), of: items.length } } : {}), count, read: phase === "reading" ? readCount : items.length, complete, shown: ranked?.shown ?? items.length, counts: ranked?.counts ?? null, phase,
         buyers: buyers ? { running: buyers.running, done: buyers.done, of: buyers.of } : null, knownLists: ranked?.knownLists ?? 0, announce,
       }, {
@@ -187,7 +201,8 @@ export function startCollection(d: CollectionDeps): CollectionHandle {
     try {
       ranked = rankCollection(items, rankCtx(), effective());
       // Only with something read: Bandcamp's grid is never swapped for an empty block while a read runs (live pass 2026-10-15).
-      const wantStandIn = !isDefaultCollSelection(effective()) && items.length > 0;
+      // The wishlist's grid stands only while its tab is the one shown (Bandcamp's own hiding does not reach it), and gives the block back when it is not.
+      const wantStandIn = !isDefaultCollSelection(effective()) && items.length > 0 && (!wish || collectionActive());
       if (wantStandIn) {
         const shown = ranked.ordered.slice(0, shownCount);
         const rest = ranked.ordered.length - shown.length;
@@ -219,12 +234,14 @@ export function startCollection(d: CollectionDeps): CollectionHandle {
     announce = asks ? TASTE.asking : `${ORDER_NAMES[applied.order][applied.reversed ? "reversed" : "forward"]}${items.length ? `, ${n(next.shown)} shown` : ""}`;
     // In the press phase the announcement says what the order is waiting for (UX review).
     if (!items.length && !isDefaultCollSelection(s) && phase === "press") announce = `${announce}. ${count !== undefined ? `Read all ${n(count)} to sort` : "Read the whole collection to sort"}`;
-    void setCollSelection(viewer, s);
+    if (!wish) void setCollSelection(viewer, s);
     apply(byPerson && wasDefault !== nowDefault ? (nowDefault ? "host" : "head") : undefined);
     if (!items.length && !isDefaultCollSelection(s) && phase !== "reading") void decide(false);
     if (asks) void askTaste();
   };
   const pressOrder = (id: CollOrder) => {
+    // 026 AC-1: Bandcamp's own order, where a row offers it by name, does not reverse.
+    if (wish && id === "purchase" && selection.order === "purchase") return;
     // Random pressed, or pressed again, draws a new shuffle; the others flip (2026-11-10).
     // 026: Your taste pressed again before it was ever applied (it was asking, or could not answer) asks again; it reverses only what is on screen.
     const next = id === "random" ? { ...selection, order: id, reversed: false, seed: newSeed() }
@@ -239,6 +256,7 @@ export function startCollection(d: CollectionDeps): CollectionHandle {
 
   // ---- buyer lists ----
   const loadLists = async () => {
+    if (wish) return;   // no order or filter here reads the buyer lists
     const keys = new Set<string>();
     for (const i of items) { keys.add(i.key); if (i.type === "t" && i.albumId > 0) keys.add(`a${i.albumId}`); }
     const got = await getCollectorsMany([...keys], now());
@@ -259,7 +277,7 @@ export function startCollection(d: CollectionDeps): CollectionHandle {
   };
 
   // ---- the read ----
-  const fetchPage = (c: string | null) => (d.fetchPage ? d.fetchPage(pageFan, c) : fetchCollectionPage(pageFan, c));
+  const fetchPage = (c: string | null) => (d.fetchPage ? d.fetchPage(pageFan, c) : wish ? fetchWishlistPage(pageFan, c) : fetchCollectionPage(pageFan, c));
 
   const run = async (plan: Exclude<ReadPlan, { kind: "press" } | { kind: "none" }>) => {
     if (!d.background()) { phase = "off"; renderRow(); return; }
@@ -277,13 +295,14 @@ export function startCollection(d: CollectionDeps): CollectionHandle {
       isVisible: visible, background: d.background, signal: ac.signal, now,
       sleep: d.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))),
       onProgress: (p) => { if (!silent) { readCount = p.read; renderRow(); } },
+      ...(wish ? { keep: false as const } : {}),
     }, plan, count).catch(() => ({ state: "failed" as const, items: [] as CollectionPageItem[], complete: false, cursor: null, viewerOwned: new Set<string>() }));
     reading = null;
     if (stopped) return;
     for (const k of out.viewerOwned) owned.add(k);
     if (out.state === "private") {
       // A collection gone private is neither drawn nor kept, whatever an older copy held (security review; AC-6).
-      items = []; complete = false; await dropCopy(pageFan);
+      items = []; complete = false; if (!wish) await dropCopy(pageFan);
     } else if (out.items.length) { items = out.items; complete = out.complete; }
     // Bandcamp's paging stopped making sense: the popup's "page changed" line says so (host-page review).
     if (out.state === "changed") void recordRateLimit({ at: now(), kind: "changed", runsInHour: 0, intervalMs: SCHEDULER.minIntervalMs, pass: "collection" }).catch(() => undefined);
@@ -309,9 +328,9 @@ export function startCollection(d: CollectionDeps): CollectionHandle {
     if (stopped || busy || reading) return;
     busy = true;
     try {
-      if (isPrivateGrid(container)) { phase = "private"; items = []; apply(); return; }
+      if (!wish && isPrivateGrid(container)) { phase = "private"; items = []; apply(); return; }
       if (pressed && cursor && items.length) { await run({ kind: "continue", copy: { v: 1, readAt: now(), openedAt: now(), complete: false, count: count ?? items.length, items }, cursor, auto: false }); return; }
-      const c = copy !== undefined ? copy : await readCopy(pageFan, now());
+      const c = wish ? null : copy !== undefined ? copy : await readCopy(pageFan, now());
       const plan = planRead(c, count, { autoFansInHour: await autoFansInHour(now()), pressed });
       if (plan.kind === "none") return;
       if (plan.kind === "press") { phase = items.length ? "partial" : "press"; renderRow(); return; }
@@ -333,11 +352,12 @@ export function startCollection(d: CollectionDeps): CollectionHandle {
   // ---- start ----
   void (async () => {
     try {
-      await sweepCopies(now());
-      selection = await getCollSelection(viewer);
+      if (!wish) { await sweepCopies(now()); selection = await getCollSelection(viewer); }
       recommend = await getSettings().then((s) => s.enabled && s.recommend).catch(() => false);
       const summary = await collection(viewer).catch(() => null);
       if (summary) { for (const k of summary.owned) owned.add(k); wishlisted = new Set(summary.wishlisted); followedFans = new Set(summary.following); }
+      // The wishlist: nothing kept, nothing read on arrival; the press of Your taste starts it.
+      if (wish) { apply(); return; }
       const copy = await readCopy(pageFan, now());
       if (copy) { items = copy.items as CollectionPageItem[]; complete = copy.complete; await touchCopy(pageFan, now()); await loadLists(); }
       const asks = settle();
@@ -347,10 +367,17 @@ export function startCollection(d: CollectionDeps): CollectionHandle {
     } catch (e) { debug(`start failed: ${(e as Error).name}`); }
   })();
   cleanups.push(onSettingsChanged((s) => { const on = s.enabled && s.recommend; if (on === recommend) return; recommend = on; const asks = settle(); apply(); if (asks) void askTaste(); }));
-  cleanups.push(onCollSelectionChanged(viewer, (s) => { if (JSON.stringify(s) !== JSON.stringify(selection)) { selection = s; const asks = settle(); apply(); if (asks) void askTaste(); } }));
+  if (!wish) cleanups.push(onCollSelectionChanged(viewer, (s) => { if (JSON.stringify(s) !== JSON.stringify(selection)) { selection = s; const asks = settle(); apply(); if (asks) void askTaste(); } }));
   // The collection tab shown later (the page opened on the wishlist) starts the read that waited; another tab or a search stops one in flight.
+  let wasActive = collectionActive();
   cleanups.push(observeGrids(container, () => {
     if (stopped) return;
+    // The wishlist: its tab shown or left, its search opened or closed: the row and the grid follow, and a read in flight stops with the tab.
+    if (wish) { if (!collectionActive()) reading?.abort(); apply(); return; }
+    // The fan page treats one set of cards. While another tab is shown they are that tab's own (026: the wishlist has a grid of ours too); back here, ours again.
+    const active = collectionActive();
+    if (active !== wasActive && standInUp) { if (active) apply(); else d.fan.setStandIn(null); }
+    wasActive = active;
     if (!collectionActive()) { reading?.abort(); return; }
     if (!reading && !busy && phase === "idle" && !complete) void decide(false);
   }));
@@ -366,4 +393,16 @@ export function startCollection(d: CollectionDeps): CollectionHandle {
       if (standInUp) { standInUp = false; d.fan.setStandIn(null); }
     },
   };
+}
+
+/** 026 C4: the wishlist tab's row. Another fan's wishlist is drawn by Bandcamp only when its tab is opened (research/fan: `#wishlist-grid` is empty until
+    then), so this waits for the wrapper's shape and starts once; on the person's own wishlist tab that is at once. */
+export function startWishlist(d: CollectionDeps): CollectionHandle {
+  const container = findFanContainer(d.doc);
+  if (!container) return { stop: () => undefined };
+  let inner: CollectionHandle | null = null; let stopped = false;
+  const tryStart = () => { if (!stopped && !inner && wishlistWrapper(container)) inner = startCollection({ ...d, surface: "wishlist" }); };
+  tryStart();
+  const unobserve = observeGrids(container, tryStart);
+  return { stop() { stopped = true; unobserve(); inner?.stop(); inner = null; } };
 }

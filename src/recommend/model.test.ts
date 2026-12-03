@@ -1,7 +1,7 @@
 // What is still ranked in the browser (027 task 0.4: both must outlive the walk's removal): the variety rule the server's
 // Like list is cut by, and slice 0's order by 009's walk, on synthetic graphs.
 import { describe, expect, it } from "vitest";
-import { build, rankStories, variety, type Snapshot } from "./model";
+import { build, fuse, rankStories, variety, type Snapshot } from "./model";
 
 const NOW = Date.UTC(2026, 8, 10);
 // 010: every item on its own band, so the band model sees the same neighbourhood the walk did.
@@ -57,5 +57,19 @@ describe("variety (010, 012)", () => {
     expect(first.filter((x) => x.band === 1).length).toBe(3);
     expect(first.filter((x) => x.label === 77).length).toBe(3);
     expect(out[20]!.band).toBe(1);
+  });
+});
+
+describe("fuse (027 B1, AC-14): Blended, two orders fused by rank", () => {
+  it("sums 1 / (60 + rank) over the two orders, rank from 1; an item the second order lacks gets nothing from it; ties keep the first order", () => {
+    // d: 1/64 + 1/61, c: 1/63 + 1/62, a: 1/61, b: 1/62.
+    expect(fuse(["a", "b", "c", "d"], ["d", "c"])).toEqual(["d", "c", "a", "b"]);
+    // a and b trade places: the sums are equal, and the first order (the engine's) stands.
+    expect(fuse(["a", "b"], ["b", "a"])).toEqual(["a", "b"]);
+    expect(fuse(["a", "b", "c"], [])).toEqual(["a", "b", "c"]);
+    // The list is the first order's: what only the second names is not added.
+    expect(fuse(["a"], ["z", "a"])).toEqual(["a"]);
+    // The constant is the research's: with 0 in its place the second order's first would beat the first order's second by more.
+    expect(fuse(["a", "b", "c"], ["c"])).toEqual(["c", "a", "b"]);
   });
 });

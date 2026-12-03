@@ -387,7 +387,9 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
       const base = controller.railProps();
       const announce = recAnnounce && Date.now() - recAnnounce.at < 5_000 ? recAnnounce.text : base.announce;
       const rail = slice?.recsActive
-        ? { width, background: backgroundRow(), tabs: slice.tabs, recs: slice.recs, like: slice.like, accent: slice.accent, applyLabel: slice.applyLabel, applyDisabled: slice.applyDisabled, ...(slice.undo ? { undo: slice.undo } : {}), onApply: slice.onApply, onCancel: slice.onCancel, onReset: slice.onReset, filters: slice.filters, onFilter: slice.onFilter, newOnly: slice.newOnly, newCount: slice.newCount, onNewOnly: slice.onNewOnly, shown: slice.shown, total: slice.total, dirty: slice.dirty }
+        ? { width, background: backgroundRow(), tabs: slice.tabs, recs: slice.recs, like: slice.like, accent: slice.accent, applyLabel: slice.applyLabel, applyDisabled: slice.applyDisabled, ...(slice.undo ? { undo: slice.undo } : {}), onApply: slice.onApply, onCancel: slice.onCancel, onReset: slice.onReset, filters: slice.filters, onFilter: slice.onFilter, newOnly: slice.newOnly, newCount: slice.newCount, onNewOnly: slice.onNewOnly, shown: slice.shown, total: slice.total, dirty: slice.dirty,
+            // 026 C1, 027 AC-14: the Like this tab's own Order group; For you's slice carries none.
+            ...(slice.orders ? { orders: slice.orders, order: slice.order, orderReversed: slice.orderReversed, onOrder: slice.onOrder, orderGroup: slice.orderGroup } : {}) }
         : { ...base, width, background: backgroundRow(), tabs: slice?.tabs ?? null, accent: null, applyLabel: "Rebuild feed" as const };
       return { rail: { ...rail, ...(announce !== undefined ? { announce } : {}) } };
     };

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { applyDiscoverLayout, discoverCards, extrasMountPoint, fetchDiscoverPage, findCardGrid, findResultsContainer, interceptDiscoverPlay, isDiscoverUrl, observeResults, queryFromUrl, readDiscoverContext, stateKey, treatDiscoverCard, withItem, type DiscoverContext } from "./discover";
+import { discoverRowAnchor, visualOrder, applyDiscoverLayout, discoverCards, extrasMountPoint, fetchDiscoverPage, findCardGrid, findResultsContainer, interceptDiscoverPlay, isDiscoverUrl, observeResults, queryFromUrl, readDiscoverContext, stateKey, treatDiscoverCard, withItem, type DiscoverContext } from "./discover";
 
 const fx = (f: string) => readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__", f), "utf8");
 const results = JSON.parse(fx("discover-results.json"));
@@ -195,3 +195,66 @@ describe("discover adapter (007 A2-A5)", () => {
   });
 });
 
+describe("026 C5: the drawn order of the results, and the row's place (on the live capture)", () => {
+  const capture = () => {
+    // The capture is the whole page: its stylesheet links and scripts are cut first, so the test DOM asks the network for nothing.
+    document.body.innerHTML = readFileSync(path.resolve(process.cwd(), "research/discover/capture/discover-dom.html"), "utf8").replace(/<script\b[\s\S]*?<\/script>|<link\b[^>]*>/gi, "");
+    const grid = findCardGrid(document)!;
+    return { grid, lis: discoverCards(grid).map((c) => c.li) };
+  };
+  it("visualOrder sets `order` on the cards handed to it and nothing else: no card moves, and a card not handed over is untouched and draws after them", () => {
+    const { grid, lis } = capture();
+    expect(lis.length).toBe(58);                                                      // sixty results in the capture, fifty-eight of them release cards
+    const children = Array.from(grid.children);
+    const styles = lis.map((li) => li.getAttribute("style"));
+    const html = grid.innerHTML;
+    const [a, b, c, rest] = [lis[0]!, lis[1]!, lis[2]!, lis[3]!];
+    visualOrder(grid, [c, a, b]);
+    expect(Array.from(grid.children)).toEqual(children);                              // Vue's list is where Vue put it
+    // Drawn c, a, b, then everything untouched in Bandcamp's own order: the handed cards sort below zero, the default.
+    expect([c, a, b].map((li) => Number(li.style.order))).toEqual([-3, -2, -1]);
+    expect(rest.style.order).toBe(""); expect(rest.getAttribute("style")).toBe(styles[3]);
+    for (const li of [a, b, c]) expect(li.getAttribute("style")!.replace(/\s*order:\s*-?\d+;?\s*/, "").trim()).toBe((styles[lis.indexOf(li)] ?? "").trim());   // one property added, the card's own kept
+    expect(grid.getAttribute("style")).toBeNull();
+    expect(grid.innerHTML).not.toBe(html);
+  });
+  it("its restore removes exactly what it set: every card's style attribute is as it was, a value Bandcamp set itself comes back, and a card another hand styled meanwhile keeps that", () => {
+    const { grid, lis } = capture();
+    const [a, b, c] = [lis[0]!, lis[1]!, lis[2]!];
+    b.style.setProperty("order", "7");                                                // as if the page had its own
+    c.removeAttribute("style");
+    const before = [a, b, c].map((li) => li.getAttribute("style"));
+    const html = grid.innerHTML;
+    const restore = visualOrder(grid, [b, c, a]);
+    const was = lis[5]!.getAttribute("style");
+    lis[5]!.style.setProperty("z-index", "3");                                        // another hand on a card of the grid
+    restore();
+    expect([a, b, c].map((li) => li.getAttribute("style"))).toEqual(before);
+    expect(lis[5]!.style.zIndex).toBe("3");
+    lis[5]!.setAttribute("style", was!);
+    expect(grid.innerHTML).toBe(html);
+    restore();                                                                        // twice is nothing
+    expect(grid.innerHTML).toBe(html);
+  });
+  it("a card that is not in this grid is not styled", () => {
+    const { grid, lis } = capture();
+    const stray = lis[0]!.cloneNode(true) as HTMLElement; document.body.append(stray);
+    visualOrder(grid, [stray, lis[1]!]);
+    expect(stray.style.order).toBe(""); expect(lis[1]!.style.order).not.toBe("");
+  });
+  it("the row's anchor is the results container, before the block that holds the grid: outside Bandcamp's filters and its sort menu, and the same two nodes after Vue replaces the grid", () => {
+    const { grid } = capture();
+    const anchor = discoverRowAnchor(document)!;
+    expect(anchor.parent).toBe(findResultsContainer(document));
+    expect(anchor.before.matches("div.results-grid")).toBe(true); expect(anchor.before.parentElement).toBe(anchor.parent);
+    expect(anchor.before.contains(grid)).toBe(true);
+    expect(anchor.parent.closest("#filters")).toBeNull(); expect(anchor.parent.querySelector(".sort-filter-dropdown")).toBeNull();
+    expect(document.querySelector("#filters .sort-filter-dropdown")).not.toBeNull();   // Bandcamp's own sort menu is in the banner above
+    const next = document.createElement("ul"); next.className = grid.className;
+    grid.replaceWith(next);
+    const again = discoverRowAnchor(document)!;
+    expect(again.parent).toBe(anchor.parent); expect(again.before).toBe(anchor.before);
+    anchor.before.remove();
+    expect(discoverRowAnchor(document)).toBeNull();
+  });
+});

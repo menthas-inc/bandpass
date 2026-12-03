@@ -272,6 +272,65 @@ describe("FilterRail's job row holds still under the pointer (live pass 2026-11-
   });
 });
 
+describe("FilterRail's Order group on the Like this tab (027 AC-14, AC-15, AC-22)", () => {
+  afterEach(cleanup);
+  const same = (name: string) => ({ forward: name, reversed: name });
+  const orders = [{ id: "list", label: "List order", names: same("List order"), reversible: false }, { id: "blended", label: "Blended", names: same("Blended, the list and your taste together"), reversible: false },
+    { id: "taste", label: "Your taste", names: { forward: "Closest to your taste first", reversed: "Furthest from your taste first" } }];
+  const rail = (over: object = {}) => <FilterRail shown={3} total={3} orders={orders} order="blended" orderGroup={{ blocked: false, line: null }} onOrder={() => undefined} onApply={() => undefined} {...over} />;
+  it("an order that does not reverse draws no arrow, chosen or not, and says its one name; Your taste draws its direction", () => {
+    const { rerender } = render(rail());
+    const blended = screen.getByRole("radio", { name: "Blended, the list and your taste together" });
+    expect(blended.getAttribute("aria-checked")).toBe("true");
+    expect(blended.textContent).toBe("Blended");
+    rerender(rail({ order: "taste", orderReversed: true }));
+    expect(screen.getByRole("radio", { name: "Furthest from your taste first" }).textContent).toContain("↑");
+    rerender(rail({ order: "list", orderReversed: true }));
+    expect(screen.getByRole("radio", { name: "List order" }).textContent).toBe("List order");
+  });
+  it("the group is one tab stop, the chosen row; the arrows, Home and End move the focus and choose nothing; each row is 44 px tall", () => {
+    const onOrder = vi.fn();
+    render(rail({ onOrder }));
+    const rows = screen.getAllByRole("radio");
+    expect(rows.map((r) => r.tabIndex)).toEqual([-1, 0, -1]);
+    for (const r of rows) expect(r.style.minHeight).toBe("44px");
+    rows[1]!.focus();
+    fireEvent.keyDown(rows[1]!, { key: "ArrowDown" }); expect(document.activeElement).toBe(rows[2]);
+    fireEvent.keyDown(rows[2]!, { key: "ArrowDown" }); expect(document.activeElement).toBe(rows[0]);
+    fireEvent.keyDown(rows[0]!, { key: "ArrowUp" }); expect(document.activeElement).toBe(rows[2]);
+    fireEvent.keyDown(rows[2]!, { key: "Home" }); expect(document.activeElement).toBe(rows[0]);
+    fireEvent.keyDown(rows[0]!, { key: "End" }); expect(document.activeElement).toBe(rows[2]);
+    expect(onOrder).not.toHaveBeenCalled();
+    fireEvent.click(rows[2]!); expect(onOrder).toHaveBeenCalledWith("taste");
+  });
+  it("blocked: every row is aria-disabled and a press asks nothing, the focused row keeps the focus, and the line sits under the group and describes it", () => {
+    const onOrder = vi.fn();
+    const { rerender } = render(rail({ onOrder }));
+    const taste = screen.getByRole("radio", { name: "Your taste" });
+    taste.focus();
+    rerender(rail({ onOrder, orderGroup: { blocked: true, line: "Sorting by your taste…" } }));
+    const rows = screen.getAllByRole("radio");
+    expect(rows.map((r) => r.getAttribute("aria-disabled"))).toEqual(["true", "true", "true"]);
+    expect(rows.some((r) => (r as HTMLButtonElement).disabled)).toBe(false);
+    expect(document.activeElement).toBe(rows[2]);
+    fireEvent.click(rows[2]!); fireEvent.click(rows[0]!);
+    expect(onOrder).not.toHaveBeenCalled();
+    const group = screen.getByRole("radiogroup", { name: "Order" });
+    const line = screen.getByText("Sorting by your taste…");
+    expect(group.getAttribute("aria-describedby")).toBe(line.id); expect(line.id).not.toBe("");
+    expect(group.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    rerender(rail({ onOrder, orderGroup: { blocked: false, line: null } }));
+    expect(screen.queryByText("Sorting by your taste…")).toBeNull();
+    expect(screen.getByRole("radiogroup", { name: "Order" }).hasAttribute("aria-describedby")).toBe(false);
+  });
+  it("the feed's own Order group is as it was: every row a tab stop, no minimum height, nothing disabled", () => {
+    render(rail({ orderGroup: undefined }));
+    const rows = screen.getAllByRole("radio");
+    expect(rows.map((r) => r.tabIndex)).toEqual([0, 0, 0]);
+    expect(rows.every((r) => r.style.minHeight === "" && !r.hasAttribute("aria-disabled"))).toBe(true);
+  });
+});
+
 describe("FilterRail's order direction (2026-10-07)", () => {
   afterEach(cleanup);
   it("the chosen order row carries a direction arrow and says reversed in its name; the others carry neither", () => {
@@ -324,6 +383,18 @@ describe("RecsControls and the rail's tabs", () => {
     rerender(<FilterRail shown={3} total={3} />);
     expect(container.querySelector('[role="tablist"]')).toBeNull();
     expect(rgba(root.style.borderTopColor)).toBe(rgba(BP.ochre));
+  });
+  it("023 tweak (2026-12-03): RecsControls says a newer list is ready, in ink, under the built line; without the word it draws no such line", () => {
+    const { container, rerender } = render(<RecsControls state="idle" built={{ line: "Last built 27 Nov" }} newer="A newer list is ready." />);
+    const group = container.querySelector("[data-bandpass-row='recs-controls']")!;
+    const lines = Array.from(group.children).map((c) => c.textContent);
+    expect(lines).toEqual(["Last built 27 Nov", "A newer list is ready."]);
+    expect(rgba((group.children[1] as HTMLElement).style.color)).toBe(rgba(BP.ink));
+    rerender(<RecsControls state="idle" built={{ line: "Last built 27 Nov" }} />);
+    expect(container.textContent).toBe("Last built 27 Nov");
+    // The word alone is something to say: the block is drawn for it.
+    rerender(<RecsControls state="idle" newer="A newer list is ready." />);
+    expect(container.textContent).toBe("A newer list is ready.");
   });
   it("023: RecsControls is the list's own lines: the built line and Hidden with Clear, no radiogroup, no graph line; a read says so, a failure gives its reason in ink, and with nothing to say it draws nothing", () => {
     const onClearHidden = vi.fn();

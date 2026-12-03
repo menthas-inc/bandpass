@@ -139,3 +139,11 @@ export function rankStories(keys: string[], s: Snapshot): { order: string[]; rea
   for (const k of known) reasons.set(k, reason(g, acc, seedSet, k));
   return { order: [...known, ...rest], reasons };
 }
+
+/** 027 AC-14, Blended: two orders of the same list fused by rank, `1 / (60 + rank)` summed with rank from 1, the constant and the rule the
+    research's check used (`ml/research/v2-models/train/surfaces.py`, `rrf`). The list is `first`'s: an item `second` lacks gets nothing
+    from it, what only `second` names is not added, and ties keep `first`'s order. */
+export function fuse<T>(first: readonly T[], second: readonly T[], k = 60): T[] {
+  const place = new Map(second.map((x, i) => [x, i + 1]));
+  return first.map((x, i) => ({ x, i, v: 1 / (k + i + 1) + (place.has(x) ? 1 / (k + place.get(x)!) : 0) })).sort((a, b) => b.v - a.v || a.i - b.i).map((r) => r.x);
+}

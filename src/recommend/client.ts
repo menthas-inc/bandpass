@@ -2,13 +2,14 @@
 // port, answers validated by the shared schema before use, state broadcasts to its subscribers.
 // 027: it read and wrote the graph through the worker; the graph is gone and the name stayed.
 import { browser } from "wxt/browser";
-import { PORT_FEED, WorkerToFeed, type FeedToWorker, type GenerateSettings, type LikeSeed } from "../messages";
+import { PORT_FEED, WorkerToFeed, type FeedToWorker, type GenerateSettings, type LikeOrder, type LikeSeed } from "../messages";
 import type { Impression } from "./metrics";
 
 export interface PortLike { postMessage(m: unknown): void; onMessage: { addListener(cb: (m: unknown) => void): void }; onDisconnect: { addListener(cb: () => void): void }; disconnect(): void }
 type GenerateState = Extract<WorkerToFeed, { type: "generateState" }>;
 export type LikeState = Extract<WorkerToFeed, { type: "likeState" }>;
 export type LikeList = Extract<WorkerToFeed, { type: "likeList" }>;
+export type RecsNewer = Extract<WorkerToFeed, { type: "recsNewer" }>;
 
 const defaultConnect = (): PortLike => browser.runtime.connect({ name: PORT_FEED }) as unknown as PortLike;
 
@@ -18,6 +19,7 @@ export class GraphClient {
   private stateCbs = new Set<(s: GenerateState) => void>();
   private likeCbs = new Set<(s: LikeState) => void>();
   private listCbs = new Set<(m: LikeList) => void>();
+  private newerCbs = new Set<(m: RecsNewer) => void>();
 
   constructor(private connect: () => PortLike = defaultConnect) {}
 
@@ -35,14 +37,18 @@ export class GraphClient {
     if (m.type === "generateState") { for (const cb of this.stateCbs) { try { cb(m); } catch { /* the subscriber's own */ } } return; }
     if (m.type === "likeState") { for (const cb of this.likeCbs) { try { cb(m); } catch { /* the subscriber's own */ } } return; }
     if (m.type === "likeList") { for (const cb of this.listCbs) { try { cb(m); } catch { /* the subscriber's own */ } } return; }
+    if (m.type === "recsNewer") { for (const cb of this.newerCbs) { try { cb(m); } catch { /* the subscriber's own */ } } return; }
     if (m.type === "forgotten") { this.forgetWaiting?.(m.bytes); this.forgetWaiting = null; }
   }
   private send(m: FeedToWorker): boolean { const p = this.ensure(); if (!p) return false; try { p.postMessage(m); return true; } catch { this.port = null; return false; } }
 
   /** 023: read the server's For you list. */
   generate(fanId: number, settings: GenerateSettings): void { this.send({ type: "generate", fanId, settings }); }
+  /** 023 tweak: ask whether the server has a newer For you list than the kept one; the answer comes to `onNewer`, or not at all. */
+  check(fanId: number): void { this.send({ type: "recsCheck", fanId }); }
+  onNewer(cb: (m: RecsNewer) => void): () => void { this.newerCbs.add(cb); return () => { this.newerCbs.delete(cb); }; }
   /** 020: Find similar, asked of the server by the seed's keys; `buyers` after a thin answer. */
-  like(fanId: number, like: LikeSeed, o: { id: string; seeds: string[]; buyers?: number[] }): void { this.send({ type: "like", fanId, like, ...o }); }
+  like(fanId: number, like: LikeSeed, o: { id: string; seeds: string[]; buyers?: number[]; order?: LikeOrder; reversed?: boolean }): void { this.send({ type: "like", fanId, like, ...o }); }
   /** 027: the list, posted to this tab alone. */
   onLikeList(cb: (m: LikeList) => void): () => void { this.listCbs.add(cb); return () => { this.listCbs.delete(cb); }; }
   onLikeState(cb: (s: LikeState) => void): () => void { this.likeCbs.add(cb); return () => { this.likeCbs.delete(cb); }; }
