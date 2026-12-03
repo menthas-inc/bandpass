@@ -230,8 +230,6 @@ internal object Liking {
     var job: Job? = null
 }
 
-/** Spec 026: Your taste on one list: the line to draw, the scores to sort by, the press, and what any other order's press does. */
-private class TasteUi(val note: TasteNote, val scores: Map<String, Int>, val choose: () -> Unit, val clear: () -> Unit)
 
 /** A Like this list's screen. The id is declared, which is what lets one list's entry be told from another's on the back stack. */
 internal const val LIKE_ROUTE = "like/{id}"
@@ -467,23 +465,8 @@ private fun App() {
 
     // ---- Spec 026 slice D: the order Your taste. The scores are the server's, held in memory for the process and never stored. ----
     val tasteScores = remember { Bandpass.taste(context) }
-    /**
-     * Your taste on one list. [keys]: what the list is asked by ([Taste.key]). [chosen]: the list is in that order. A press asks
-     * for the scores first and takes the order ([apply]) only when some landed: the mark stays on the order the list is in while
-     * they are asked for, and a press that cannot be answered changes nothing and says why (AC-4, the States).
-     */
-    @Composable fun tasteFor(keys: List<String>, chosen: Boolean, apply: () -> Unit): TasteUi {
-        val scores by tasteScores.scores.collectAsState()
-        var note by remember { mutableStateOf(TasteNote()) }
-        var job by remember { mutableStateOf<Job?>(null) }
-        val local = rememberCoroutineScope()
-        val take by rememberUpdatedState(apply)
-        val fan = connected?.fanId
-        suspend fun load(): TasteNote { note = TasteNote(Taste.ASKING, asking = true); return tasteScores.load(fan, keys).also { note = it } }
-        // A list already in this order asks for what it has gained (AC-11); what is held costs nothing.
-        LaunchedEffect(chosen, keys, fan) { if (chosen && keys.isNotEmpty()) load() }
-        return TasteUi(note, scores, choose = { job?.cancel(); job = local.launch { if (load().scored > 0) take() } }, clear = { job?.cancel(); note = TasteNote() })
-    }
+    @Composable fun tasteFor(keys: List<String>, chosen: Boolean, owner: Any = Unit, apply: () -> Unit) =
+        dev.bandpass.ui.rememberTaste(tasteScores, connected?.fanId, owner, keys, chosen, apply)
 
     /** A list row's lead track; a play started from the list is logged with the list's code (AC-8). */
     fun recRefs(from: List<RecRow>, origin: String = Origins.FOR_YOU) = Recs.refs(from, origin)
@@ -835,7 +818,7 @@ private fun App() {
                 val buyerRows by db.cache().buyersFlow().collectAsState(emptyList())
                 var sel by remember(tab) { mutableStateOf(ListSelection()) }
                 val tasteKeys = remember(rows) { rows.map { Taste.key(it.key, it.type, it.albumId) }.distinct() }
-                val taste = tasteFor(tasteKeys, sel.order == ListOrder.Taste) { sel = sel.copy(order = ListOrder.Taste, reversed = false) }
+                val taste = tasteFor(tasteKeys, sel.order == ListOrder.Taste, owner = tab) { sel = sel.copy(order = ListOrder.Taste, reversed = false) }
                 val known = remember(mine, heard, following, buyerRows, taste.scores) {
                     Known(mine.filter { it.owned }.map { it.key }.toSet(), heard.toSet(), following, SlowOrder.known(buyerRows), taste.scores)
                 }
