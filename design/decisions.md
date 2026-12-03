@@ -13,6 +13,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-12-03 · A feed story's More like this comes before its tracks
+**Surface:** Host page (feed, a story's details column)
+**Was:** A story drew nothing of ours until its release details were fetched: More like this and the track list came together, minutes late when the details queue was long (the live pass: 10 of 736).
+**Is:** More like this is drawn as soon as the story is drawn, in the place it always had (the right end of the first row under Bandcamp's details), with nothing under it; the track list fills in under it when the release lands. With Like this off nothing is drawn until the tracks are there, as before.
+**Why:** The live pass of 2026-12-03: the link needs only the story's own key and band.
+**Design system impact:** `kit/WishlistExtras`: no track group (no hairline over nothing) while it has no tracks, no loading line and no note. No token changed.
+
 ### 2026-12-03 · Like this: Similar by, Fans also bought or Nearby albums
 **Surface:** Host page (feed, the Like this tab's rail, under the field; its cards)
 **Was:** Every Like this list was the walk's: albums the seed's buyers also bought.
