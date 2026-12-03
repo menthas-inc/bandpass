@@ -305,6 +305,20 @@ describe("026 C6: Your taste on discover", () => {
     expect((await playRun(lis()[2]!)).origin).toBe("discover");
   });
 
+  it("live pass 2026-12-03: a press before the results call has joined any card asks nothing yet and says it is sorting; once the cards join it asks, and a 404 says what every surface says", async () => {
+    // The page's own results call is still out: no card is Bandpass's yet.
+    let answer: () => void = () => undefined;
+    vi.mocked(bandcampFetch).mockImplementationOnce(() => new Promise((resolve) => { answer = () => resolve({ ok: true, value: results } as never); }));
+    const t = taste(); start(t); await tick(8);
+    press("Your taste"); await tick();
+    expect(t.load).not.toHaveBeenCalled();
+    expect(row().textContent).toContain("Sorting by your taste…"); expect(row().textContent).not.toContain("Nothing here has a score yet.");
+    answer(); await vi.waitFor(() => expect(t.load).toHaveBeenCalledTimes(1), { timeout: 3_000 });
+    expect(asks[0]!.keys).toEqual(KEYS);
+    asks[0]!.end("none"); await tick();
+    expect(row().textContent).toContain("Your taste is built overnight. Nothing to sort by yet.");
+    expect(row().textContent).not.toContain("Nothing here has a score yet.");
+  });
   it("host-page review 4: a swap that passes through no grid at all (Vue removes the list, then draws the next) still puts the row back on Bandcamp's order", async () => {
     const t = taste(); start(t); await tick(8);
     press("Your taste"); await tick();

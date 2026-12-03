@@ -378,6 +378,10 @@ export function startDiscover(doc: Document, settings: Pick<Settings, "enabled" 
     const ask = async () => {
       if (!recommend) return;
       ctl?.abort(); const mine = new AbortController(); ctl = mine; state = "asking"; announce = TASTE.asking; askedKeys = keysNow(); render();
+      // No card is joined to the results yet (the page's own results call is still out): nothing to ask, and nothing scored is not "none scored".
+      // The row keeps saying it is sorting, and the sync that joins the cards asks (live pass 2026-12-03: an empty ask came back done, and the row
+      // said "Nothing here has a score yet." where every surface says the server has built nothing yet).
+      if (!cardList.length) { ctl = null; return; }
       const live = () => ctl === mine && !mine.signal.aborted;
       const end = await tasteDeps.load(cardList.map(keyOf), (s) => {
         if (!live()) return;
