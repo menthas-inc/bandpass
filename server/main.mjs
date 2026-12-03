@@ -27,6 +27,7 @@ const LIKES_A_MINUTE = 30;        // per fan (spec 020 AC-7a)
 const SUPPLIED_A_DAY = 100;       // per fan, of requests that supply buyers
 const LIKE_MS = 4_000;            // the server's own deadline, a second inside the device's five
 const TASTE_KEYS_A_DAY = 200_000; // per fan (026 AC-11): a 20,000-item collection is ten asks of 2,000
+const TASTE_A_FAN = 2;            // in flight a fan: each device asks one run at a time, and the reads are on the one thread the syncs are answered on
 const LIKE_A_FAN = 3;             // in flight a fan (027 AC-9; 020 allowed one)
 const LIKE_WALKS = 4;             // at once, whoever asks: each walk holds its own arrays (about 18 MB at 1.75 M entities)
 const DAY = 86_400_000;
@@ -248,19 +249,24 @@ export const ROUTES = [
   // Spec 026: the asking fan's score for each album of a list it is sorting. The fan is the token's (SEC-2); the body holds keys and
   // nothing else that is read. It is a fan's POST, so it counts against the minute's writes with the syncs and has no minute cap of its own.
   // Nothing is stored, and the log holds two counts (BP-6).
-  { method: "POST", path: "/taste", auth: "fan", limit: MAX_LIKE, run: async ({ taste, tasted, now }, body, note, fanId, req) => {
+  { method: "POST", path: "/taste", auth: "fan", limit: MAX_LIKE, run: async ({ taste, tasted, tasting, now }, body, note, fanId, req) => {
     const { keys } = tasteBody(body);
     if (!taste) throw new HttpError(404, "none");
+    const mine = tasting.get(fanId) ?? 0;
+    if (mine >= TASTE_A_FAN) throw new HttpError(409, "two requests are already running");
+    // The day's cap is on the keys sent, whatever comes of the ask: counted before it, so one that fails or is cut off is not free.
     // shortcut: lost on a restart, as /like's `supplied`; move to state.db when a second person is listed.
     const day = Math.floor(now() / DAY); const had = tasted.get(fanId);
     const n = (had?.day === day ? had.n : 0) + keys.length;
     if (n > TASTE_KEYS_A_DAY) throw new HttpError(429, "too many keys today");
-    const out = await taste.ask(fanId, keys, { deadline: Date.now() + LIKE_MS, closed: () => req.socket.destroyed });
-    // No vector for this fan (listed today, or the night has made none yet): the same answer as no file.
-    if (!out) throw new HttpError(404, "none");
-    tasted.set(fanId, { day, n });
-    note(`asked=${keys.length} scored=${out.scores.length}`);
-    return out;
+    tasted.set(fanId, { day, n }); tasting.set(fanId, mine + 1);
+    try {
+      const out = await taste.ask(fanId, keys, { deadline: Date.now() + LIKE_MS, closed: () => req.socket.destroyed });
+      // No vector for this fan (listed today, or the night has made none yet): the same answer as no file.
+      if (!out) throw new HttpError(404, "none");
+      note(`asked=${keys.length} scored=${out.scores.length}`);
+      return out;
+    } finally { const left = tasting.get(fanId) - 1; if (left > 0) tasting.set(fanId, left); else tasting.delete(fanId); }
   } },
 ];
 
@@ -281,7 +287,7 @@ export function createApp({ archive, state, uploadKey, workerKey = null, crawl =
   if (typeof uploadKey !== "string" || uploadKey.length < 32) throw new Error("the upload key is missing or shorter than 32 characters");
   // No worker's key, or one that is the operator's own: nothing opens the worker's routes.
   const keys = { upload: uploadKey, worker: typeof workerKey === "string" && workerKey.length >= 32 && workerKey !== uploadKey ? workerKey : null };
-  const ctx = { archive, state, crawl, ops, dataDir, seal, take, scrub, mode, like, now, likes: new Minute(), results: new Minute(), asking: new Map(), supplied: new Map(), taste, tasted: new Map() };
+  const ctx = { archive, state, crawl, ops, dataDir, seal, take, scrub, mode, like, now, likes: new Minute(), results: new Minute(), asking: new Map(), supplied: new Map(), taste, tasted: new Map(), tasting: new Map() };
   const wrong = new Minute(); const writes = new Minute(); const reads = new Minute(); const closed = new Map();
   return async (req, res) => {
     const t0 = Date.now(); const notes = [];

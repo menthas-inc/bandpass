@@ -88,6 +88,19 @@ test("A3: no file is 404; a file swapped under an open one is read from the new 
   assert.deepEqual(await taste.ask(42, ["a1"]), { built_at: B + 86_400, scores: [["a1", 500]] });
 });
 
+test("a file that is not the night's is no file: 404, each time, and no handle of it is left open", async (t) => {
+  const open = () => fs.readdirSync("/dev/fd").length;
+  for (const make of [(f) => fs.writeFileSync(f, "not a database, at some length ".repeat(200)), (f) => { const db = new DatabaseSync(f); db.exec("create table album(id integer primary key, v blob); create table fan(id integer primary key, v blob)"); db.close(); },
+    (f) => { vectorsDb(f, { fans: [[42, unit(0)]], albums: [[1, unit(0)]] }); const db = new DatabaseSync(f); db.exec("delete from meta where k = 'built_at'"); db.close(); }]) {
+    const dir = folder(t); fs.mkdirSync(path.dirname(fileIn(dir)), { recursive: true }); make(fileIn(dir)); const taste = new Taste(fileIn(dir)); const before = open();
+    for (let i = 0; i < 40; i++) await assert.rejects(taste.ask(42, ["a1"]), (e) => e instanceof Refused && e.status === 404 && e.message === "none");
+    assert.ok(open() <= before + 1, `${open() - before} handles left open`);
+    // The night after puts a good one in its place: read at the next ask.
+    vectorsDb(fileIn(dir), { fans: [[42, unit(0)]], albums: [[1, unit(0)]], builtAt: B });
+    assert.deepEqual(await taste.ask(42, ["a1"]), { built_at: B, scores: [["a1", 1000]] });
+  }
+});
+
 // ---- A4: the route ----
 const KEY = "k".repeat(43);
 async function serve(t, o = {}) {
@@ -152,9 +165,11 @@ test("it counts against the fan's 60 writes a minute with the syncs, and a day's
   const over = await post({ keys: ["a1"] }, c);
   assert.equal(over.status, 429); assert.deepEqual(await over.json(), { error: "too many keys today" });
   assert.equal((await post({ keys: ["a1"] }, b)).status, 200);                             // the day's count is a fan's own
-  // An ask that got no answer (no vector for the fan) spends nothing of the day.
+  // An ask that got no answer (no vector for the fan) spends its keys all the same: the day's cap is on what was sent, whatever came of it.
   const d = state.addFan("d", 77);
-  for (let i = 0; i < 3; i++) assert.equal((await post(full, d)).status, 404);
+  for (let i = 0; i < 100; i++) { if (i % 50 === 0) clock.now += 61_000; assert.equal((await post(full, d)).status, 404, `ask ${i}`); }
+  clock.now += 61_000;
+  assert.equal((await post({ keys: ["a1"] }, d)).status, 429);
   clock.now += 86_400_000;
   assert.equal((await post({ keys: ["a1"] }, c)).status, 200);
 });
@@ -168,6 +183,19 @@ test("past the deadline is 503; the route hands the reader a deadline inside the
   assert.deepEqual(seen[0].slice(0, 2), [42, ["a1", "t2"]]);
   assert.ok(seen[0][2] > 3_000 && seen[0][2] <= 4_000, `${seen[0][2]} ms`); assert.equal(seen[0][3], false);
   assert.ok(lines.some((l) => l.includes("/taste") && l.includes(" 503 ")));
+});
+
+test("two asks at once a fan and no third: the reads are the server's one thread's", async (t) => {
+  const waiting = []; const taste = { ask: () => new Promise((resolve, reject) => waiting.push({ resolve, reject })) };
+  const { post, state } = await serve(t, { taste }); const a = state.addFan("a", 42), b = state.addFan("b", 43);
+  const until = async (n) => { for (let i = 0; i < 400 && waiting.length < n; i++) await new Promise((r) => setTimeout(r, 5)); assert.equal(waiting.length, n); };
+  const one = post({ keys: ["a1"] }, a), two = post({ keys: ["a2"] }, a); await until(2);
+  const third = await Promise.race([post({ keys: ["a3"] }, a), new Promise((r) => setTimeout(() => r({ status: "still waiting after 3 s" }), 3_000))]); assert.equal(third.status, 409); assert.deepEqual(await third.json(), { error: "two requests are already running" });
+  const other = post({ keys: ["a1"] }, b); await until(3);                                // another fan's are its own
+  waiting[0].reject(new Error("boom")); assert.equal((await one).status, 500);          // an ask that fails gives its place back
+  const again = post({ keys: ["a4"] }, a); await until(4);
+  for (const w of waiting.slice(1)) w.resolve({ built_at: B, scores: [] });
+  for (const r of [two, other, again]) assert.equal((await r).status, 200);
 });
 
 test("the server keeps no record of what was asked", async (t) => {

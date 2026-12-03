@@ -34,21 +34,28 @@ class Night {
   constructor(file, ino) {
     this.ino = ino; this.users = 0; this.stale = false;
     this.db = new DatabaseSync(file, { readOnly: true });
-    // A file from elsewhere (022): read as data.
-    this.db.exec("pragma trusted_schema = off; pragma cache_size = -16384");
-    this.builtAt = this.db.prepare("select v from meta where k = 'built_at'").get()?.v;
-    this.fan = this.db.prepare("select v from fan where id = ?");
-    this.album = this.db.prepare("select v from album where id = ?");
+    try {
+      // A file from elsewhere (022): read as data.
+      this.db.exec("pragma trusted_schema = off; pragma cache_size = -16384");
+      this.builtAt = this.db.prepare("select v from meta where k = 'built_at'").get()?.v;
+      if (!Number.isFinite(this.builtAt)) throw new Error("no built_at");   // the device refuses an answer without it
+      this.fan = this.db.prepare("select v from fan where id = ?");
+      this.album = this.db.prepare("select v from album where id = ?");
+    } catch (e) { this.db.close(); throw e; }   // a handle left open at each ask would end in no file opening anywhere in the server
   }
 }
 
 export class Taste {
-  constructor(file) { this.file = file; this.night = null; }
+  constructor(file) { this.file = file; this.night = null; this.bad = null; }
   /** The file as it is now: opened again when the night has replaced it (a swapped link is a new inode). An ask under way keeps the one it began with. */
   open() {
     let ino; try { ino = fs.statSync(this.file).ino; } catch { throw new Refused(404, "none"); }
+    // A file that is not the night's (the take checks one before it serves, so: damaged since, or put by hand) is no file, and is
+    // not opened again until another takes its place.
+    if (this.bad === ino) throw new Refused(404, "none");
     if (this.night?.ino !== ino) {
-      const old = this.night; this.night = new Night(this.file, ino);
+      let next; try { next = new Night(this.file, ino); } catch { this.bad = ino; throw new Refused(404, "none"); }
+      const old = this.night; this.night = next; this.bad = null;
       if (old) { old.stale = true; if (!old.users) old.db.close(); }
     }
     return this.night;
