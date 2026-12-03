@@ -161,14 +161,21 @@ export function likeSource(lists: ServerLists | null, refused: () => Promise<voi
 
 /**
  * 026: where the taste relay asks: the server, for the fan the sync is connected as. A build with no server has no fan and asks nobody.
- * `refused` is the sync's, which alone writes a token's standing; the relay calls it when the server says 401.
+ * `refused` is the sync's, which alone writes a token's standing; the relay calls it when the server says 401. A 409 (two asks of this fan's already
+ * running: the phone asking at the same moment) and every status with no code of its own are the server away, which the surfaces draw with Try again.
  */
 export function tasteSource(lists: ServerLists | null, refused: () => Promise<void>): { fan(): Promise<number | null>; taste(keys: string[]): Promise<Tasted>; refused(): Promise<void> } {
   return {
     fan: async () => (lists ? lists.fan() : null),
     taste: async (keys) => {
       if (!lists) return { ok: false, why: "not-connected" };
-      return lists.taste(keys);
+      const fan = await lists.fan();
+      const r = await lists.taste(keys);
+      // As `likeSource`: what lands after a disconnect, or once another fan is connected, was the old connection's and is dropped, so the relay never
+      // files one fan's scores under another. It reads as the server not answering, never as "not-connected": that word from here is a 401, which the
+      // relay hands to the sync, and the old token's 401 must not mark the new fan's token refused.
+      if ((await lists.fan()) !== fan) return { ok: false, why: "away" };
+      return r;
     },
     refused,
   };

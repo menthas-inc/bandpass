@@ -168,7 +168,8 @@ describe("006: lists from the server", () => {
     });
     it("401, 404, 429 and a timeout map to their codes; anything else is the server away", async () => {
       await connect();
-      for (const [status, why] of [[401, "not-connected"], [404, "none"], [429, "too-many"], [503, "away"], [500, "away"], [400, "away"]] as const)
+      // 409: two asks of this fan's are already running (the web's relay asks one run at a time, so this is the phone asking at the same moment): the server did not answer, try again; never a refused token.
+      for (const [status, why] of [[401, "not-connected"], [404, "none"], [429, "too-many"], [409, "away"], [503, "away"], [500, "away"], [400, "away"]] as const)
         expect(await tasteServer(() => json({ error: "x" }, status)).lists().taste(["a10"]), String(status)).toEqual({ ok: false, why });
       expect(await tasteServer(() => { throw new TypeError("Failed to fetch"); }).lists().taste(["a10"])).toEqual({ ok: false, why: "away" });
       const slow = tasteServer((init) => new Promise((_, reject) => init.signal!.addEventListener("abort", () => reject(new DOMException("timeout", "TimeoutError")))));
@@ -184,6 +185,19 @@ describe("006: lists from the server", () => {
       expect(await no.taste(["a10"])).toEqual({ ok: false, why: "not-connected" }); expect(no.refused).toBe(refused);   // the relay hands a 401 to the sync (src/worker/taste.test.ts)
       const none = tasteSource(null, refused);
       expect(await none.fan()).toBeNull(); expect(await none.taste(["a10"])).toEqual({ ok: false, why: "not-connected" });
+    });
+    it("tasteSource drops what lands after the connection changed: scores after a disconnect are no answer, and the old token's 401 under another fan is not a refused token for the relay to hand to the sync", async () => {
+      await connect(9); const refused = vi.fn(async () => undefined);
+      const gone = tasteServer(async () => { await fakeBrowser.storage.local.remove([SYNC_TOKEN, SYNC_STATE]); return json({ built_at: B, scores: [["a10", 1]] }); });
+      expect(await tasteSource(gone.lists(), refused).taste(["a10"])).toEqual({ ok: false, why: "away" });
+      await connect(9);
+      const other = tasteServer(async () => { await connect(8); return json({ built_at: B, scores: [["a10", 1]] }); });
+      expect(await tasteSource(other.lists(), refused).taste(["a10"])).toEqual({ ok: false, why: "away" });   // fan 9's scores are not fan 8's
+      await connect(9);
+      const late = tasteServer(async () => { await connect(8); return json({ error: "key" }, 401); });
+      expect(await tasteSource(late.lists(), refused).taste(["a10"])).toEqual({ ok: false, why: "away" });    // "not-connected" here would mark fan 8's token refused
+      await connect(9);
+      expect(await tasteSource(tasteServer(() => json({ built_at: B, scores: [["a10", 1]] })).lists(), refused).taste(["a10"])).toEqual({ ok: true, builtAt: B, scores: [["a10", 1]] });
     });
   });
 
