@@ -140,6 +140,8 @@ export const ReasonSchema = z.union([
   z.object({ form: z.literal("local"), text: z.string().check(z.maxLength(120)) }),
   /** 020: the server's Like list: `fans` of the `of` buyers looked at bought this too; neither on a list walked from supplied buyers. */
   z.object({ form: z.literal("bought"), fans: z.optional(Id), of: z.optional(Id) }),
+  /** 027 slice C: close to the seed in the candidate model (Nearby albums); no count. */
+  z.object({ form: z.literal("near") }),
 ]);
 /** 014: a randomised slot, kept so Build records written before 023 still read; no slot is written now. */
 export const SlotSchema = z.object({ pos: Id.check(z.maximum(1_000)), shown: StoryKey, other: StoryKey, coin: z.union([z.literal(0), z.literal(1)]) });
@@ -153,6 +155,9 @@ export const LikeId = z.string().check(z.regex(/^[0-9a-f]{16}$/));
 /** 027 AC-14 (026 AC-8): the order a Like this list is drawn in: the engine's own, the engine's and the fan's taste fused by rank, or taste alone. */
 export const LikeOrderSchema = z.enum(["list", "blended", "taste"]);
 export type LikeOrder = z.infer<typeof LikeOrderSchema>;
+/** 027 slice C (AC-16): which engine a Like this list is asked of: Fans also bought (the walk) or Nearby albums. */
+export const LikeEngineSchema = z.enum(["walk", "near"]);
+export type LikeEngine = z.infer<typeof LikeEngineSchema>;
 /** A list's entry as a card draws it (the For you record's and a Like list's): ids, a score, a reason and the item's catalogue fields, as text. Moved here from the stores (027), which import it. */
 export const ReleaseEntrySchema = z.object({ key: StoryKey, score: z.number(), neighbours: Id, shared: Id, /** 010 */ bandId: z.optional(Id), reason: z.optional(ReasonSchema), /** The item's catalogue fields, so a card draws without a call (AC-6); absent when nothing held them. */ item: z.optional(z.object({ type: ItemType, id: Id, bandId: Id, artId: Id, title: Short, artist: Short, supporters: Id, /** 010: from a band's discography, no release call yet: buyability unknown. */ source: z.optional(z.literal("band")), /** 010: a future date gets no buyer list. */ releasedAt: z.optional(z.number()) })) });
 export type ReleaseEntry = z.infer<typeof ReleaseEntrySchema>;
@@ -181,7 +186,8 @@ export const FeedToWorker = z.discriminatedUnion("type", [
   /** 020: Find similar, asked of the Bandpass server. `seeds` are the keys to ask by (the release, or a band's twenty newest); `buyers` follow a thin answer
       (fan ids from the public buyer list, empty when it could not be read). 027: the browser's own walk is gone, and `source` with it. */
   z.object({ type: z.literal("like"), fanId: Id, /** 027: the list's id; the worker's states and its list name it back. */ id: LikeId, like: LikeSeedSchema, seeds: z.array(StoryKey).check(z.minLength(1), z.maxLength(20)), buyers: z.optional(z.array(Id).check(z.maxLength(200))),
-    /** 027 AC-14: the order to cut the answer in (absent: the engine's own); `reversed` is Your taste's other direction and nothing else's. */ order: z.optional(LikeOrderSchema), reversed: z.optional(z.boolean()) }),
+    /** 027 AC-14: the order to cut the answer in (absent: the engine's own); `reversed` is Your taste's other direction and nothing else's. */ order: z.optional(LikeOrderSchema), reversed: z.optional(z.boolean()),
+    /** 027 slice C: the engine to ask; absent, the walk. */ engine: z.optional(LikeEngineSchema) }),
   z.object({ type: z.literal("forget") }),
   /** 014: the cards a feed tab drew, for the worker to log (one writer for the metrics). */
   z.object({ type: z.literal("impressions"), fanId: Id, rows: z.array(ImpressionSchema).check(z.maxLength(200)) }),
@@ -207,7 +213,8 @@ export const WorkerToFeed = z.discriminatedUnion("type", [
       the items kept had a score; `tasteWhy` when that order could not answer, and the list is then in the engine's order. Counts and codes, never a score. */
   z.object({ type: z.literal("likeList"), id: LikeId, releases: z.array(ReleaseEntrySchema).check(z.maxLength(200)), seed: z.optional(LikeSeedWordsSchema), builtAt: z.number(), nightAt: z.optional(z.number()),
     order: z.optional(LikeOrderSchema), reversed: z.optional(z.boolean()), scored: z.optional(z.number().check(z.int(), z.minimum(0), z.maximum(500))), of: z.optional(z.number().check(z.int(), z.minimum(0), z.maximum(500))),
-    tasteWhy: z.optional(z.enum(["not-connected", "none", "away", "too-many"])) }),
+    tasteWhy: z.optional(z.enum(["not-connected", "none", "away", "too-many"])),
+    /** 027 slice C: the engine the list is from. */ engine: z.optional(LikeEngineSchema) }),
 ]);
 export type WorkerToFeed = z.infer<typeof WorkerToFeed>;
 

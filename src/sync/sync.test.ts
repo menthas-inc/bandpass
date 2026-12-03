@@ -242,6 +242,11 @@ describe("006: sync", () => {
   it("020: the Like this body is seeds and buyers and nothing else, within its limits", () => {
     expect(likeBody([["a", 10], ["t", 7]])).toBe('{"seeds":[["a",10],["t",7]]}');
     expect(likeBody([["a", 10]], [5, 6])).toBe('{"seeds":[["a",10]],"buyers":[5,6]}');
+    // 027 slice C: the engine is written only when it is Nearby albums, so an older server sees today's ask; buyers never go with it.
+    expect(likeBody([["a", 10]], undefined, "near")).toBe('{"seeds":[["a",10]],"engine":"near"}');
+    expect(likeBody([["a", 10]], undefined, "walk")).toBe('{"seeds":[["a",10]]}');
+    expect(() => likeBody([["a", 10]], [5], "near")).toThrow("buyers");
+    expect(() => likeBody([["a", 10]], undefined, "Near" as never)).toThrow("engine");
     // Whatever rides along in memory stays there: the body is built field by field (AC-10: never a title, never an address).
     expect(likeBody([Object.assign(["a", 10] as ["a", number], { title: "SECRET", url: "https://x.example" })])).toBe('{"seeds":[["a",10]]}');
     const seeds = (n: number) => Array.from({ length: n }, (_, i): ["a", number] => ["a", i + 1]);

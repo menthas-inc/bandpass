@@ -9,7 +9,8 @@ export interface RecCardProps {
   /** Why the card is there, by source (010): "more from Hyperdub · 4 fans like you", "on Sacred Bones Records · 1 fan like you", "3 fans like you", "Shares tags with 12 of yours"; 009's "14 fans who own 6 of yours" on an older record. Text, wrapping at the column's width; never in an attribute. */
   reason: string;
   /** 010: the story line by source: "Fans like you bought this." (fan-backed) or "Close to what you buy." (tags alone, no supporters note, no thumbs). */
-  story?: 'fans' | 'taste';
+  /** 027 slice C: 'near', a Nearby albums card: "Bought in the same company as <seed>." (with `seedTitle`). */
+  story?: 'fans' | 'taste' | 'near';
   /** 020: a Like this card. The story line names the seed, "Fans of Untrue also bought this.", in place of "Fans like you"; text, never markup. */
   seedTitle?: string;
   supporters?: number;
@@ -99,6 +100,12 @@ export interface LikeControlsProps {
   tone?: 'error' | null;
   /** 020: where and when the list on screen was built, under the field in the muted grey ("Built on the server, 19 Nov", "Last built 12 Nov"); text, never markup. */
   note?: string | null;
+  /** 027 slice C (AC-16): Similar by, under the field: the engines as chips (Fans also bought, Nearby albums), the one the list is from marked; absent, no switch. */
+  engines?: Array<{ id: string; label: string }>;
+  engine?: string;
+  onEngine?: (id: string) => void;
+  /** Blocked while a list is asked for (aria-disabled, focus kept), and one muted line under the group (why Nearby albums could not answer). */
+  engineGroup?: { blocked: boolean; line: string | null };
   hiddenCount?: number; onClearHidden?: () => void;
 }
 export declare function ago(t: number, now: number): string;

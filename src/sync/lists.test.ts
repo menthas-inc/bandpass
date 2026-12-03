@@ -226,6 +226,20 @@ describe("006: lists from the server", () => {
       expect(await set.lists().like([["a", 10]])).toMatchObject({ ok: true, data: { items: [{ id: 4 }] } });                           // a set walk carries no score
     });
 
+    it("027 slice C: Nearby albums asks with its word and takes an answer that says it; a 404, or an answer from a server that does not know the word, is near-none; a walk's answer may not say near", async () => {
+      await connect();
+      const near = likeServer(() => json(answer({ engine: "near", known: 0, looked: 0, items: [{ type: "a", id: 4, title: "T", fans: 1 }] })));
+      expect(await near.lists().like([["a", 10]], undefined, "near")).toMatchObject({ ok: true, data: { engine: "near", items: [{ id: 4 }] } });
+      expect(near.calls[0]!.body).toBe('{"seeds":[["a",10]],"engine":"near"}');
+      expect(await likeServer(() => json({ error: "none" }, 404)).lists().like([["a", 10]], undefined, "near")).toEqual({ ok: false, why: "near-none" });
+      expect(await likeServer(() => json(answer())).lists().like([["a", 10]], undefined, "near")).toEqual({ ok: false, why: "near-none" });   // an older server walked instead
+      expect(await likeServer(() => json({ error: "none" }, 404)).lists().like([["a", 10]])).toEqual({ ok: false, why: "no-data" });          // the walk's 404 is as it was
+      expect(await likeServer(() => json(answer({ engine: "near" }))).lists().like([["a", 10]])).toEqual({ ok: false, why: "server-away" });
+      expect(await likeServer(() => json(answer({ engine: "other" }))).lists().like([["a", 10]], undefined, "near")).toEqual({ ok: false, why: "server-away" });
+      const refused = vi.fn(async () => undefined);
+      expect(await likeSource(near.lists(), refused)(9, [["a", 10]], undefined, "near")).toMatchObject({ ok: true, data: { engine: "near" } });
+    });
+
     it("an answer of another shape is no answer", async () => {
       await connect();
       const bad: unknown[] = [

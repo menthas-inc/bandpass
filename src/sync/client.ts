@@ -89,10 +89,14 @@ export const MAX_LIKE_SEEDS = 20;
 export const MAX_LIKE_BUYERS = 200;
 const fanOk = (n: unknown) => whole(n) && n > 0;
 /** The Like this request's body: the seed's ids and, for a thin seed, fan ids from its public buyer list; nothing else (020 AC-10). */
-export function likeBody(seeds: SeedId[], buyers?: number[]): string {
+/** 027 slice C: which engine answers Like this: today's walk, or the albums nearest the seed in the candidate model. */
+export type LikeEngine = "walk" | "near";
+export function likeBody(seeds: SeedId[], buyers?: number[], engine: LikeEngine = "walk"): string {
+  if (engine !== "walk" && engine !== "near") throw new Error("engine");
+  if (engine === "near" && buyers !== undefined) throw new Error("buyers");
   if (seeds.length < 1 || seeds.length > MAX_LIKE_SEEDS || !seeds.every((s) => s.length === 2 && (s[0] === "a" || s[0] === "t") && fanOk(s[1]))) throw new Error("seeds");
   if (buyers !== undefined && (buyers.length < 1 || buyers.length > MAX_LIKE_BUYERS || !buyers.every(fanOk))) throw new Error("buyers");
-  return JSON.stringify({ seeds: seeds.map(([type, id]) => [type, id]), ...(buyers ? { buyers: buyers.map((b) => b) } : {}) });
+  return JSON.stringify({ seeds: seeds.map(([type, id]) => [type, id]), ...(buyers ? { buyers: buyers.map((b) => b) } : {}), ...(engine === "near" ? { engine } : {}) });
 }
 /** 026: how many keys one taste ask may carry (server/taste.mjs). */
 export const MAX_TASTE_KEYS = 2_000;

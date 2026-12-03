@@ -182,3 +182,44 @@ B1 to B4 built 2026-12-03 on `claude/recs-web-883f7a` with 026 C1. As built, whe
 - [x] **B4 · The origin.** `src/recommend/metrics.test.ts`: six codes, each matching the wire's pattern on both
   sides; `originLabel` names all six; a play from a reopened list carries the engine and order in force. *(AC-21)*
 - [ ] **B5 · [H] Live pass**, S3.
+
+## C · The second engine, Nearby albums (AC-16 to AC-20, AC-21's .4 to .6)
+
+Planned and read by the lead (2026-12-03), then built on `claude/recs-web-883f7a` against the fixture: no file with
+`near` rows exists on the server before the night of 2026-12-04. As built, where the tasks' words left room:
+
+- **AC-20's words changed** (the lead's answer): "an ask reads one row" is "one row a seed", so an artist or a label
+  can answer; their rows are fused by rank. Changed in the feature spec with this block.
+- **Negative keys are real** (`ml/cg/data.py` `purchases`, the lead's reading): a row's own id and any neighbour may
+  be minus a stand-alone track's id; both are tested.
+- **C3**: the route's tests are in `server/like.test.mjs`, where `/like`'s live.
+- **C6**: the rail's half (`src/feed/wiring.taste.test.ts`) was green on arrival: the like slice reaches the rail as
+  it is. The rest was seen red first.
+- **C7**: the switch's accessibility is tested in `src/recommend/kit.test.tsx` beside the Order group's;
+  `tests/kit-a11y.test.tsx` holds the feed rail's own checks and takes no Like this piece.
+
+- [x] **C0 · Read `src/recommend/wiring.ts` whole again** and list every reader of `likeRecord`, `likeBusy` and
+  `ordering`. *(Done: the engine press reuses the order's re-cut path; `ordering` gains an `engine` flag.)*
+- [x] **C1 · The rows.** `server/taste.test.mjs` on `vectorsDb` with `near` (`server/fixtures.mjs`, `nearBlob`): a row
+  in order, stopped at the first zero; a negative id as a row and as a neighbour; no row; blobs of 7 and 808 bytes, of
+  another type, an id past a safe integer; no table and an empty table are `null`; no file is 404; the file replaced
+  under the reader. *(AC-20)*
+- [x] **C2 · The engine's answer.** `server/like.test.mjs`: `likeBody`'s `engine` and `buyers`; one seed's row named by
+  the index's cards, an untitled or unknown id left out, no `score`, no `k`, the same for any asker; a track seed folded
+  or standing alone; several seeds fused by rank with ties by key; no index; the deadline and a closed socket.
+  *(AC-16, AC-19, AC-20)*
+- [x] **C3 · The route.** `server/like.test.mjs`: 404 with no file, the list with one; the minute's count, the three
+  in flight and the four in all shared with the walk; the note holds the word and no id. *(AC-19)*
+- [x] **C4 · The wire on the device.** `src/sync/sync.test.ts` (`likeBody`), `src/sync/lists.test.ts` (`near-none`,
+  the answer's `engine`). *(AC-19)*
+- [x] **C5 · The worker.** `src/worker/recommend.test.ts`: the hold keyed by engine; `near-none`, `near-seed`; never
+  thin; the cut, the orders and the 200 over a Nearby answer; the `near` reason; `likeList.engine`. *(AC-16, AC-18)*
+- [x] **C6 · The switch.** `src/recommend/wiring.test.ts`: the slice's engines on the Like this tab only; a press with
+  a list; cannot answer, by code and by the clock; a load in a remembered engine that cannot answer; a press with no
+  list; `.4` to `.6`; the card's two sentences. `src/feed/wiring.taste.test.ts`: the rail draws it. *(AC-16 to
+  AC-18, AC-21)*
+- [x] **C7 · The kit.** `src/recommend/kit.test.tsx`: Similar by, and the Nearby card's story line. *(AC-22)*
+- [x] **C8 · Sizes and the gate.** `pnpm build`: the sizes are in the web track's Stop 4 report.
+- [ ] **C9 · [H] Deploy the server, then the live pass**, after the first night with `near` rows: a seed with many
+  buyers under both engines and all three orders; a seed with under five buyers; an artist seed; the same seed from
+  two accounts; the network panel; the four sentences above. One entry in `design/decisions.md`.
