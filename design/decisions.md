@@ -13,6 +13,34 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-12-03 · For you says a newer list is ready
+**Surface:** Host page (feed, the For you tab's rail block and footer)
+**Was:** A kept list was drawn however old, and nothing said the server had another until Refresh list was pressed.
+**Is:** The kept list stays. When the tab is drawn over one, the browser asks once, quietly (no "Reading the list…"); if the server has another list, the block reads "A newer list is ready." in ink under the built line and Refresh list is filled, as Rebuild feed is when an order changes. Refresh list reads it and the line goes. A check that cannot tell says nothing.
+**Why:** The person, 2026-12-02 ("Say a newer one is ready"): a five-day-old list showed with nothing saying so. 023 AC-12.
+**Design system impact:** `kit/Recommend`: `RecsControls` gains `newer` (one line). No token changed. "Beside Refresh list" is the filled button itself plus the line in the block above it: the footer has no room for a sentence at 216 px.
+
+### 2026-12-03 · Discover: a row for Bandcamp's order and Your taste, the cards drawn in order without being moved
+**Surface:** Host page (bandcamp.com/discover, above the results grid)
+**Was:** No row; the results were in Bandcamp's order.
+**Is:** Where the build has a server and Recommendations is on, the collection's row sits in the results container above the grid, with two orders: Bandcamp's order and Your taste (pressed again, furthest first). The press asks; the mark stays until scores land; then the cards are drawn closest first, unscored after in Bandcamp's order, with "Sorted by your taste, N of M scored". A batch from View more results is asked for and ordered in. A filter change puts the row back on Bandcamp's order. No card is moved in the page: the order is CSS `order` on each card, so keyboard focus still follows Bandcamp's order (the gate of 026 C7).
+**Why:** Spec 026 slice C (AC-8). Vue owns the list; a moved node is one it would lose.
+**Design system impact:** none. `CollectionControls` as it is, on a dark page for the first time: its ground and ochre edge have not been seen there.
+
+### 2026-12-03 · The wishlist tab: Date added and Your taste, in Bandpass's grid
+**Surface:** Host page (a fan's wishlist tab, the person's own and another fan's)
+**Was:** No row on the wishlist; Bandcamp's grid in the order added.
+**Is:** Where Your taste is offered, the collection's row sits between the tabs and the wishlist's grid with two orders and no filter: Date added (Bandcamp's own, which does not reverse) and Your taste. Your taste reads the whole wishlist first ("Reading 40 of 143", Stop), on its own under 500 items and behind "Read all N to sort" at 500 or more, then asks; sorted, Bandpass's grid stands in Bandcamp's place ("Bandpass's wishlist grid", the heading with the count scored) and Show Bandcamp's grid gives Bandcamp's back exactly. The row and the grid hide on the other tabs and in Bandcamp's wishlist search. Nothing of the wishlist is stored.
+**Why:** Spec 026 slice C (AC-8): the wishlist cannot be sorted in place (inline-block cards, twenty loaded of many).
+**Design system impact:** `kit/Collection`: `CollectionFrame` gains `label` (the region's name). The row and grid are held to the width of Bandcamp's block and centred by the wiring, since they sit beside the tab's grid, not inside it.
+
+### 2026-12-03 · Like this: an Order group of three in the rail
+**Surface:** Host page (feed, the Like this tab's rail)
+**Was:** A Like this list was drawn in the engine's order; the rail's Order group was the Feed tab's alone.
+**Is:** On the Like this tab the rail has an Order group in the tab's accent: List order, Blended ("Blended, the list and your taste together") and Your taste. A press keeps the list drawn: the mark stays on the order the list is in, the group waits (every row aria-disabled, focus kept) and a line under it reads "Sorting by your taste…"; when the re-cut lands the same cards re-order, the mark moves and the line reads "Sorted by your taste, 412 of 500 scored" or "Blended, 412 of 500 scored". Your taste pressed again runs furthest first; List order and Blended have one direction and draw no arrow. An order that cannot answer leaves the list and says why under the group, once. The choice is remembered on the device. The rows are 44 px and the group is one tab stop; the arrows, Home and End move the focus and choose nothing (a press asks the server, and Your taste pressed again reverses).
+**Why:** Specs 026 C1 and 027 slice B (AC-14, AC-15, AC-22): the second of the two switches, default against the model's sort.
+**Design system impact:** `kit/FilterRail`: `orders[].reversible` and `orderGroup { blocked, line }` (44 px rows, roving focus, the line). The Feed tab's group is as it was. `card.html` is not updated: its bundle is prebuilt.
+
 ### 2026-12-03 · Your taste on the feed: an order in the rail, asked at Rebuild feed
 **Surface:** Host page (feed: the rail's Order group, the receipt, the Rebuild curtain)
 **Was:** The rail's orders were Newest first, Bought by fans you follow, Supporters, Release date, Fans like you, Random.
