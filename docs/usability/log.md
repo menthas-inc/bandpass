@@ -55,6 +55,8 @@ The release build of 2026-12-03 15:29 (the play codes' commit) was already insta
 
 Seen in passing: the feed showed "Couldn't refresh · Retry" under "Updated just now" when first opened (not pressed).
 
+**Later the same day (17:37, the build with the refresh line's fix installed over USB):** the app opened on its data, no crash. On My collection: **Wishlist, Your taste — pass** (the order stayed Date added; "Your taste is built overnight. Nothing to sort by yet."). **Owned — two defects:** that line was showing on Owned before any press there (it had followed from the Wishlist tab), and after choosing Your taste on Owned no taste line was shown at all (the screen read "1,680 of 1,714 items read"). Also: Home's Wishlist tile says 65 and the list says "66 items". All three are with the phone track.
+
 Not run: Like this from the player and from an artist's page, a shared link, Owned, Wishlist and a band's list in Your taste, the Like this list's Order head, Disconnect, TalkBack, a track in For you (needs `LIST_TRACKS`). Left on the phone: two Recent lists rows from this pass (the phone has no Clear).
 
 ## 2026-11-19 · 020 S6 Like this on the phone, and the evening's fixes re-checked (lead: the Pixel over wireless adb, Claude in Chrome)
