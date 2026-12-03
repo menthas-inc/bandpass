@@ -13,6 +13,7 @@ const ROWS_MAX = 2_000;      // of a fan's purchases, the newest
 const TOP = 500;
 const SLICE = 50;            // fans walked before the loop is given back
 const SLICE_ROWS = 20_000;   // or this many of their purchases
+const WORD = 300;            // a seed's title or artist in the answer (027): the device refuses a longer one
 const THIN = 20;             // under this many known buyers the device may improve the answer (AC-5)
 const FLOOR = 5;             // under this many fans to walk from, no list
 const SET_FLOOR = 3;         // of supplied fans, how many must have bought an album for it to be named (AC-9)
@@ -107,7 +108,11 @@ async function walk(n, seeds, buyers, check) {
   // Whoever asks chooses these fans when they supply buyers, and also when they name several seeds (the union of their
   // buyers: one seed more can add one fan). Both answer as a set: a floor of three, and no number a fan could be subtracted out of.
   const set = fans === supplied || own.size > 1;
-  const head = { built_at: n.meta.built_at, version: n.meta.version, known, thin: known < THIN };
+  // 027 A1: one seed is named in the index's own words (the album a track was folded into), for the device's link to it; several
+  // seeds are an artist's or a label's, whose name the device has from its own lookup. Text, cut to what the device takes.
+  const named = own.size === 1 ? q.card.get([...own][0]) : null;
+  const seed = named?.title ? { seed: { title: named.title.slice(0, WORD), ...(named.artist ? { artist: named.artist.slice(0, WORD) } : {}) } } : {};
+  const head = { built_at: n.meta.built_at, version: n.meta.version, known, thin: known < THIN, ...seed };
   if (fans.length < FLOOR) return { ...head, looked: 0, items: [] };
 
   const today = Math.floor(n.meta.built_at / DAY_S);

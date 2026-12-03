@@ -56,9 +56,9 @@ A6) and on 025 serving vectors.
 
 **Server**
 
-- [ ] **A1 · The seed's words.** `server/like.test.mjs`: an album's answer carries `seed.title` and `seed.artist` from
+- [x] **A1 · The seed's words.** `server/like.test.mjs`: an album's answer carries `seed.title` and `seed.artist` from
   the index; a track folded into its album carries the album's; a set carries none. *(AC-10, AC-12)*
-- [ ] **A2 · Three in flight.** `server/main.test.mjs`: a fan's second and third asks run beside the first; the
+- [x] **A2 · Three in flight.** `server/like.test.mjs` (the route's tests live there, not in `main.test.mjs`; corrected while building): a fan's second and third asks run beside the first; the
   fourth is 409; with two fans, the fifth walk in all is 503 (the total counts walks, not fans); the counts fall
   when an ask ends or fails. *(AC-9)*
 

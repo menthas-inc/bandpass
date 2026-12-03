@@ -60,6 +60,23 @@ test("a known seed returns what its buyers bought: a recent purchase above an ol
   assert.deepEqual(a.items.map((i) => i.score), a.items.map((i) => i.score).sort((x, y) => y - x));
 });
 
+test("027 A1: the answer names its seed in the index's own words: an album's title and artist, a folded track's album's, none for a set or an untitled seed; a word is 300 characters at most", async (t) => {
+  const { like, dir } = small(t);
+  assert.deepEqual((await like.ask({ seeds: [["a", 10]] })).seed, { title: "T1", artist: "Seed artist" });
+  assert.deepEqual((await like.ask({ seeds: [["t", 7]] })).seed, { title: "T1", artist: "Seed artist" });       // track 7 is on album 1: the answer is the album's
+  assert.deepEqual((await like.ask({ seeds: [["a", 20]] })).seed, { title: "T2" });                               // the index has no artist for it
+  assert.deepEqual((await like.ask({ seeds: [["t", 77]] })).seed, { title: "T8" });                               // a track standing as itself
+  assert.equal("seed" in (await like.ask({ seeds: [["a", 10], ["a", 20]] })), false);                            // a set: its name is the device's own lookup's
+  assert.equal("seed" in (await like.ask({ seeds: [["a", 60]] })), false);                                       // untitled
+  assert.equal("seed" in (await like.ask({ seeds: [["a", 999_999]] })), false);                                  // not in the index
+  // Supplied buyers make the walk a set, not the seed: one seed still has its words.
+  assert.deepEqual((await like.ask({ seeds: [["a", 100]], buyers: range(1, 5) })).seed, { title: "T10" });
+  const long = path.join(dir, "long", "index.db");
+  likeIndex(long, { ents: [{ id: 1, title: "t".repeat(400), artist: "a".repeat(400) }], buys: range(1, 5).map((f) => [1, f, B - 1]) });
+  const seed = (await new Like(long).ask({ seeds: [["a", 10]] })).seed;
+  assert.deepEqual([seed.title.length, seed.artist.length], [300, 300]);
+});
+
 test("the seed's own entities are never in the list, an untitled one neither, and a card carries what the index has", async (t) => {
   const { like } = small(t);
   const one = await like.ask({ seeds: [["a", 10]] });
@@ -94,7 +111,7 @@ test("a track seed counts as its album, and a track the index knows no album for
 test("five buyers give a list and four give none; under twenty the answer is flagged either way", async (t) => {
   const { like } = small(t);
   const four = await like.ask({ seeds: [["a", 100]] });
-  assert.deepEqual(four, { built_at: B * 86_400, version: "like@020.1", known: 4, thin: true, looked: 0, items: [] });
+  assert.deepEqual(four, { built_at: B * 86_400, version: "like@020.1", known: 4, thin: true, seed: { title: "T10" }, looked: 0, items: [] });
   const five = await like.ask({ seeds: [["a", 10]] });
   assert.ok(five.thin && five.items.length > 0);
 });
@@ -211,7 +228,8 @@ test("POST /like answers a fan's token and nobody else; its log line holds count
   const r = await post({ seeds: [["a", 10]] }, a);
   assert.equal(r.status, 200);
   const body = await r.json();
-  assert.deepEqual(Object.keys(body).sort(), ["built_at", "items", "known", "looked", "thin", "version"]);
+  assert.deepEqual(Object.keys(body).sort(), ["built_at", "items", "known", "looked", "seed", "thin", "version"]);
+  assert.deepEqual(body.seed, { title: "T1", artist: "Seed artist" });   // 027 A1: the answer's own words for what was answered
   // Not how many buyers the seed has: with the index beside it, that number names the album (security review).
   assert.match(lines.at(-1), /^POST \/like 200 \d+ms fan=42 list=1 thin=1$/);
 });
@@ -228,29 +246,42 @@ test("a body outside the limits is refused whole, the field named and no value e
   assert.equal((await post({ seeds: range(1, 20).map((i) => ["a", i]), buyers: range(1, 200) }, a)).status, 200);
 });
 
-test("one request in flight a fan; other fans and the health check are answered while a walk runs", async (t) => {
+test("027 A2: three asks in flight a fan and the fourth is 409; four walks in all, whoever asks, and the fifth is 503; a count falls when its ask ends or fails; other routes answer meanwhile", async (t) => {
   const waiting = []; let hold = true; const none = { known: 0, looked: 0, thin: true, items: [] };
-  const like = { ask: () => (hold ? new Promise((resolve) => waiting.push(resolve)) : Promise.resolve(none)) };
+  const like = { ask: () => (hold ? new Promise((resolve, reject) => waiting.push({ resolve, reject })) : Promise.resolve(none)) };
   const { post, call, state } = await serve(t, { like }); const a = state.addFan("a", 42); const b = state.addFan("b", 43);
-  const first = post({ seeds: [["a", 10]] }, a);
-  while (waiting.length < 1) await new Promise((r) => setTimeout(r, 5));
-  const second = await post({ seeds: [["a", 10]] }, a);
-  assert.equal(second.status, 409);
-  const other = post({ seeds: [["a", 10]] }, b);
-  while (waiting.length < 2) await new Promise((r) => setTimeout(r, 5));
+  const inFlight = async (n) => { for (let i = 0; waiting.length < n; i++) { assert.ok(i < 400, `${waiting.length} walks in flight, ${n} expected`); await new Promise((r) => setTimeout(r, 5)); } };
+  const ask = (fan) => post({ seeds: [["a", 10]] }, fan);
+  // A fan's second and third run beside the first (the web and the phone, or two tabs restored together); the fourth is refused.
+  const mine = [ask(a), ask(a), ask(a)];
+  await inFlight(3);
+  assert.equal((await ask(a)).status, 409);
   assert.equal((await call("GET", "/health")).status, 200);
   assert.equal((await call("GET", "/me", undefined, a)).status, 200);
-  hold = false; for (const done of waiting) done(none);
-  assert.equal((await first).status, 200); assert.equal((await other).status, 200);
-  assert.equal((await post({ seeds: [["a", 10]] }, a)).status, 200);          // free again once it answered
-  // Four walks at once at most, whoever asks: each holds its own arrays (security review).
+  // The total counts walks, not fans: three of one fan's and one of another's are the four, and the fifth is turned away as busy.
+  const other = ask(b);
+  await inFlight(4);
+  assert.equal((await ask(b)).status, 503);
+  assert.equal((await ask(a)).status, 409);                                    // a fan's own limit is said first
+  // One of the three ends: that fan may ask again, and the total has room for exactly it.
+  waiting.shift().resolve(none);
+  assert.equal((await mine[0]).status, 200);
+  const again = ask(a);
+  await inFlight(4);
+  assert.equal((await ask(b)).status, 503);
+  // A walk that fails gives its place back as one that ends does.
+  waiting.shift().reject(new Error("boom"));
+  assert.equal((await mine[1]).status, 500);
+  const afterFailure = ask(b);
+  await inFlight(4);
+  hold = false; for (const w of waiting) w.resolve(none);
+  for (const r of [mine[2], other, again, afterFailure]) assert.equal((await r).status, 200);
+  // Nothing is left counted: three more of one fan's run at once.
   hold = true; waiting.length = 0;
-  const fans = [a, b, state.addFan("c", 44), state.addFan("d", 45)]; const walks = fans.map((f) => post({ seeds: [["a", 10]] }, f));
-  while (waiting.length < 4) await new Promise((r) => setTimeout(r, 5));
-  const fifth = await post({ seeds: [["a", 10]] }, state.addFan("e", 46));
-  assert.equal(fifth.status, 503);
-  hold = false; for (const done of waiting) done(none);
-  for (const w of walks) assert.equal((await w).status, 200);
+  const three = [ask(a), ask(a), ask(a)];
+  await inFlight(3);
+  hold = false; for (const w of waiting) w.resolve(none);
+  for (const r of three) assert.equal((await r).status, 200);
 });
 
 test("thirty a minute per fan, and a hundred a day with supplied buyers", async (t) => {

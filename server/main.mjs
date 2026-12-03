@@ -25,6 +25,7 @@ const MAX_LIKE = 64 * 1024;
 const LIKES_A_MINUTE = 30;        // per fan (spec 020 AC-7a)
 const SUPPLIED_A_DAY = 100;       // per fan, of requests that supply buyers
 const LIKE_MS = 4_000;            // the server's own deadline, a second inside the device's five
+const LIKE_A_FAN = 3;             // in flight a fan (027 AC-9; 020 allowed one)
 const LIKE_WALKS = 4;             // at once, whoever asks: each walk holds its own arrays (about 18 MB at 1.75 M entities)
 const DAY = 86_400_000;
 const MAX_UPLOAD = 8 * 1024 * 1024;
@@ -220,8 +221,13 @@ export const ROUTES = [
     if (likes.add(fanId, now()) > LIKES_A_MINUTE) throw new HttpError(429, "too many requests this minute");
     const ask = likeBody(body);
     if (!like) throw new HttpError(404, "none");
-    if (asking.has(fanId)) throw new HttpError(409, "a request is already running");
-    if (asking.size >= LIKE_WALKS) throw new HttpError(503, "busy");
+    // 027 AC-9: three in flight a fan (the web and the phone, or two tabs restored together), and LIKE_WALKS in all: the total counts
+    // walks, not fans, so the memory ceiling 020 stated still holds. shortcut: one fan can hold three of the four; make it fair
+    // between fans when a second person is listed.
+    const mine = asking.get(fanId) ?? 0;
+    if (mine >= LIKE_A_FAN) throw new HttpError(409, "three requests are already running");
+    let walks = 0; for (const n of asking.values()) walks += n;
+    if (walks >= LIKE_WALKS) throw new HttpError(503, "busy");
     if (ask.buyers) {
       // shortcut: lost on a restart; move to state.db if the daily limit is ever seen to matter.
       const day = Math.floor(now() / DAY); const had = supplied.get(fanId);
@@ -229,13 +235,13 @@ export const ROUTES = [
       if (n > SUPPLIED_A_DAY) throw new HttpError(429, "too many requests with buyers today");
       supplied.set(fanId, { day, n });
     }
-    asking.add(fanId);
+    asking.set(fanId, mine + 1);
     try {
       const out = await like.ask(ask, { deadline: Date.now() + LIKE_MS, closed: () => req.socket.destroyed });
       // Not the seed's buyer count: beside the index, that number names the album asked about (AC-7).
       note(`list=${out.items.length ? 1 : 0} thin=${out.thin ? 1 : 0}`);
       return out;
-    } finally { asking.delete(fanId); }
+    } finally { const left = asking.get(fanId) - 1; if (left > 0) asking.set(fanId, left); else asking.delete(fanId); }
   } },
 ];
 
@@ -256,7 +262,7 @@ export function createApp({ archive, state, uploadKey, workerKey = null, crawl =
   if (typeof uploadKey !== "string" || uploadKey.length < 32) throw new Error("the upload key is missing or shorter than 32 characters");
   // No worker's key, or one that is the operator's own: nothing opens the worker's routes.
   const keys = { upload: uploadKey, worker: typeof workerKey === "string" && workerKey.length >= 32 && workerKey !== uploadKey ? workerKey : null };
-  const ctx = { archive, state, crawl, ops, dataDir, seal, take, scrub, mode, like, now, likes: new Minute(), results: new Minute(), asking: new Set(), supplied: new Map() };
+  const ctx = { archive, state, crawl, ops, dataDir, seal, take, scrub, mode, like, now, likes: new Minute(), results: new Minute(), asking: new Map(), supplied: new Map() };
   const wrong = new Minute(); const writes = new Minute(); const reads = new Minute(); const closed = new Map();
   return async (req, res) => {
     const t0 = Date.now(); const notes = [];
