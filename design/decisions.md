@@ -13,6 +13,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-12-03 · Like this: Similar by, Fans also bought or Nearby albums
+**Surface:** Host page (feed, the Like this tab's rail, under the field; its cards)
+**Was:** Every Like this list was the walk's: albums the seed's buyers also bought.
+**Is:** Under the field, a group headed "Similar by" with two chips in the tab's accent: **Fans also bought** (the walk) and **Nearby albums** (the albums nearest the seed in the week's model, the same for whoever asks). The chip marked is the engine the list drawn is from. A press asks again for the same seed: the column reads "Finding similar…", both the switch and the Order group wait (aria-disabled, focus kept), and the new list replaces the old, announced. When Nearby albums cannot answer, the old list comes back, the mark stays on its engine, and one line under the switch says why ("Nearby albums are made with each week's model. None yet." or "This one is not in the model yet. It needs five buyers."). A Nearby card's reason reads "Close to <seed> in Bandpass's model" and its story line "Bought in the same company as <seed>." The choice is remembered on the device. The chips are 44 px tall and the group one tab stop; the arrows move the focus and choose nothing.
+**Why:** Spec 027 slice C (AC-16 to AC-18, AC-22): the person's two switches, which engine and which order, to compare the model's list with the walk's by feel.
+**Design system impact:** `kit/Recommend`: `LikeControls` gains `engines`, `engine`, `onEngine`, `engineGroup`; `RecCard`'s `story` gains `'near'`. No token changed.
+
 ### 2026-12-03 · For you says a newer list is ready
 **Surface:** Host page (feed, the For you tab's rail block and footer)
 **Was:** A kept list was drawn however old, and nothing said the server had another until Refresh list was pressed.
