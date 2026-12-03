@@ -19,12 +19,13 @@ Agents research better recommendation models for Bandpass on data the person own
 
 It runs by itself. To look at it or put a hand on it:
 
-- **The page:** <http://127.0.0.1:8787> (the Mac's service must be up). Pause, resume and the speed work from there; the speed goes no faster than a call a second.
+- **The page:** `/ops` on the server, behind its password (spec 028): everything read-only, plus Pause and Resume.
+- **The speed and the planner's levers** are on the Mac's own page, <http://127.0.0.1:8787>, which is **off since 2026-12-03** (the person's word; `com.bandpass.crawl` and `com.bandpass.tunnel` are stopped and disabled). To use it: `node ml/crawler/server.mjs`, which passes its asks to the server with the operator's key; the speed goes no faster than a call a second. The graph page and the development extension's local scene scores are served by it too, so they are off with it.
 - **The worker** (on the slot, in `~/bandpass-worker`): `./run.sh start`, `./run.sh stop`; cron runs `./run.sh watch` every five minutes (starts it if it stopped, restarts it over 1.5 GB). A new bundle: `pnpm build:worker`, then copy `ml/crawler/worker/dist/worker.mjs` there and `./run.sh start`.
 - **The worker's key:** `~/.config/bandpass/worker.key` on the Mac, `BANDPASS_WORKER_KEY` on Railway, the podman secret `bandpass-worker-key` on the slot. To replace it: a new value in all three, and raise `BANDPASS_WORKER_KEY_NO`.
 - **Off:** unset `BANDPASS_CRAWL` on Railway (the worker is told to wait, nothing is stored), or stop the worker.
 - **A fallback worker:** the same program beside any real Chrome, with the key (`ml/crawler/worker/main.mjs`).
-- Adding jobs by hand still goes through the Mac's service (`POST /api/jobs`), which passes them on.
+- Adding jobs by hand goes through the Mac's service when it is up (`POST /api/jobs`), which passes them on.
 
 ## The rate
 
