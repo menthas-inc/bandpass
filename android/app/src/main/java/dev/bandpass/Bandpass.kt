@@ -22,6 +22,7 @@ object Bandpass {
     @Volatile private var hearts: Hearts? = null
     @Volatile private var sync: HeardSync? = null
     @Volatile private var negatives: dev.bandpass.data.Negatives? = null
+    @Volatile private var taste: dev.bandpass.feed.TasteScores? = null
 
     fun db(context: Context) = Db.get(context)
     fun settings(context: Context) = Settings(context.applicationContext)
@@ -65,6 +66,11 @@ object Bandpass {
             )
         }.also { sync = it }
     }
+    /** 026: the fan's taste scores, asked of the server through the sync's own standing and held in memory for as long as the app runs. */
+    fun taste(context: Context): dev.bandpass.feed.TasteScores = taste ?: synchronized(this) {
+        taste ?: context.applicationContext.let { app -> dev.bandpass.feed.TasteScores { keys -> sync(app).taste(keys) } }.also { taste = it }
+    }
+
     /** One sync from a trigger (the app's open, the refresh job). A failure is the admin screen's line and the next trigger's to retry; a cancellation is passed on. */
     suspend fun syncNow(context: Context) {
         try { sync(context).run(fan()) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { /* next time */ }

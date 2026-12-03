@@ -36,6 +36,8 @@ data class TrackRef(
 
 /** The lists a play can be logged as coming from. A code names the list, not the device: the extension uses the same ones (src/recommend/metrics.ts). */
 object Origins {
+    /** Spec 026 AC-15: a play from a list in taste order says so, the list's own code with the spec's number. */
+    fun taste(list: String): String = "$list@026"
     /** The server's nightly list: the For you screen here, Local in the extension. */
     const val FOR_YOU = "local@1"
     const val FEED = "feed"

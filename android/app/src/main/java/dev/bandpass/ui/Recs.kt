@@ -69,6 +69,9 @@ data class RecsState(
     val announce: Boolean = false,
     /** Spec 027 AC-11: which screen this is. Two lists on the back stack keep their own place by it, and a heading takes focus once a screen, not once a wording. */
     val key: String = heading,
+    /** Spec 026 AC-9: the list's order, for a source that offers one (Like this); null, and the screen shows no Order head (For you). */
+    val order: dev.bandpass.feed.RecOrder? = null,
+    val taste: dev.bandpass.feed.TasteNote = dev.bandpass.feed.TasteNote(),
 )
 
 /**
@@ -85,11 +88,13 @@ fun RecList(
     onHide: (suspend (RecRow) -> Boolean)?, onClearHidden: () -> Unit,
     /** Spec 020 AC-22: Like this on a row's long press; null with no token. */
     onLike: ((RecRow) -> Unit)? = null,
+    /** Spec 026: an order pressed in the sheet, true for Your taste; and Try again on its line. */
+    onOrder: (Boolean) -> Unit = {}, onTasteRetry: () -> Unit = {},
 ) {
     var sheet by rememberSaveable { mutableStateOf(false) }
     val list = rememberListPosition("recs:${s.key}", ready = s.view.rows.isNotEmpty())
     BackHandler(sheet) { sheet = false }
-    if (sheet) { RecSheet(s, onSelect, onClearHidden) { sheet = false }; return }
+    if (sheet) { RecSheet(s, onSelect, onClearHidden, onOrder, onTasteRetry) { sheet = false }; return }
     val sel = s.selection
     val live = if (s.announce) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier
     // Outside the list: an item scrolled back into view would take focus again. Keyed on the screen, so each list's heading takes it on arrival, and not again when the answer's words replace the phone's (027 AC-11).
@@ -129,6 +134,7 @@ fun RecList(
             }
             // A list that lands with no note is announced by this line (020 AC-25).
             Text("${s.view.shown} of ${s.view.total} albums", style = t("caption"), color = Tide.textMuted, modifier = pad.then(if (s.standing.note == null) live else Modifier))
+            TasteLine(s.taste, onTasteRetry)
         }
         when (s.view.empty) {
             RecEmpty.NoList -> item { Placeholder("No list yet.") }
@@ -178,16 +184,23 @@ private fun RecRowView(
 
 /** The sheet (frame 06, less the order, the range and Who bought): the three filters with what each alone keeps, then the Hidden line. */
 @Composable
-private fun RecSheet(s: RecsState, onSelect: ((RecSelection) -> RecSelection) -> Unit, onClearHidden: () -> Unit, onClose: () -> Unit) {
+private fun RecSheet(s: RecsState, onSelect: ((RecSelection) -> RecSelection) -> Unit, onClearHidden: () -> Unit, onOrder: (Boolean) -> Unit, onTasteRetry: () -> Unit, onClose: () -> Unit) {
     val sel = s.selection
     val c = s.view.counts
     Column(Modifier.fillMaxSize().background(Tide.sheetFlat).statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconAction(R.drawable.ic_close, "Close", onClose)
-            Text("Filter", style = t("sheetTitle"), modifier = Modifier.weight(1f).semantics { heading() })
+            Text(if (s.order == null) "Filter" else "Sort and filter", style = t("sheetTitle"), modifier = Modifier.weight(1f).semantics { heading() })
             SmallAction("Reset", "Reset the filters") { onSelect { RecSelection() } }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            // Spec 026 AC-9: a Like this list's order; For you has none (AC-5). The list's own order has one way, Your taste two.
+            s.order?.let { o ->
+                SheetHead("Order", "tap Your taste again to reverse")
+                OrderRow("List order", !o.taste, false, o.label) { onOrder(false) }
+                OrderRow("Your taste", o.taste, o.reversed, o.label) { onOrder(true) }
+                TasteLine(s.taste, onTasteRetry)
+            }
             SheetHead("Filters")
             SwitchRow("Unheard only", c.unheard, sel.unheardOnly) { onSelect { it.copy(unheardOnly = !it.unheardOnly) } }
             SwitchRow("New to me", c.newToMe, sel.newToMe) { onSelect { it.copy(newToMe = !it.newToMe) } }

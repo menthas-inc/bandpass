@@ -163,9 +163,10 @@ data class Negative(val kind: String, val id: String, val mine: Boolean, val see
 
 /**
  * v8 (027): one of the last twenty Like this requests made on this phone: what was asked by, and the words that name it.
- * Never a result: a list is asked for again each time. [seeds]: the item keys asked by, comma-separated. [kind]: `a` or `t`
- * for a release, `b` for an artist or a label, whose own id is [bandId] (0 for a release). [title] is empty until an answer
- * named the seed; such a record is an address and is not listed.
+ * Never a result: a list is asked for again each time. [seeds]: the item keys asked by, comma-separated. [kind]: `b` for an
+ * artist or a label, whose own id is [bandId] (0 for a release); for a release, what the server said it answered for, `a`
+ * an album or `t` a track, and empty until it said. [title] is empty until an answer named the seed; such a record is an
+ * address and is not listed.
  */
 @Entity(tableName = "like_link")
 data class LikeLink(@PrimaryKey val id: String, val seeds: String, val kind: String, val bandId: Long, val title: String, val artist: String, val at: Long)
@@ -324,8 +325,6 @@ interface LikeLinkDao {
     /** The record of the same seed: an artist or a label by its own id, a release by what it is asked by. */
     @Query("SELECT * FROM like_link WHERE bandId = :band AND (:band > 0 OR seeds = :seeds) LIMIT 1") suspend fun same(band: Long, seeds: String): LikeLink?
     @Upsert suspend fun put(row: LikeLink)
-    @Query("UPDATE like_link SET title = :title, artist = :artist WHERE id = :id") suspend fun name(id: String, title: String, artist: String)
-    @Query("DELETE FROM like_link WHERE id = :id") suspend fun drop(id: String)
     @Query("DELETE FROM like_link WHERE id NOT IN (SELECT id FROM like_link ORDER BY at DESC, id LIMIT :keep)") suspend fun trim(keep: Int)
 }
 

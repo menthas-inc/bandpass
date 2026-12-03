@@ -148,11 +148,33 @@ B1 and B2 built 2026-12-03 on `claude/recs-web-883f7a`. As built, where the task
 
 ## D · The phone (AC-9)
 
-- [ ] **D0 · Read `sync/Sync.kt`, `feed/Ranking.kt`, `feed/ListRanking.kt` and `ui/Recs.kt` whole** and correct this
+- [x] **D0 · Read `sync/Sync.kt`, `feed/Ranking.kt`, `feed/ListRanking.kt` and `ui/Recs.kt` whole** and correct this
   slice's tasks against them before the first test (the lead's review did not reach the phone).
-- [ ] **D1 · The wire.** `SyncTest`: `tasteBody` and `tastePage` take and refuse what A5's do.
-- [ ] **D2 · The scores are held in memory** by the model that asks; a new `built_at` empties them. No table.
-- [ ] **D3 · The orders.** `RankingTest`, `ListRankingTest`: Taste both ways, unscored last, a track by its album.
-- [ ] **D4 · The screens.** The feed's orders and Owned, Wishlist and a band's list offer Your taste; the Like this
-  screen shows an Order head and For you does not; not connected says the line.
+  *(Read 2026-12-03. What the code has that the tasks did not: there is no `SyncTest` or `RankingTest` (the wire's
+  tests are a file a spec, the feed's orders are `FeedOrdersTest`); the phone's feed applies an order on the press,
+  and Rebuild feed is a walk of Bandcamp, so Your taste applies on the press there as everywhere; a Like this list
+  kept only its cut 200 rows, so the answer is now held in memory to sort the whole of it; the list screen's sheet
+  had no Order head; a play's origin is a constant a list, so the taste codes are a suffix.)*
+- [x] **D1 · The wire.** `TasteSyncTest`: `Wire.tasteBody` gives `keys` and nothing else for 1 to 2,000 keys of the
+  wire's shape, repeats dropped, and no body for anything else; `Wire.tastePage` takes a `built_at` and pairs, and
+  an answer with a key not asked, a number out of 0..1000, a fraction, 2,001 pairs or a `built_at` past 2100 is no
+  answer. `HttpServer.taste` against a local server: a POST to `/taste` with the token, no cookie and only `keys`;
+  401, 404, 429 and 503 each their own answer. `HeardSync.taste`: no token, a refused one or another account's
+  asks nobody, and a 401 is the sync's own refusal.
+- [x] **D2 · The scores are held in memory** by the one holder every list reads (`TasteScores`); no table.
+  `TasteScoresTest`: 5,000 keys are asked in three runs, one at a time; a key held, or asked and unscored, is not
+  asked again; a new `built_at` empties the map and starts the request again, once, so no list mixes two nights;
+  another fan's token starts empty; the server stopping mid-list keeps what landed and says so with Try again; each
+  of the States has its sentence, and the count is "N of M scored".
+- [x] **D3 · The orders.** `FeedOrdersTest`, `ListRankingTest`: Taste both ways, unscored last in the list's own
+  order, ties by position, a track by its album. `LikeTest`: `Like.rows` sorts the whole answer by taste before the
+  caps and the cut to 200, and the list's own order when not asked to.
+- [x] **D4 · The screens.** `TasteScreenTest`: the feed's sheet offers Your taste with its two names, and draws the
+  line with Try again in the sheet and over the list; the order menu
+  offers it on Owned, Wishlist and a band's list, with the line under the controls; the Like this
+  screen's sheet has an Order head (List order, Your taste, the second reversing) and For you has none. The mark
+  stays on the order the list is in while the scores are asked for, because the choice is taken only when they
+  land (`MainActivity`, not under a unit test). `TasteSyncTest`: a play from a list in taste order
+  carries the list's code with `@026` (feed, band, collection, wishlist); a Like this list keeps its own code until
+  027 slice B numbers its orders.
 - [ ] **D5 · [H] On the device**, with the installed build confirmed first.

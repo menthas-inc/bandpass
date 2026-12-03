@@ -134,7 +134,11 @@ import dev.bandpass.work.refreshFeed
 import dev.bandpass.data.RecRow
 import dev.bandpass.feed.Ranking
 import dev.bandpass.feed.RecFacts
+import dev.bandpass.feed.RecOrder
 import dev.bandpass.feed.RecSelection
+import dev.bandpass.feed.Taste
+import dev.bandpass.feed.TasteNote
+import androidx.compose.runtime.rememberUpdatedState
 import dev.bandpass.feed.RecView
 import dev.bandpass.feed.Recs
 import dev.bandpass.play.Origins
@@ -150,6 +154,7 @@ import dev.bandpass.feed.Like
 import dev.bandpass.feed.LikeList
 import dev.bandpass.feed.LikeOutcome
 import dev.bandpass.feed.LikeSeed
+import dev.bandpass.feed.LikeShown
 import dev.bandpass.ui.statusText
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.delay
@@ -218,9 +223,29 @@ internal object Shared {
 internal object Liking {
     val list = MutableStateFlow<LikeList?>(null)
     val selection = MutableStateFlow(RecSelection())
+    /** Spec 026 AC-9: the order Like this lists are drawn in, for as long as the app runs. */
+    val order = MutableStateFlow(RecOrder())
     /** Owned as it was at the press: what the list on screen left out (AC-11). */
     val owned = MutableStateFlow(emptySet<String>())
     var job: Job? = null
+}
+
+/** Spec 026: Your taste on one list: the line to draw, the scores to sort by, the press, and what any other order's press does. */
+private class TasteUi(val note: TasteNote, val scores: Map<String, Int>, val choose: () -> Unit, val clear: () -> Unit)
+
+/** A Like this list's screen. The id is declared, which is what lets one list's entry be told from another's on the back stack. */
+internal const val LIKE_ROUTE = "like/{id}"
+internal val LIKE_ARGS = listOf(navArgument("id") { type = NavType.StringType })
+
+/**
+ * Spec 027 AC-11: a list's screen, at its record's id, on the back stack once. A list asked for again while it is further
+ * down takes the screens over it away with its old entry (an entry cannot be lifted out of the middle of a back stack).
+ * [from]: a link's screen, opened before its seed turned out to have a record of its own; it gives way to that record's.
+ */
+internal fun androidx.navigation.NavController.showLike(id: String, from: String? = null) {
+    // Exact only because LIKE_ARGS declares the id: with no declared argument the library takes any list's screen for the one named.
+    val held = runCatching { getBackStackEntry("like/$id") }.isSuccess
+    navigate("like/$id") { popUpTo("like/${if (held || from == null) id else from}") { inclusive = true } }
 }
 
 /** An overlay takes every touch, so nothing reaches the screen under the player or the queue (UX review). */
@@ -397,7 +422,7 @@ private fun App() {
     fun leadOf(rel: Release, bandId: Long) = Tracks.leadOf(rel, bandId)
 
     // Play all on an artist: the newest release now, then each next one's lead track as its details land, at the press pace.
-    fun playReleases(releases: List<BandRelease>, source: String) {
+    fun playReleases(releases: List<BandRelease>, source: String, origin: String = Origins.BAND) {
         playAllJob?.cancel()
         val shown = releases.take(PLAY_ALL) // a label's discography runs to hundreds: at most twenty detail reads a press (host-page review)
         // The ring shows on the release that started it while its details load (AC-18).
@@ -405,10 +430,10 @@ private fun App() {
         playAllJob = scope.launch {
             val first = shown.firstNotNullOfOrNull { r -> releaseOf(r.type, r.id, r.bandId)?.takeIf { refsOf(it, r.bandId).isNotEmpty() }?.let { r to it } }
             if (first == null) { starting = null; snackbar.showSnackbar("Couldn't play this"); return@launch }
-            startQueue(refsOf(first.second, first.first.bandId).map { it.copy(origin = Origins.BAND) }, source, first.first.key)
+            startQueue(refsOf(first.second, first.first.bandId).map { it.copy(origin = origin) }, source, first.first.key)
             for (r in shown.dropWhile { it != first.first }.drop(1)) {
                 val lead = releaseOf(r.type, r.id, r.bandId)?.let { leadOf(it, r.bandId) } ?: continue
-                controller?.addMediaItem(PlaybackService.itemOf(lead.copy(origin = Origins.BAND)))
+                controller?.addMediaItem(PlaybackService.itemOf(lead.copy(origin = origin)))
             }
         }
     }
@@ -428,8 +453,8 @@ private fun App() {
         snackbar.brief("Added to the queue")
     } }
 
-    fun feedRefs(from: List<FeedItem>): List<TrackRef> = from.filter { it.featuredTrackId > 0 }.map {
-        TrackRef(it.bandId, it.type, it.itemId, it.featuredTrackId, it.title, it.artist, it.artId, lead = true, albumId = it.albumId, origin = Origins.FEED)
+    fun feedRefs(from: List<FeedItem>, origin: String = Origins.FEED): List<TrackRef> = from.filter { it.featuredTrackId > 0 }.map {
+        TrackRef(it.bandId, it.type, it.itemId, it.featuredTrackId, it.title, it.artist, it.artId, lead = true, albumId = it.albumId, origin = origin)
     }
 
     // ---- Spec 021: For you, the server's nightly list, and Not for me ----
@@ -437,6 +462,27 @@ private fun App() {
     val connected by settings.sync.collectAsState(null)
     val hiddenItems by negatives.items.collectAsState(emptySet())
     val hiddenCount by negatives.count.collectAsState(0)
+
+    // ---- Spec 026 slice D: the order Your taste. The scores are the server's, held in memory for the process and never stored. ----
+    val tasteScores = remember { Bandpass.taste(context) }
+    /**
+     * Your taste on one list. [keys]: what the list is asked by ([Taste.key]). [chosen]: the list is in that order. A press asks
+     * for the scores first and takes the order ([apply]) only when some landed: the mark stays on the order the list is in while
+     * they are asked for, and a press that cannot be answered changes nothing and says why (AC-4, the States).
+     */
+    @Composable fun tasteFor(keys: List<String>, chosen: Boolean, apply: () -> Unit): TasteUi {
+        val scores by tasteScores.scores.collectAsState()
+        var note by remember { mutableStateOf(TasteNote()) }
+        var job by remember { mutableStateOf<Job?>(null) }
+        val local = rememberCoroutineScope()
+        val take by rememberUpdatedState(apply)
+        val fan = connected?.fanId
+        suspend fun load(): TasteNote { note = TasteNote(Taste.ASKING, asking = true); return tasteScores.load(fan, keys).also { note = it } }
+        // A list already in this order asks for what it has gained (AC-11); what is held costs nothing.
+        LaunchedEffect(chosen, keys, fan) { if (chosen && keys.isNotEmpty()) load() }
+        return TasteUi(note, scores, choose = { job?.cancel(); job = local.launch { if (load().scored > 0) take() } }, clear = { job?.cancel(); note = TasteNote() })
+    }
+
     /** A list row's lead track; a play started from the list is logged with the list's code (AC-8). */
     fun recRefs(from: List<RecRow>, origin: String = Origins.FOR_YOU) = Recs.refs(from, origin)
     /** Clear, after its question: every device's set goes with the next sync. */
@@ -493,10 +539,10 @@ private fun App() {
         when (out) {
             is LikeOutcome.Listed -> {
                 // The answer's own words for what it answered name the link and head the list (027 AC-10, AC-12); with none, the phone's own.
-                val named = seed.named(out.title, out.artist)
-                links.named(id, named.title, named.artist)
+                val named = seed.named(out.title, out.artist, out.what)
+                links.named(id, named.title, named.artist, named.what)
                 Liking.owned.value = owned
-                put(id) { LikeList(named.heading, seed, asking = null, rows = out.rows, builtAt = out.builtAt, origin = out.origin, id = id) }
+                put(id) { LikeList(named.heading, seed, asking = null, rows = out.rows, builtAt = out.builtAt, origin = out.origin, id = id, page = out.page) }
             }
             is LikeOutcome.None -> put(id) { it.copy(asking = null, line = Like.line(out), retry = out.retry) }
             // Bandcamp would not give the buyer list: its own words, a pause's or a changed answer's (the States).
@@ -509,8 +555,8 @@ private fun App() {
         Liking.job?.cancel(); Liking.list.value = first
         Liking.job = Bandpass.scope.launch { block() }
     }
-    /** Each list is its own screen on the back stack, at its record's id (027 AC-11); the one on top is not opened twice. */
-    fun show(id: String) { expanded = false; queueOpen = false; nav.navigate("like/$id") { launchSingleTop = true } }
+    /** Each list is its own screen on the back stack, at its record's id (027 AC-11), and there once. */
+    fun show(id: String) { expanded = false; queueOpen = false; nav.showLike(id) }
     /** The record's list, asked for now. Retry keeps that seed's last list under its line; another seed starts with none. */
     fun startLike(id: String, seed: LikeSeed) =
         ask((Liking.list.value?.takeIf { it.id == id && it.seed == seed } ?: LikeList(seed.heading, seed, id = id)).copy(asking = Like.ASKING, line = null, retry = false)) { askLike(id, seed) }
@@ -518,7 +564,8 @@ private fun App() {
     val likeThis: ((LikeSeed) -> Unit)? = if (connected == null) null else { seed -> if (seed.seeds.isNotEmpty()) scope.launch { val id = links.asked(seed); startLike(id, seed); show(id) } }
     /**
      * A shared or pasted link (AC-23): found with Bandcamp's search at the press pace, three calls at most, then asked like any seed.
-     * [id]: its screen's, open at once on the lookup's own line; the record is written once the search has named the seed.
+     * [id]: its screen's, open at once on the lookup's own line. Once the search has named the seed, a seed with no record takes
+     * that id; one already linked keeps its own, and the screen moves to it ([LikeList.from]): no record is dropped from under a screen.
      */
     fun likeLink(link: SeedLink, id: String = LikeLinks.newId()) {
         fun say(line: String, retry: Boolean = false) = put(id) { LikeList("Like this", null, link, asking = null, line = line, retry = retry, id = id) }
@@ -542,9 +589,9 @@ private fun App() {
                     LikeSeed.band(band)
                 }
             }
-            links.asked(seed, id)
-            put(id) { LikeList(seed.heading, seed, id = id) }
-            askLike(id, seed)
+            val record = links.asked(seed, id)
+            put(id) { LikeList(seed.heading, seed, id = record, from = if (record == id) "" else id) }
+            askLike(record, seed)
         }
         show(id)
     }
@@ -630,9 +677,16 @@ private fun App() {
                 val releaseDates by produceState(emptyMap<String, Long>(), selection.order, items.size) {
                     if (selection.order == Order.Released) value = withContext(Dispatchers.Default) { FeedModel.releaseDates(db.cache().releases()) }
                 }
-                val facts = remember(mine, heard, following, buyerRows, releaseDates, hiddenItems) {
+                // 026: the feed's items inside its range are what Your taste is asked by; a filter narrows what is drawn, not what is scored.
+                val tasteKeys = remember(items, selection.range) {
+                    val floor = if (selection.range == Range.All) Long.MIN_VALUE else System.currentTimeMillis() / 1000 - selection.range.seconds
+                    items.filter { it.newestStoryDate >= floor }.map { Taste.key(it.key, it.type, it.albumId) }.distinct()
+                }
+                val taste = tasteFor(tasteKeys, selection.order == Order.Taste) { scope.launch { settings.selection(selection.copy(order = Order.Taste, reversed = false)) } }
+                val feedOrigin = if (selection.order == Order.Taste) Origins.taste(Origins.FEED) else Origins.FEED
+                val facts = remember(mine, heard, following, buyerRows, releaseDates, hiddenItems, taste.scores) {
                     Facts(System.currentTimeMillis() / 1000, owned = mine.filter { it.owned }.map { it.key }.toSet(), heard = heard.toSet(), followedFans = following,
-                        buyers = SlowOrder.known(buyerRows), releaseDates = releaseDates, hidden = hiddenItems)
+                        buyers = SlowOrder.known(buyerRows), releaseDates = releaseDates, hidden = hiddenItems, taste = taste.scores)
                 }
                 val playingKey = player?.ref?.releaseKey
                 // Ranking 1,500 stories on every press made a fifth of the frames late (measured 2026-11-03): it runs off the main thread, the last list showing meanwhile.
@@ -644,18 +698,22 @@ private fun App() {
                 suspend fun fanId() = Who.fanId(Bandpass.press(context))
                 FeedScreen(
                     FeedState(view, FeedModel.age(prefs.refreshedAt, System.currentTimeMillis()), feedStatus, selection,
-                        fanNames = fans.associate { it.fanId to it.name }, fanImages = fans.associate { it.fanId to it.imageId }, walk = walk, hidden = hiddenCount),
-                    onClearHidden = { clearHidden() },
+                        fanNames = fans.associate { it.fanId to it.name }, fanImages = fans.associate { it.fanId to it.imageId }, walk = walk, hidden = hiddenCount, taste = taste.note),
+                    onClearHidden = { clearHidden() }, onTasteRetry = taste.choose,
                     heart = { e -> WithShare(e.item.title, { share(TrackRef(e.item.bandId, e.item.type, e.item.itemId, e.item.featuredTrackId, e.item.title, e.item.artist, lead = true)) }) { heartOf(e.item.key, e.item.type, e.item.itemId, e.item.bandId, e.item.title)() } },
                     playing = playingKey, starting = starting,
                     onBack = { nav.popBackStack() }, onRefresh = { scope.launch { refresh(pressed = true) } },
                     onSelect = { f ->
                         val next = f(selection)
-                        scope.launch { settings.selection(next) }
-                        // A range reaching past what is held walks back at the background pace (AC-10); the store says when it is held already.
-                        if (next.range != selection.range && next.range != Range.All) startWalk { p ->
-                            val fan = fanId() ?: return@startWalk RefreshResult()
-                            FeedStore(db).reach(Bandpass.background(context), fan, System.currentTimeMillis() / 1000 - next.range.seconds, progress = p)
+                        // 026 AC-4: Your taste is taken once its scores land; until then the feed keeps the order it is in.
+                        if (next.order == Order.Taste && selection.order != Order.Taste) taste.choose() else {
+                            if (next.order != Order.Taste) taste.clear()
+                            scope.launch { settings.selection(next) }
+                            // A range reaching past what is held walks back at the background pace (AC-10); the store says when it is held already.
+                            if (next.range != selection.range && next.range != Range.All) startWalk { p ->
+                                val fan = fanId() ?: return@startWalk RefreshResult()
+                                FeedStore(db).reach(Bandpass.background(context), fan, System.currentTimeMillis() / 1000 - next.range.seconds, progress = p)
+                            }
                         }
                     },
                     onRebuild = {
@@ -665,8 +723,8 @@ private fun App() {
                     },
                     onStop = { walkJob?.cancel() },
                     onOpen = { e -> nav.navigate(dev.bandpass.ui.FeedModel.albumRoute(e.item)) },
-                    onPlay = { e -> play(feedRefs(rows.dropWhile { it.key != e.item.key }), "Playing from your feed", e.item.key) },
-                    onQueue = { e -> addToQueue(e.item.type, e.item.itemId, e.item.bandId, e.item.title, Origins.FEED) },
+                    onPlay = { e -> play(feedRefs(rows.dropWhile { it.key != e.item.key }, feedOrigin), "Playing from your feed", e.item.key) },
+                    onQueue = { e -> addToQueue(e.item.type, e.item.itemId, e.item.bandId, e.item.title, feedOrigin) },
                     // The person, 2026-11-17: a row marked heard by hand, to correct the record; Unheard only then hides it.
                     onMarkHeard = { e -> scope.launch { db.play().heard(listOf(dev.bandpass.data.Heard(e.item.key, System.currentTimeMillis()))) } },
                     onLoad = { run -> scope.launch {
@@ -708,24 +766,41 @@ private fun App() {
             }
             // Spec 020 slice B: Like this. 021's list screen under the seed's own heading; drawing it asks Bandcamp for nothing.
             // Spec 027 AC-11: each list is its own screen, at its link record's id.
-            composable("like/{id}") { entry ->
+            composable(LIKE_ROUTE, LIKE_ARGS) { entry ->
                 val id = entry.arguments!!.getString("id")!!
                 // Nothing of a list is kept (027 AC-6): the one in memory is the last one asked for. A screen it is not for (Back to a
                 // list under another, a screen restored) asks the server again from its record; with the record or the token gone, it leaves.
                 LaunchedEffect(id) {
-                    if (Liking.list.value?.id == id) return@LaunchedEffect
+                    if (Like.shown(Liking.list.value, id) != LikeShown.Other) return@LaunchedEffect
                     val link = links.one(id)?.takeIf { settings.sync.first() != null }
                     if (link == null) nav.popBackStack() else startLike(id, LikeLinks.seed(link))
                 }
                 // This screen's own list, held on its way out too, when the one in memory is already the next screen's.
                 val own = remember { arrayOfNulls<LikeList>(1) }
+                // A link's screen whose seed had a record already gives way to that record's screen.
+                val moved = (Like.shown(like, id) as? LikeShown.Moved)?.to
+                LaunchedEffect(moved) { if (moved != null) nav.showLike(moved, from = id) }
                 like?.takeIf { it.id == id }?.let { own[0] = it }
                 val l = own[0] ?: return@composable
                 val state = connected
                 val playingKey = player?.ref?.releaseKey
-                val view = recsView(l.rows, likeSelection, likeOwned, playingKey)
+                // Spec 026 AC-8, AC-9: the list's own order, or the fan's taste over the whole answer, cut again once sorted.
+                val order by Liking.order.collectAsState()
+                val tasteKeys = remember(l.page) { l.page?.items.orEmpty().filter { it.type == "a" }.map { it.key } }
+                val taste = tasteFor(tasteKeys, order.taste) { Liking.order.value = RecOrder(taste = true) }
+                val rows = remember(l.rows, l.page, l.seed, order, taste.scores, hiddenItems, likeOwned) {
+                    val page = l.page; val seed = l.seed
+                    if (order.taste && page != null && seed != null) Like.rows(page, seed, likeOwned, hiddenItems, taste.scores, order.reversed) else l.rows
+                }
+                val view = recsView(rows, likeSelection, likeOwned, playingKey)
                 RecList(
-                    RecsState(l.heading, Like.standing(l, view.total, System.currentTimeMillis()), view, likeSelection, hiddenCount, announce = true, key = entry.id),
+                    RecsState(l.heading, Like.standing(l, view.total, System.currentTimeMillis()), view, likeSelection, hiddenCount, announce = true, key = entry.id, order = order, taste = taste.note),
+                    onOrder = { wanted -> when {
+                        !wanted -> { taste.clear(); Liking.order.value = RecOrder() }
+                        order.taste -> Liking.order.value = order.copy(reversed = !order.reversed)
+                        else -> taste.choose()
+                    } },
+                    onTasteRetry = taste.choose,
                     heart = { r -> WithShare(r.title, { share(TrackRef(r.bandId, r.type, r.itemId, r.trackId, r.title, r.artist, lead = true)) }) { heartOf(r.key, r.type, r.itemId, r.bandId, r.title)() } },
                     playing = playingKey, starting = starting,
                     onBack = { nav.popBackStack() },
@@ -757,8 +832,10 @@ private fun App() {
                 val following by settings.following.collectAsState(emptySet())
                 val buyerRows by db.cache().buyersFlow().collectAsState(emptyList())
                 var sel by remember(tab) { mutableStateOf(ListSelection()) }
-                val known = remember(mine, heard, following, buyerRows) {
-                    Known(mine.filter { it.owned }.map { it.key }.toSet(), heard.toSet(), following, SlowOrder.known(buyerRows))
+                val tasteKeys = remember(rows) { rows.map { Taste.key(it.key, it.type, it.albumId) }.distinct() }
+                val taste = tasteFor(tasteKeys, sel.order == ListOrder.Taste) { sel = sel.copy(order = ListOrder.Taste, reversed = false) }
+                val known = remember(mine, heard, following, buyerRows, taste.scores) {
+                    Known(mine.filter { it.owned }.map { it.key }.toSet(), heard.toSet(), following, SlowOrder.known(buyerRows), taste.scores)
                 }
                 val ranked = remember(rows, sel, known) { ListRanking.rank(rows, sel, known) }
                 val total = mine.count { it.owned == (tab == CollectionTab.Owned) }
@@ -800,17 +877,23 @@ private fun App() {
                 }
                 CollectionScreen(
                     CollectionState(tab, ranked.items, held = rows.size, total = total, counts = ranked.counts, selection = sel, status = status,
-                        reading = reading, slow = slow, moreToRead = more),
+                        reading = reading, slow = slow, moreToRead = more, taste = taste.note),
                     heart = { r -> WithShare(r.title, { share(TrackRef(r.bandId, r.type, r.itemId, r.featuredTrackId, r.title, r.artist, lead = true)) }) { heartOf(r.key, r.type, r.itemId, r.bandId, r.title, onOff = { db.collection().remove(list, r.key) })() } },
                     playing = player?.ref?.releaseKey, starting = starting,
                     onBack = { nav.popBackStack() }, onTab = { tab = it },
-                    onSelect = { f -> val next = f(sel); val changed = next.order != sel.order; sel = next; if (changed) readSlow(next.order) },
+                    onSelect = { f ->
+                        val next = f(sel)
+                        // 026 AC-4: Your taste is taken once its scores land; any other order is taken at once.
+                        if (next.order == ListOrder.Taste && sel.order != ListOrder.Taste) taste.choose()
+                        else { if (next.order != ListOrder.Taste) taste.clear(); val changed = next.order != sel.order; sel = next; if (changed) readSlow(next.order) }
+                    },
+                    onTasteRetry = taste.choose,
                     onStop = { readJob?.cancel(); slowJob?.cancel() }, onReadNext = { readSlow(sel.order) }, onRetry = { load(); readSlow(sel.order) },
                     onOpen = { r -> nav.navigate("album/${r.type}/${r.itemId}/${r.bandId}?track=${r.featuredTrackId}") },
                     onArtist = { r -> nav.navigate("band/${r.bandId}") },
                     onPlay = { r ->
                         val from = ranked.items.dropWhile { it.key != r.key }.filter { !it.preorder && it.featuredTrackId > 0 }
-                        val origin = if (tab == CollectionTab.Owned) Origins.COLLECTION else Origins.WISHLIST
+                        val origin = (if (tab == CollectionTab.Owned) Origins.COLLECTION else Origins.WISHLIST).let { if (sel.order == ListOrder.Taste) Origins.taste(it) else it }
                         play(from.map { TrackRef(it.bandId, it.type, it.itemId, it.featuredTrackId, it.title, it.artist, it.artId, lead = true, albumId = it.albumId, origin = origin) },
                             if (tab == CollectionTab.Owned) "Playing from your collection" else "Playing from your wishlist", r.key)
                     },
@@ -880,10 +963,13 @@ private fun App() {
                 val buyerRows by db.cache().buyersFlow().collectAsState(emptyList())
                 var sel by remember { mutableStateOf(ListSelection()) }
                 val owned = remember(mine) { mine.filter { it.owned }.map { it.key }.toSet() }
-                val known = remember(owned, heard, following, buyerRows) {
-                    Known(owned, heard.toSet(), following, SlowOrder.known(buyerRows))
-                }
                 val items = remember(read.band) { read.band?.releases.orEmpty().map(::BandItem) }
+                val tasteKeys = remember(items) { items.map { Taste.key(it.key, it.type, it.albumId) }.distinct() }
+                val taste = tasteFor(tasteKeys, sel.order == ListOrder.Taste) { sel = sel.copy(order = ListOrder.Taste, reversed = false) }
+                val bandOrigin = if (sel.order == ListOrder.Taste) Origins.taste(Origins.BAND) else Origins.BAND
+                val known = remember(owned, heard, following, buyerRows, taste.scores) {
+                    Known(owned, heard.toSet(), following, SlowOrder.known(buyerRows), taste.scores)
+                }
                 val ranked = remember(items, sel, known) { ListRanking.rank(items, sel, known) }
                 val local = rememberCoroutineScope()
                 var job by remember { mutableStateOf<Job?>(null) }
@@ -902,15 +988,20 @@ private fun App() {
                 }
                 fun open(r: BandRelease) = nav.navigate("album/${r.type}/${r.id}/${r.bandId}")
                 BandScreen(
-                    BandState(read.band, label, status, ranked.items, items.size, ranked.counts, sel, owned, slow, more),
+                    BandState(read.band, label, status, ranked.items, items.size, ranked.counts, sel, owned, slow, more, taste.note),
                     heart = { r -> WithShare(r.title, { share(TrackRef(r.bandId, r.type, r.id, 0, r.title, r.artist, lead = true)) }) { heartOf(r.key, r.type, r.id, r.bandId, r.title)() } },
                     playing = player?.ref?.releaseKey, starting = starting,
                     onBack = { nav.popBackStack() },
-                    onPlayAll = { playReleases(ranked.items.map { it.release }, "Playing ${read.band?.name.orEmpty()}") },
-                    onSelect = { f -> val next = f(sel); val changed = next.order != sel.order; sel = next; if (changed) readSlow(next.order) },
+                    onPlayAll = { playReleases(ranked.items.map { it.release }, "Playing ${read.band?.name.orEmpty()}", bandOrigin) },
+                    onSelect = { f ->
+                        val next = f(sel)
+                        if (next.order == ListOrder.Taste && sel.order != ListOrder.Taste) taste.choose()
+                        else { if (next.order != ListOrder.Taste) taste.clear(); val changed = next.order != sel.order; sel = next; if (changed) readSlow(next.order) }
+                    },
+                    onTasteRetry = taste.choose,
                     onStop = { job?.cancel() }, onReadNext = { readSlow(sel.order) }, onRetry = { scope.launch { load() } },
                     onOpen = ::open,
-                    onPlay = { r -> playReleases(listOf(r), "Playing ${r.title}") },
+                    onPlay = { r -> playReleases(listOf(r), "Playing ${r.title}", bandOrigin) },
                     onArtist = { a -> nav.navigate("band/${a.bandId}") },
                     onReleaseArtist = { r -> if (r.bandId != bandId) nav.navigate("band/${r.bandId}") },
                     // An artist or a label is asked by the releases this page shows, its twenty newest (AC-22, AC-8).

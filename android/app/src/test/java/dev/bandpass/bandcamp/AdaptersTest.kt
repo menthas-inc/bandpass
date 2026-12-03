@@ -151,10 +151,10 @@ class AdaptersTest {
     }
 
     @Test fun aCollectionErrorEnvelopeIsEmptyAndAMovedShapeIsShape() {
-        val fx = json("fan-collection-items.json")
+        // The two shapes of the shared fixture fan-collection-items.json, which left with the web's collection pass (027 slice 0).
         // A 200 with {"error":true} is what a lapsed session answers: never an empty list (host-page review, slice B).
-        assertEquals(Got.Fail(Failure.LoggedOut), Collections.parse(fx["errorEnvelope"].toString()))
-        assertEquals(Got.Fail(Failure.Shape), Collections.parse(fx["moved"].toString()))
+        assertEquals(Got.Fail(Failure.LoggedOut), Collections.parse("""{"error":true,"error_message":"fan not found"}"""))
+        assertEquals(Got.Fail(Failure.Shape), Collections.parse("""{"items":"nope"}"""))
     }
 
     @Test fun aPageOfOnlyPrivateItemsStillAdvancesAndAMoreWithNoCursorIsShape() {

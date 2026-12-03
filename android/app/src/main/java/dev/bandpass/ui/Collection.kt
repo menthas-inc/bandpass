@@ -59,12 +59,15 @@ data class CollectionState(
     val selection: ListSelection, val status: Status, val reading: Reading? = null, val slow: Reading? = null,
     /** Items a slow order still has not read after its 800 (AC-17). */
     val moreToRead: Int = 0,
+    /** Spec 026: where the order Your taste stands. */
+    val taste: dev.bandpass.feed.TasteNote = dev.bandpass.feed.TasteNote(),
 )
 
 internal fun ListSelection.orderLabel(position: String): String = when (order) {
     ListOrder.Position -> if (reversed) "$position, reversed" else position
     ListOrder.Supporters -> if (reversed) "Supporters, fewest first" else "Supporters, most first"
     ListOrder.Following -> if (reversed) "Fans you follow, fewest first" else "Fans you follow, most first"
+    ListOrder.Taste -> if (reversed) dev.bandpass.feed.Order.Taste.backward else dev.bandpass.feed.Order.Taste.forward
 }
 
 /** What the row is; a row read before kinds were kept falls back on its type. */
@@ -97,6 +100,7 @@ fun CollectionScreen(
     onArtist: (CollectionRow) -> Unit = {},
     /** Spec 020: Like this on a row's long press; null with no token. */
     onLike: ((CollectionRow) -> Unit)? = null,
+    onTasteRetry: () -> Unit = {},
 ) {
     val owned = s.tab == CollectionTab.Owned
     val full = GridItemSpan(2)
@@ -108,6 +112,7 @@ fun CollectionScreen(
                 Text("My collection", style = t("screenTitle"), modifier = pad.semantics { heading() })
                 CollectionTabs(s.tab, onTab)
                 Controls(s, onSelect)
+                TasteLine(s.taste, onTasteRetry)
                 s.reading?.let { ProgressLine(it, onStop) }
                 s.slow?.let { ProgressLine(it, onStop) }
                 if (s.slow == null && s.moreToRead > 0) Text("Read the next 800", style = t("secondary"), color = Tide.accent,
