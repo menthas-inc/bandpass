@@ -89,6 +89,10 @@ class LikeSyncTest {
         val long = Wire.likePage(with(good, """$head,"seed":{"title":"${"x".repeat(300)}"}"""))!!
         assertEquals(200 to "", long.seedTitle.length to long.seedArtist)                    // drawn as every word of the server's is; no artist is no artist
         assertEquals("" to "", Wire.likePage(with(good))!!.let { it.seedTitle to it.seedArtist })
+        // What it answered for: an album or a track, or not said (a server from before the field).
+        val typed = { type: String -> Wire.likePage(with(good, """$head,"seed":{$type"title":"T"}"""))?.seedType }
+        assertEquals(listOf("a", "t", ""), listOf(typed(""""type":"a","""), typed(""""type":"t","""), typed("")))
+        assertNull(typed(""""type":"b",""")); assertNull(typed(""""type":7,"""))
         for (bad in listOf(""""seed":"Colourgrade"""", """"seed":{}""", """"seed":{"title":7}""", """"seed":{"title":""}""", """"seed":{"title":"${"x".repeat(301)}"}""",
             """"seed":{"title":"T","artist":["Tirzah"]}""", """"seed":{"title":"T","artist":"${"y".repeat(301)}"}""", """"seed":null"""))
             assertNull(bad, Wire.likePage(with(good, "$head,$bad")))

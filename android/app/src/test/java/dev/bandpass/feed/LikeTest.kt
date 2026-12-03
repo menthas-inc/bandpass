@@ -44,6 +44,11 @@ class LikeTest {
         assertEquals(track, track.named("", "Tirzah"))
         val warp = LikeSeed.band(Band(9, "Warp Records", "", 0, Bands.Kind.Label, emptyList(), listOf(BandRelease("a1", "a", 1, "R", "Warp", 0, 9, 1))))
         assertEquals(warp, warp.named("R", "Warp"))                                          // a set's name is the phone's own lookup's
+        // The server says what it answered for, and the heading says it as the web's does; when it does not say, the words alone.
+        assertEquals("Like the album Colourgrade by Tirzah", track.named("Colourgrade", "Tirzah", "a").heading)
+        assertEquals("Like the track Single by Tirzah", track.named("Single", "Tirzah", "t").heading)
+        assertEquals("Like the album Colourgrade", track.named("Colourgrade", "", "a").heading)
+        assertEquals(warp, warp.named("R", "Warp", "a"))
         // A record opened again before any answer named it has ids and no words.
         assertEquals("Like this", LikeSeed("", "", listOf("a" to 100L)).heading)
     }
@@ -51,10 +56,21 @@ class LikeTest {
     @Test fun theListCarriesTheAnswersWordsForTheSeed() = runTest {
         val a = Asks(listOf(Liked.Ok(page(listOf(item(1))).copy(seedTitle = "Colourgrade", seedArtist = "Tirzah"))))
         val got = a.run(seed) as LikeOutcome.Listed
-        assertEquals("Colourgrade" to "Tirzah", got.title to got.artist)
+        assertEquals("Colourgrade" to "Tirzah", got.title to got.artist); assertEquals("", got.what)
+        val typed = Asks(listOf(Liked.Ok(page(listOf(item(1))).copy(seedTitle = "Colourgrade", seedType = "a"))))
+        assertEquals("a", (typed.run(seed) as LikeOutcome.Listed).what)
         // A thin seed: the words of the answer whose list is drawn.
         val thin = Asks(listOf(Liked.Ok(page(listOf(item(1)), thin = true).copy(seedTitle = "First")), Liked.Ok(page(listOf(item(2))).copy(seedTitle = "Second"))), mapOf(100L to listOf(7L, 8L)))
         assertEquals("Second", (thin.run(seed) as LikeOutcome.Listed).title)
+    }
+
+    /** 027 AC-11: a screen draws the list in memory only when it is its own; a link's screen whose seed had a record already moves to that record's. */
+    @Test fun aScreenKnowsWhetherTheListInMemoryIsItsOwn() {
+        val list = LikeList(seed.heading, seed, id = "x")
+        assertEquals(LikeShown.Mine, Like.shown(list, "x"))
+        assertEquals(LikeShown.Other, Like.shown(list, "y")); assertEquals(LikeShown.Other, Like.shown(null, "x"))
+        val moved = list.copy(from = "m")
+        assertEquals(LikeShown.Moved("x"), Like.shown(moved, "m")); assertEquals(LikeShown.Mine, Like.shown(moved, "x")); assertEquals(LikeShown.Other, Like.shown(moved, "y"))
     }
 
     // ---- what stands over the list (AC-25, AC-26) ----

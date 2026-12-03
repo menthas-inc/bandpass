@@ -150,6 +150,7 @@ import dev.bandpass.feed.Like
 import dev.bandpass.feed.LikeList
 import dev.bandpass.feed.LikeOutcome
 import dev.bandpass.feed.LikeSeed
+import dev.bandpass.feed.LikeShown
 import dev.bandpass.ui.statusText
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.delay
@@ -221,6 +222,21 @@ internal object Liking {
     /** Owned as it was at the press: what the list on screen left out (AC-11). */
     val owned = MutableStateFlow(emptySet<String>())
     var job: Job? = null
+}
+
+/** A Like this list's screen. The id is declared, which is what lets one list's entry be told from another's on the back stack. */
+internal const val LIKE_ROUTE = "like/{id}"
+internal val LIKE_ARGS = listOf(navArgument("id") { type = NavType.StringType })
+
+/**
+ * Spec 027 AC-11: a list's screen, at its record's id, on the back stack once. A list asked for again while it is further
+ * down takes the screens over it away with its old entry (an entry cannot be lifted out of the middle of a back stack).
+ * [from]: a link's screen, opened before its seed turned out to have a record of its own; it gives way to that record's.
+ */
+internal fun androidx.navigation.NavController.showLike(id: String, from: String? = null) {
+    // Exact only because LIKE_ARGS declares the id: with no declared argument the library takes any list's screen for the one named.
+    val held = runCatching { getBackStackEntry("like/$id") }.isSuccess
+    navigate("like/$id") { popUpTo("like/${if (held || from == null) id else from}") { inclusive = true } }
 }
 
 /** An overlay takes every touch, so nothing reaches the screen under the player or the queue (UX review). */
@@ -493,8 +509,8 @@ private fun App() {
         when (out) {
             is LikeOutcome.Listed -> {
                 // The answer's own words for what it answered name the link and head the list (027 AC-10, AC-12); with none, the phone's own.
-                val named = seed.named(out.title, out.artist)
-                links.named(id, named.title, named.artist)
+                val named = seed.named(out.title, out.artist, out.what)
+                links.named(id, named.title, named.artist, named.what)
                 Liking.owned.value = owned
                 put(id) { LikeList(named.heading, seed, asking = null, rows = out.rows, builtAt = out.builtAt, origin = out.origin, id = id) }
             }
@@ -509,8 +525,8 @@ private fun App() {
         Liking.job?.cancel(); Liking.list.value = first
         Liking.job = Bandpass.scope.launch { block() }
     }
-    /** Each list is its own screen on the back stack, at its record's id (027 AC-11); the one on top is not opened twice. */
-    fun show(id: String) { expanded = false; queueOpen = false; nav.navigate("like/$id") { launchSingleTop = true } }
+    /** Each list is its own screen on the back stack, at its record's id (027 AC-11), and there once. */
+    fun show(id: String) { expanded = false; queueOpen = false; nav.showLike(id) }
     /** The record's list, asked for now. Retry keeps that seed's last list under its line; another seed starts with none. */
     fun startLike(id: String, seed: LikeSeed) =
         ask((Liking.list.value?.takeIf { it.id == id && it.seed == seed } ?: LikeList(seed.heading, seed, id = id)).copy(asking = Like.ASKING, line = null, retry = false)) { askLike(id, seed) }
@@ -518,7 +534,8 @@ private fun App() {
     val likeThis: ((LikeSeed) -> Unit)? = if (connected == null) null else { seed -> if (seed.seeds.isNotEmpty()) scope.launch { val id = links.asked(seed); startLike(id, seed); show(id) } }
     /**
      * A shared or pasted link (AC-23): found with Bandcamp's search at the press pace, three calls at most, then asked like any seed.
-     * [id]: its screen's, open at once on the lookup's own line; the record is written once the search has named the seed.
+     * [id]: its screen's, open at once on the lookup's own line. Once the search has named the seed, a seed with no record takes
+     * that id; one already linked keeps its own, and the screen moves to it ([LikeList.from]): no record is dropped from under a screen.
      */
     fun likeLink(link: SeedLink, id: String = LikeLinks.newId()) {
         fun say(line: String, retry: Boolean = false) = put(id) { LikeList("Like this", null, link, asking = null, line = line, retry = retry, id = id) }
@@ -542,9 +559,9 @@ private fun App() {
                     LikeSeed.band(band)
                 }
             }
-            links.asked(seed, id)
-            put(id) { LikeList(seed.heading, seed, id = id) }
-            askLike(id, seed)
+            val record = links.asked(seed, id)
+            put(id) { LikeList(seed.heading, seed, id = record, from = if (record == id) "" else id) }
+            askLike(record, seed)
         }
         show(id)
     }
@@ -708,17 +725,20 @@ private fun App() {
             }
             // Spec 020 slice B: Like this. 021's list screen under the seed's own heading; drawing it asks Bandcamp for nothing.
             // Spec 027 AC-11: each list is its own screen, at its link record's id.
-            composable("like/{id}") { entry ->
+            composable(LIKE_ROUTE, LIKE_ARGS) { entry ->
                 val id = entry.arguments!!.getString("id")!!
                 // Nothing of a list is kept (027 AC-6): the one in memory is the last one asked for. A screen it is not for (Back to a
                 // list under another, a screen restored) asks the server again from its record; with the record or the token gone, it leaves.
                 LaunchedEffect(id) {
-                    if (Liking.list.value?.id == id) return@LaunchedEffect
+                    if (Like.shown(Liking.list.value, id) != LikeShown.Other) return@LaunchedEffect
                     val link = links.one(id)?.takeIf { settings.sync.first() != null }
                     if (link == null) nav.popBackStack() else startLike(id, LikeLinks.seed(link))
                 }
                 // This screen's own list, held on its way out too, when the one in memory is already the next screen's.
                 val own = remember { arrayOfNulls<LikeList>(1) }
+                // A link's screen whose seed had a record already gives way to that record's screen.
+                val moved = (Like.shown(like, id) as? LikeShown.Moved)?.to
+                LaunchedEffect(moved) { if (moved != null) nav.showLike(moved, from = id) }
                 like?.takeIf { it.id == id }?.let { own[0] = it }
                 val l = own[0] ?: return@composable
                 val state = connected

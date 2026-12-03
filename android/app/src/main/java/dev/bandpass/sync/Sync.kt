@@ -237,9 +237,11 @@ object Wire {
         // 027 AC-10: the server's own words for what it answered. Not there for an artist or a label; of another shape, the answer is no answer.
         val seed = o["seed"]?.let { s ->
             val named = s as? JsonObject ?: return null
-            (word(named, "title")?.takeIf { it.isNotEmpty() } ?: return null) to (word(named, "artist") ?: return null)
+            // What it is, an album or a track, when the server says (the web's A1); said in any other way, another shape.
+            val type = named["type"].let { if (it == null) "" else text(it)?.takeIf { t -> t == "a" || t == "t" } ?: return null }
+            Triple(word(named, "title")?.takeIf { it.isNotEmpty() } ?: return null, word(named, "artist") ?: return null, type)
         }
-        LikePage(builtAt * 1000, version, count(o["known"]) ?: return null, count(o["looked"]) ?: return null, bool(o["thin"]) ?: return null, items, seed?.first.orEmpty(), seed?.second.orEmpty())
+        LikePage(builtAt * 1000, version, count(o["known"]) ?: return null, count(o["looked"]) ?: return null, bool(o["thin"]) ?: return null, items, seed?.first.orEmpty(), seed?.second.orEmpty(), seed?.third.orEmpty())
     }.getOrNull()
 
     /** A word of a Like this answer: "" when absent, cleaned and cut when a string no longer than any the server sends, null for anything else. */
@@ -298,8 +300,9 @@ data class LikeItem(val type: String, val id: Long, val title: String, val artis
 /**
  * [builtAt]: the night's, in milliseconds. [known]: the seed's buyers the archive holds; [looked]: the fans walked, 0 on a set walk. [thin]: the phone may improve it (AC-9).
  * [seedTitle], [seedArtist]: the server's own words for what it answered (027 AC-10, AC-12), "" when it gave none: an artist or a label, or a server from before them.
+ * [seedType]: what that is, `a` an album or `t` a track, or "" when it did not say.
  */
-data class LikePage(val builtAt: Long, val version: String, val known: Long, val looked: Long, val thin: Boolean, val items: List<LikeItem>, val seedTitle: String = "", val seedArtist: String = "")
+data class LikePage(val builtAt: Long, val version: String, val known: Long, val looked: Long, val thin: Boolean, val items: List<LikeItem>, val seedTitle: String = "", val seedArtist: String = "", val seedType: String = "")
 /** What the server said to a Like this ask: its list, or which of the reasons there is none (AC-14, AC-26). */
 sealed interface Liked {
     data class Ok(val page: LikePage) : Liked
