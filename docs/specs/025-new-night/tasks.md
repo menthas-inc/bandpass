@@ -125,7 +125,7 @@ night's `vectors` step copies it into the file's `near` table. Tests: `ml/jobs/t
   line carries them; the sweep keeps models 80 days and tables 125, and never the model in use. *(AC-17, BP-6)*
 - [x] **3.8 · The first training.** *(2026-12-03: six dated models on T4s, all checks passed; then the ranker's training `t-20261203-e1cc9035`, 4 h 32 min, gate **replaced**: recall@100 12.10 against the blend's 5.23 on the gate's fans, niche@300 17.92. Times and spend in the feature spec.)* Six calls, one a date. **[Modal: six GPU runs and six tables, about $12, at the
   person's word.]** Then one ordinary Sunday, read on `/night`.
-- [ ] **3.9 · [H] The switch.** After the ship gate's entry, the independent read and the person's yes: the pair is
+- [x] **3.9 · [H] The switch.** *(2026-12-04: `JOBS_RECS=2`, `JOBS_TRACKS=1` deployed; the night `n-20261204-b8c932d3` served the new ranker with the candidate model, none fell back, the vectors taken; read live the same night. The way back was not tried, at the person's word: "no need to test the way back, just check the latest recs work".)* After the ship gate's entry, the independent read and the person's yes: the pair is
   put, one night is read, `BANDPASS_RANKER=base` is tried once and put back. Status lines on 006 and 022; an entry
   in `docs/tech/decisions.md`.
 

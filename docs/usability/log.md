@@ -44,6 +44,15 @@ Friction and defects:
 
 Not run: the slot fix (it needs both grids standing in: the collection's needs a whole read, the wishlist's needs scores); a narrow window on discover; anything not connected or with Recommendations off (no setting was changed); the phone (not on adb).
 
+## 2026-12-04 · The first night on the new ranker, read live (lead: Claude in Chrome, the person's profile)
+
+The night `n-20261204-b8c932d3` ran at 02:41 UTC on the new path (`BANDPASS_RECS=2`, `LIST_TRACKS=1`): 48 minutes, every step 0, the list served by the ranker with the candidate model (`served: cg`, none fell back), and the server took the lists, scenes, Like index and **the vectors** (their first take). The gate's numbers on its fans: recall@100 12.10 against 9.16 for the ranker it replaced (+2.94, interval +2.39 to +3.48), niche@300 17.92 against 12.75.
+
+- **For you — pass.** "Built on the server, 3 Dec", 200 items, Unheard only 134, New to me 50. **No track sold on its own made the person's 200** (Albums only counts 200 of 200): the setting is on, none ranked that high for this fan.
+- **Your taste on a Like this list — pass.** Untrue by Burial, drawn in the remembered Blended order: "Blended, 495 of 495 scored".
+- **Nearby albums — pass.** The same seed: 99 albums, Drukqs by Aphex Twin first, each card "Bought in the same company as Untrue." and "Close to Untrue in Bandpass's model"; "Blended, 99 of 99 scored".
+- **Your taste on the wishlist — pass.** "Reading 0 of 75" with Stop, then "Sorted by your taste, 74 of 75 scored · 75 of 75 shown" and Bandpass's grid, "Show Bandcamp's grid" beside it. The read took about fifteen seconds behind a long details queue.
+
 ## 2026-12-03 · 027 A10 to A13, 026 D, on the phone, before any vectors exist (lead: the Pixel 9 over USB adb)
 
 The release build of 2026-12-03 15:29 (the play codes' commit) was already installed over the daily app; the app was running with its data (1,640 unheard, 3,078 stories, For you 84 of 193, Owned 1,714, Wishlist 65). Every input went through a guard that refuses unless Bandpass is the focused app; the screen was read as text, not pictures. Nothing was played, hearted, queued or shared. No crash was logged.
