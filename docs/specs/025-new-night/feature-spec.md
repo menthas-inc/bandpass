@@ -165,6 +165,16 @@ about $12 a month on top of today's jobs. The first training's own cutoffs: abou
 models and 10 GB of tables in the work bucket, and about 2.2 GB on the server's volume for two runs of the vectors
 with the neighbours (checked against the volume's free space before slice 2). The month's actual spend is read off Modal's billing page before slice 3 is switched on.
 
+**Measured, 2026-12-03 (the first runs).** The weekly candidate model: 62 minutes of training on a T4 (seven runs:
+3,436 to 3,781 s), the catalogue in about a minute, the check in seconds, the neighbours in 113 s; its files are
+weights 327 MB, catalogue 111 MB, neighbours 665 MB (`near.bin`, every album with an id). The first ranker training
+(release v19, gate 2026-10-25): five tables of 12,000 fans at 44 to 48 minutes each (2,627 to 2,890 s, eight to
+sixteen cores), then the gate's table and the two fits in one step of 38 minutes; 4 h 32 min in all, one restart after
+Modal took the container back ten minutes in (no table finished then, so ten minutes lost). A week after this one, a
+training makes one table, not five. Spend: Modal's metered total for December went from $159.59 before the six dated
+models to $169.02 after the ranker's training, about $9.40 for seven GPU trainings and the first ranker training
+together (the research's estimate was $12 for the cutoffs and $1.50 a week).
+
 ## Constitution gate (2026-12-03, against `docs/constitution/principles.md` read whole)
 
 - **DEV-1** compliant: four slices that ship alone; no second list made for a way back; the one client change is

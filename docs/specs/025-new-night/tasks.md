@@ -83,7 +83,7 @@ night's `vectors` step copies it into the file's `near` table. Tests: `ml/jobs/t
   same file. *(AC-7, AC-8)*
 - [x] **2.2 · In the night's file.** The `near` table holds one row an album from the week's `near.bin`, and is
   empty before one exists; the take's check passes both. *(AC-7)*
-- [ ] **2.3 · [H] The first run's time and size** on the T4, written into the feature spec. **[Modal.]**
+- [x] **2.3 · [H] The first run's time and size** *(2026-12-03: 113 s on the T4, `near.bin` 665 MB; in the feature spec's cost section.)* on the T4, written into the feature spec. **[Modal.]**
 
 ## 3 · The new ranker (AC-9 to AC-17) · held on the ship gate and the person's yes
 
@@ -123,7 +123,7 @@ night's `vectors` step copies it into the file's `near` table. Tests: `ml/jobs/t
 - [x] **3.7 · The report and the sweep.** `ml/dataset/test_night_report.py`: the new fields, each a number, a run
   id or an outcome word; `ml/jobs/test_night.py`: no word of a title in them. `server/take.test.mjs`: the history
   line carries them; the sweep keeps models 80 days and tables 125, and never the model in use. *(AC-17, BP-6)*
-- [ ] **3.8 · The first training.** Six calls, one a date. **[Modal: six GPU runs and six tables, about $12, at the
+- [x] **3.8 · The first training.** *(2026-12-03: six dated models on T4s, all checks passed; then the ranker's training `t-20261203-e1cc9035`, 4 h 32 min, gate **replaced**: recall@100 12.10 against the blend's 5.23 on the gate's fans, niche@300 17.92. Times and spend in the feature spec.)* Six calls, one a date. **[Modal: six GPU runs and six tables, about $12, at the
   person's word.]** Then one ordinary Sunday, read on `/night`.
 - [ ] **3.9 · [H] The switch.** After the ship gate's entry, the independent read and the person's yes: the pair is
   put, one night is read, `BANDPASS_RANKER=base` is tried once and put back. Status lines on 006 and 022; an entry
