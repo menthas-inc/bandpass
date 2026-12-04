@@ -22,6 +22,7 @@ import { Taste, tasteBody } from "./taste.mjs";
 import { MAX_RESULT, openCrawl } from "./crawl.mjs";
 import { HEADERS as OPS_HEADERS, Ops, file as opsFile } from "./ops.mjs";
 
+const OPS_ACTIONS = ["pause", "resume", "faster", "slower", "reset", "reset_ceiling"];
 const MAX_LIKE = 64 * 1024;
 const LIKES_A_MINUTE = 30;        // per fan (spec 020 AC-7a)
 const SUPPLIED_A_DAY = 100;       // per fan, of requests that supply buyers
@@ -137,10 +138,10 @@ const OPS_ROUTES = [
   { method: "POST", path: "/ops/api/logout", limit: 1_024, run: (ctx, _, __, ___, req) => { const ops = signedIn(ctx, req); sameSite(req); return opsJson({ ok: true }, { "Set-Cookie": ops.clearCookie() }); } },
   // What the server already reports, together: counts, times, sizes and outcomes; no fan, no title, no key (AC-7).
   { method: "GET", path: "/ops/api/summary", quiet: true, run: async (ctx, _, __, ___, req) => { signedIn(ctx, req); return opsJson({ now: ctx.now(), night: await nightReport(ctx), crawl: ctx.crawl ? ctx.crawl.state() : null }); } },
-  // The page's one action (AC-6).
+  // The page's actions (AC-6): pause, resume and the speed knobs; the rate's own clamp keeps the ramp's floor and a ceiling.
   { method: "POST", path: "/ops/api/crawl", limit: 1_024, run: (ctx, body, note, ___, req) => {
     signedIn(ctx, req); sameSite(req);
-    if (body?.action !== "pause" && body?.action !== "resume") throw new HttpError(400, "action");
+    if (!OPS_ACTIONS.includes(body?.action)) throw new HttpError(400, "action");
     const out = crawlOf(ctx).rateAct({ action: body.action });
     note(`action=${body.action}`);
     return opsJson({ ok: true, ...out });

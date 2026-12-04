@@ -25,7 +25,7 @@ One page on the Bandpass server, at `/ops`, behind a sign-in.
   - *the models:* recall at 100 for each variant, the model's margin over the blend, which one serves, when it was trained; recall night over night;
   - *the archive:* answers held, the last id, how far the locked copy reaches and how far behind, the re-reading's progress and anything it found wrong, free space;
   - *the crawl, in one section:* calls a minute, the last hour a bar a minute, the queue, the worker, the planner, the last events, and the configuration (the pace and its bounds, the planner's levers) as read-only values.
-- **AC-6 One action.** Pause and Resume for the crawl, from this site's own page only (a request another site started is refused, and so is a sign-out of that kind). Nothing else on the page changes anything: speed, levers and adding jobs stay on the Mac's page, which needs the operator's key on that machine.
+- **AC-6 The crawl's hands.** Pause and Resume, and the speed knobs (Slower, Faster, Reset to a call a second, Clear the ceiling, the Mac page's four; added 2026-12-04 at the person's word), from this site's own page only (a request another site started is refused, and so is a sign-out of that kind). A hand stops at a call a second and at a ceiling a failure set until it is cleared. Nothing else on the page changes anything: levers and adding jobs stay on the Mac's page, which needs the operator's key on that machine.
 - **AC-7 Nothing identifying.** No fan id, name, title or address is on the page or in what it fetches: counts, times, sizes, outcomes and the names of our own steps and requesters (BP-6).
 - **AC-8 It keeps itself current** (a fetch every 20 seconds while the tab is visible), says when its figures were read, and says so plainly when the server did not answer; an empty part says what is missing rather than showing a blank.
 - **AC-9 It is a page of ours:** Bandpass's paper, ink and ochre, its two UI weights, sentence case; state is never told by colour alone. It reads on a phone.
@@ -37,12 +37,12 @@ Unset either variable (AC-4). Replacing the signing secret signs everyone out.
 ## Out of scope
 
 - The graph view (the person: later, when its build runs off the Mac).
-- Speed, levers, adding jobs, anything that writes but Pause and Resume.
+- Levers, adding jobs, anything that writes but Pause, Resume and the speed knobs.
 - More than one operator, usernames, password reset by mail.
 - The Mac's pages: they stay as they are.
 
 ## Decisions (the person, 2026-12-02)
 
 1. A password page, then a cookie; not the browser's own prompt.
-2. Read-only plus Pause and Resume.
+2. Read-only plus Pause and Resume. 2026-12-04: the speed knobs too, to speed the crawl up by hand.
 3. No graph in this version.

@@ -13,6 +13,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-12-04 · The ops page's crawl section gets the speed knobs
+**Surface:** Operator's page (`/ops`, the crawl)
+**Was:** Pause and Resume only; the pace could be read, not changed.
+**Is:** A second row under Pause: Slower, Faster, Reset to 1 a second, and Clear the ceiling while there is one, the Mac page's four as plain buttons; while a ceiling holds, a line says the fastest it allows. The same note line says what a press is doing.
+**Why:** The person, 2026-12-04: "add the speed (reset) knobs to the dashboard for me to accelerate it when I want", after a day held at its slowest by slow answers.
+**Design system impact:** none: the page's own buttons and caption line.
+
 ### 2026-12-03 · The phone: a list read to the end says how many it lists
 **Surface:** Android app (My collection, Owned and Wishlist)
 **Was:** Under the controls, a list holding fewer items than Bandcamp's summary counts read "1,680 of 1,714 items read" even after its read had reached the end, so a finished read looked partial.

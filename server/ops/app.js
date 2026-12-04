@@ -179,15 +179,22 @@ function crawl(s, reload) {
   const mins = new Map((c.perMinute ?? []).map((m) => [m.m, m])); const m0 = Math.floor(now / 60000) - 59;
   left.append(bars(Array.from({ length: 60 }, (_, i) => { const m = mins.get(m0 + i) ?? { ok: 0, bad: 0 }; return { v: m.ok, over: m.bad, label: clock((m0 + i) * 60000), tip: `${clock((m0 + i) * 60000)}\n${n(m.ok)} answered${m.bad ? ` · ${n(m.bad)} trouble` : ""}` }; }),
     { caption: "Calls a minute, the last hour. Ochre is trouble: challenges, 429s and errors.", key: "minutes", fmt: (v) => `${Math.round(v)}` }));
-  const button = el("button", { type: "button", class: "primary", text: paused ? "Resume the crawl" : "Pause the crawl" }); button.disabled = busy;
   const note = el("span", { class: "sub", text: paused ? "" : "Pauses for an hour, or until resumed." });
-  button.addEventListener("click", async () => {
-    busy = true; button.disabled = true; note.textContent = paused ? "Resuming…" : "Pausing…";
-    try { const res = await fetch("/ops/api/crawl", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: paused ? "resume" : "pause" }) }); if (res.status === 401) return location.replace("/ops/login"); if (!res.ok) note.textContent = "The server refused."; }
-    catch { note.textContent = "The server did not answer."; }
-    busy = false; await reload();
-  });
-  left.append(el("div", { class: "act" }, button, note));
+  const act = (label, action, doing, primary) => {
+    const b = el("button", { type: "button", ...(primary ? { class: "primary" } : {}), text: label }); b.disabled = busy;
+    b.addEventListener("click", async () => {
+      busy = true; b.disabled = true; note.textContent = doing;
+      try { const res = await fetch("/ops/api/crawl", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) }); if (res.status === 401) return location.replace("/ops/login"); if (!res.ok) note.textContent = "The server refused."; }
+      catch { note.textContent = "The server did not answer."; }
+      busy = false; await reload();
+    });
+    return b;
+  };
+  left.append(el("div", { class: "act" }, act(paused ? "Resume the crawl" : "Pause the crawl", paused ? "resume" : "pause", paused ? "Resuming…" : "Pausing…", true), note));
+  // The speed knobs: a hand stops at a call a second, and at the ceiling a failure set until it is cleared.
+  left.append(el("div", { class: "act" }, act("Slower", "slower", "Slowing…"), act("Faster", "faster", "Speeding up…"), act("Reset to 1 a second", "reset", "Resetting…"),
+    ...(r.ceilingMs ? [act("Clear the ceiling", "reset_ceiling", "Clearing…")] : [])));
+  if (r.ceilingMs) left.append(el("p", { class: "sub", text: `Never faster than a call every ${(r.ceilingMs / 1000).toFixed(2)} s since trouble, by hand or by the ramp, until the ceiling is cleared.` }));
   const h = c.health; left.append(el("p", { class: "sub", text: h.calls15m ? `${Math.round(h.troubleRate * 100)}% trouble in the last ${n(h.calls15m)} calls; a typical answer takes ${n(h.p50ms)} ms.` : "No calls in the last 15 minutes." }));
   const ev = (c.events ?? []).slice(0, 5);
   left.append(el("h3", { text: "Last events" }), ev.length ? el("ul", { class: "events" }, ev.map((e) => el("li", {}, el("time", { text: `${date(e.at)} ${clock(e.at).slice(0, 5)}` }), el("span", { text: (EVENT[e.type] ?? (() => e.type))(e) })))) : empty("None."));
