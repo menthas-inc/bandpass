@@ -29,7 +29,7 @@ import { getSettings, onSettingsChanged, type Settings } from "../storage/settin
 import type { Seen } from "../feed/seenStore";
 import { addNegative, clearNegatives, DEFAULT_UI, likeSeedKey, nameLikeLink, newLikeId, onLikeLinksChanged, putLikeLink, readLikeLinks, writeLikeLinks, type LikeLink, onResultChanged, readNegatives, readResult, readUi, removeNegative, writeUi, type RecsUi, type ResultRecord } from "./stores";
 import { ownShadow } from "../player/shortcuts";
-import { heardWithAlbum } from "../feed/heardStore";
+import { heardWithAlbum, readHeard } from "../feed/heardStore";
 
 export const BLOCK_HOST_SELECTOR = '[data-bandpass="recommend"]';
 type GenerateState = Extract<WorkerToFeed, { type: "generateState" }>;
@@ -240,6 +240,9 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   let thinNote: string | null = null;
   let negatives: { items: string[]; fans: number[] } = { items: [], fans: [] };
   let seen: Seen = {};
+  // Bug 2026-12-05: "Unheard only" also hides what the heard record held at load (another device, a release page), as the feed rail does;
+  // a mark that arrives later lights its chip and moves nothing until the next load (006 AC-18).
+  let heardAtLoad: Seen = {};
   let wishlisted = new Set<string>(); let owned = new Set<string>();
   /** The bands the person buys from (the collection summary's band ids), for the New to me filter (2026-09-15). */
   let ownBands = new Set<number>();
@@ -840,7 +843,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     if (s.state === "failed") announce(s.reason ?? "Could not read the list; the previous one is kept");
     render();
   }));
-  cleanups.push(d.onSeenChanged((s) => { seen = s; render(); }));
+  cleanups.push(d.onSeenChanged((s) => { seen = { ...heardAtLoad, ...s }; render(); }));
   if (d.onHeardChange) cleanups.push(d.onHeardChange(() => render()));
   if (d.onPlayingChange) cleanups.push(d.onPlayingChange(() => { if (pendingPlay && playsCard(d.playing(), pendingPlay.key)) clearPending(); sayStart(); render(); }));
   if (d.onReleasesChanged) cleanups.push(d.onReleasesChanged(() => { void loadReleases(); }));
@@ -862,7 +865,7 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     // 027 AC-4: the same read (the sync's own standing in storage, no call) says whether Like this is drawn; the row is then kept right by `onConnectedChange`.
     const conn = (await d.connected?.().catch(() => false)) ?? false;
     connected = conn === true; linked = conn !== false;
-    try { seen = await d.seen(); } catch { /* none */ }
+    try { const [h, s] = await Promise.all([readHeard(d.fanId), d.seen()]); heardAtLoad = h; seen = { ...h, ...s }; } catch { /* none */ }
     try { const { collection } = await import("../feed/collectionCache"); const c = await collection(d.fanId); if (c) { wishlisted = new Set(c.wishlisted); owned = new Set(c.owned); ownBands = new Set(Object.values(c.bandIds ?? {})); } } catch { /* none */ }
     await reload();
     // A page that opens on the tab draws the list as kept, however old, and asks nothing (live pass 2026-11-19); a press on

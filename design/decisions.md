@@ -13,6 +13,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-12-05 · For you's Unheard only hides what the heard chip marks
+**Surface:** Host page (feed, the For you tab)
+**Was:** Unheard only read the seen record alone, so an album heard on the phone, on its release page or through one of its tracks elsewhere kept its heard chip and stayed in the list (prod, 2026-12-05: 118 of the person's 200 For you albums were in the server's heard record, 47 of the top 50).
+**Is:** The filter also hides what the heard record held when the page loaded, as the feed rail does; a mark that arrives later lights its chip and moves nothing until the next load (006 AC-18).
+**Why:** The person, 2026-12-05: heard items showing under Unheard only.
+**Design system impact:** none.
+
 ### 2026-12-04 · The ops page's crawl section gets the speed knobs
 **Surface:** Operator's page (`/ops`, the crawl)
 **Was:** Pause and Resume only; the pace could be read, not changed.

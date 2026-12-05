@@ -185,6 +185,18 @@ describe("startRecommend", () => {
     playingKey = "a1"; viewChanged();
     await waitFor(() => expect(text()).not.toContain("Title 3")); // play moved on: hidden
   });
+  it("bug 2026-12-05: Unheard only hides what the heard record held at load (another device, a release page), not only the seen record; a mark that arrives later moves nothing (006 AC-18)", async () => {
+    await fakeBrowser.storage.local.set({ "heard:9": { writtenAt: NOW, keys: { a5: 1 } } });
+    handle = startRecommend(deps);
+    await waitFor(() => expect(host()).not.toBeNull());
+    handle.rail().onNewOnly!(true);
+    await waitFor(() => expect(handle!.rail().newOnly).toBe(true));
+    await waitFor(() => expect(text()).not.toMatch(/Title 5(?!\d)/));
+    expect(text()).toMatch(/Title 6(?!\d)/);
+    await fakeBrowser.storage.local.set({ "heard:9": { writtenAt: NOW, keys: { a5: 1, a6: 1 }, from: "sync" } });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(text()).toMatch(/Title 6(?!\d)/);
+  });
   it("Unheard only, Purchasable and Albums only filter the list and persist; the feed tab restores Bandcamp's list exactly and the slice reverts", async () => {
     list().style.display = "block";
     handle = startRecommend(deps);
