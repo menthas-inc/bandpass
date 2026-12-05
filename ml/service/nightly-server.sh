@@ -32,6 +32,9 @@ if [ "${TRAIN:-1}" != 0 ] && { [ "${1:-}" = "--train" ] || [ "$(date -u +%u)" = 
   step train python ml/local/recs.py train
 fi
 step predict python ml/local/recs.py predict --fans "$FANS"
+# Spec 030: fans to follow, written into each list file before the lists are published. Soft: a failure leaves the lists as
+# predict made them (night_report.py SOFT).
+step follow python ml/local/follow.py --fans "$FANS" || echo "the follow step failed: the lists stand"
 after lists
 step scenes python ml/research/lead/scenes/scenes.py person --fans "$FANS"
 after scenes

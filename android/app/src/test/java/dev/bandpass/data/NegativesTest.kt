@@ -37,6 +37,16 @@ class NegativesTest {
         assertEquals(emptyMap<String, String>(), rows())   // the 0,0 row goes at the next answer
     }
 
+    /** Spec 030: a fan taken off Fans to follow is a Not for me of kind fan, sent like the rest, with its own Undo. */
+    @Test fun aFanIsHiddenAndRestoredAsAReleaseIs() = runTest {
+        assertEquals(Hid.Done, set.hideFan(42, 9)); assertEquals(Hid.Done, set.hideFan(42, 9))
+        assertEquals(setOf(42L), set.fans.first()); assertEquals(emptySet<String>(), set.items.first())
+        assertEquals(listOf(fan("42")), adds())
+        assertEquals(Hid.NotYours, set.hideFan(43, 8))
+        set.restoreFan(42); assertEquals(emptySet<Long>(), set.fans.first()); assertEquals(emptyList<Hidden>(), adds())
+        set.merge(listOf(fan("7"), item("a1"))); assertEquals(setOf(7L), set.fans.first())      // hidden on another device
+    }
+
     @Test fun theServersSetIsTakenWholeAndARemovalIsOnlyWhatWasRestoredHere() = runTest {
         set.hide("a1", 9)
         set.merge(listOf(item("a1"), item("a2"), fan("77")))

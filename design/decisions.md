@@ -13,6 +13,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-12-05 · The phone: Fans to follow beside Radio, and its list
+**Surface:** Android app (Home; a new Fans to follow screen)
+**Was:** Home's second row was Radio alone, full width with its dashed wave.
+**Is:** The second row is a pair like the lists above it: a Fans to follow tile (its name, then how many are left, or why none: Not connected, None yet, All gone through) and Radio beside it at the same width, its wave dropped for room. The tile opens a list in the Recent lists screen's shape: per fan, their name, `@username` and "Bought N of yours first · M a year", the row opening their Bandcamp page, a close icon at the end removing them with Undo in the notice (spec 030 AC-6, AC-7).
+**Why:** The person, 2026-12-05: "the top is now 4 cards, 1. feed/for you 2. fans to follow/radio", "allows me to remove fans so I can go through the list at my own pace. clicking a fan open their page."
+**Design system impact:** none (Tide's surface, row and count styles as they are).
+
 ### 2026-12-05 · The phone's Home is direction C: the week, the two lists, Radio to come, the shelf, the log
 **Surface:** Android app (Home, frame 01; a new History page)
 **Was:** Frame 01: the search row, the Feed card and the For you card one under the other (three covers in a row, a Play pill under them), three count tiles (Owned, Wishlist, Playlists), then Following and Recent lists as rows. No history page.

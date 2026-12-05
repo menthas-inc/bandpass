@@ -76,6 +76,9 @@ def test() -> None:
     nr.start(); assert nr.run("like", [sys.executable, "-c", "pass"]) == 0; assert nr.run("vectors", [sys.executable, "-c", "import sys; sys.exit(1)"]) == 1; nr.finish()
     s3 = json.load(open(nr.LATEST))
     assert s3["outcome"] == "ok" and "failed_step" not in s3 and s3["soft_failed"] == ["vectors"], s3
+    # Spec 030: so is the follow step.
+    nr.start(); assert nr.run("follow", [sys.executable, "-c", "import sys; sys.exit(1)"]) == 1; nr.finish()
+    s5 = json.load(open(nr.LATEST)); assert s5["outcome"] == "ok" and s5["soft_failed"] == ["follow"], s5
     assert "soft_failed" not in s2, "a clean night says nothing of it"
     assert len(h) == 2 and h[0]["outcome"] == "failed" and h[1]["outcome"] == "ok" and h[1]["recall100"] == 10.84 and h[1]["steps"] == {"build": s2["steps"][0]["seconds"]}
     # A part that cannot be read is left out, and the report is still written.

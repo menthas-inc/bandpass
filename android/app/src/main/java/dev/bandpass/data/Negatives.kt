@@ -28,15 +28,24 @@ class Negatives(private val db: Db, private val owner: FanBox = FanBox()) : Nega
     val count: Flow<Int> = dao.count()
 
     /** [fan]: the connected fan. The set is theirs from the first hide on, and nobody else's to add to (AC-15). Full at the extension's cap, 10,000 of a kind. */
-    suspend fun hide(itemKey: String, fan: Long): Hid = db.withTransaction {
+    suspend fun hide(itemKey: String, fan: Long): Hid = hideAs(ITEM, itemKey, fan)
+
+    private suspend fun hideAs(kind: String, id: String, fan: Long): Hid = db.withTransaction {
         if (!belongsTo(fan)) return@withTransaction Hid.NotYours
-        val row = dao.one(ITEM, itemKey)
+        val row = dao.one(kind, id)
         when {
             row?.mine == true -> Hid.Done
-            dao.held(ITEM) >= CAP -> Hid.Full
-            else -> { dao.put(listOf(Negative(ITEM, itemKey, mine = true, seen = row?.seen ?: false))); Hid.Done }
+            dao.held(kind) >= CAP -> Hid.Full
+            else -> { dao.put(listOf(Negative(kind, id, mine = true, seen = row?.seen ?: false))); Hid.Done }
         }
     }
+
+    /** Spec 030: the fans taken off Fans to follow, here or on another device. */
+    // shortcut: re-reads the table whenever it changes; a query of its own in NegativeDao is the upgrade if the set grows large.
+    val fans: Flow<Set<Long>> = dao.count().map { dao.all().filter { it.kind == FAN && it.mine }.mapNotNullTo(HashSet()) { it.id.toLongOrNull() } }
+    /** Spec 030 AC-7: a fan taken off Fans to follow, sent as Not for me of kind fan. */
+    suspend fun hideFan(fanId: Long, fan: Long): Hid = hideAs(FAN, fanId.toString(), fan)
+    suspend fun restoreFan(fanId: Long) = dao.restore(FAN, fanId.toString())
 
     /** Undo. The row stays: if the hide already went up, the next answer makes this a removal to send. */
     suspend fun restore(itemKey: String) = dao.restore(ITEM, itemKey)
@@ -79,6 +88,7 @@ class Negatives(private val db: Db, private val owner: FanBox = FanBox()) : Nega
 
     companion object {
         const val ITEM = "item"
+        const val FAN = "fan"
         const val CAP = 10_000
     }
 }

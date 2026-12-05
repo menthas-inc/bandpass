@@ -101,7 +101,12 @@ data class HomeState(
     val recent: Int = 0,
     /** Direction C (design/decisions.md 2026-12-05): the week line, and how many albums History holds. */
     val week: WeekStats? = null, val heardTotal: Int = 0,
+    /** Spec 030 AC-6: the Fans to follow card beside Radio. */
+    val fans: FansCard? = null,
 )
+
+/** Spec 030 AC-6: how many fans to follow are left, or why there are none. */
+data class FansCard(val line: String)
 
 /** Home's first row: this week's hearted and bought, and albums heard in each of the last fourteen weeks (the last is this week), with the weeks that start a month. */
 data class WeekStats(val hearted: Int, val bought: Int, val perWeek: List<Int>, val months: List<Pair<Int, String>>)
@@ -115,7 +120,7 @@ data class ForYouCard(val note: String?, val count: String?, val covers: List<St
 @Composable
 fun HomeScreen(
     s: HomeState, onFeed: () -> Unit, onPlayFeed: () -> Unit, onAdmin: () -> Unit, onOwned: () -> Unit = {}, onWishlist: () -> Unit = {}, onFollowing: () -> Unit = {}, onSearch: () -> Unit = {},
-    onPlaylists: () -> Unit = {}, onForYou: () -> Unit = {}, onPlayForYou: () -> Unit = {}, onRecent: () -> Unit = {}, onHistory: () -> Unit = {},
+    onPlaylists: () -> Unit = {}, onForYou: () -> Unit = {}, onPlayForYou: () -> Unit = {}, onRecent: () -> Unit = {}, onHistory: () -> Unit = {}, onFans: () -> Unit = {},
 ) {
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = bottomRoom()) {
         item {
@@ -143,7 +148,20 @@ fun HomeScreen(
                 }
             }
         }
-        item { RadioRow(pad.padding(top = 8.dp)) }
+        // Spec 030 AC-6: the second pair, Fans to follow beside Radio; Radio alone, with its wave, where there is no card.
+        item {
+            Row(pad.padding(top = 8.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                s.fans?.let { f ->
+                    Column(Modifier.weight(1f).fillMaxHeight().defaultMinSize(minHeight = sz("minTouch")).clip(rad("row")).background(Tide.surface1)
+                        .clickable(role = Role.Button, onClick = onFans).semantics(mergeDescendants = true) { contentDescription = "Fans to follow, ${f.line}" }
+                        .padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center) {
+                        Text("Fans to follow", style = t("body"))
+                        Text(f.line, style = t("count"), color = Tide.textMuted)
+                    }
+                }
+                RadioRow(Modifier.weight(1f).fillMaxHeight(), wave = s.fans == null)
+            }
+        }
         item {
             // No title (the person, 2026-12-05): the icons say what it is, and the wider gap sets yours apart from the lists.
             Row(pad.padding(top = 20.dp).fillMaxWidth().clip(rad("card")).background(Tide.surface1).padding(4.dp)) {
@@ -238,12 +256,12 @@ private fun ListTile(name: String, spoken: String, lines: List<String>, covers: 
 
 /** Radio is still to come: drawn so the place is known, nothing to press. */
 @Composable
-private fun RadioRow(modifier: Modifier) {
-    Row(modifier.fillMaxWidth().defaultMinSize(minHeight = sz("minTouch")).clip(rad("row")).background(Tide.surface1).padding(horizontal = 16.dp)
+private fun RadioRow(modifier: Modifier, wave: Boolean) {
+    Row(modifier.defaultMinSize(minHeight = sz("minTouch")).clip(rad("row")).background(Tide.surface1).padding(horizontal = 16.dp)
         .semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
         Text("Radio", style = t("body"), color = Tide.textMuted)
         Text("warming up", style = t("count"), color = Tide.textDisabled, modifier = Modifier.padding(start = 8.dp).weight(1f))
-        Canvas(Modifier.size(90.dp, 20.dp)) {
+        if (wave) Canvas(Modifier.size(90.dp, 20.dp)) {
             val wave = Path().apply { moveTo(0f, size.height / 2); var x = 0f; val q = size.width / 12; var up = true
                 while (x < size.width) { quadraticTo(x + q / 2, if (up) 0f else size.height, x + q, size.height / 2); x += q; up = !up } }
             drawPath(wave, Tide.textDisabled, style = Stroke(1.2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 2.dp.toPx()))))

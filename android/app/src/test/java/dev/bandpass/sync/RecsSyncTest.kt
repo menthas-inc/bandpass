@@ -135,6 +135,8 @@ class RecsSyncTest {
         override suspend fun since(afterMs: Long) = emptyList<Heard>()
         override suspend fun add(rows: List<Heard>) = Unit
         override suspend fun replace(rows: List<RecRow>) { this.rows = rows; replaced++ }
+        var fans = emptyList<FanPick>()
+        override suspend fun fans(list: List<FanPick>) { fans = list }
     }
     private val page = RecsPage(123, listOf(RecRow(1, 100, 7, "Album", "Artist", 55, 5, "", false)))
     private fun sync(s: Server, m: Memory) = HeardSync(s, m, m, recs = m) { now }
@@ -183,6 +185,37 @@ class RecsSyncTest {
         assertEquals(page.rows, m.rows)
         s.answer = Answer.Unreachable; a.connect(token)
         assertEquals(emptyList<RecRow>(), m.rows); assertEquals("", m.state!!.recsTag)
+    }
+
+    // ---- spec 030: fans to follow, beside the list in the same file ----
+    @Test fun fansAreReadBesideTheListAndAnEntryOfAnotherShapeIsLeftOut() {
+        val page = Wire.recs("""{"fan_id":1,"items":[{"album_id":5}],"fans":[
+            {"fan_id":10,"username":"ann-1","name":"Ann\u2028 B\u200b","score":0.05,"before":12,"per_year":30},
+            {"fan_id":"11","username":"str"},{"fan_id":12,"username":"bad/name"},{"fan_id":13},{"fan_id":14,"username":"cy","name":""},
+            {"fan_id":10,"username":"again"},"x"]}""", 1)!!
+        assertEquals(listOf(5L), page.rows.map { it.albumId })
+        assertEquals(listOf(FanPick(10, "ann-1", "Ann B", 12, 30), FanPick(14, "cy", "cy", 0, 0)), page.fans)
+    }
+
+    @Test fun fansOfAnotherShapeCostOnlyTheFansAndTwoHundredAreKept() {
+        for (bad in listOf("\"x\"", "{}", "null", "[1,2]")) {
+            val p = Wire.recs("""{"fan_id":1,"items":[{"album_id":5}],"fans":$bad}""", 1)!!
+            assertEquals(bad, 1, p.rows.size); assertEquals(bad, emptyList<FanPick>(), p.fans)
+        }
+        assertEquals(emptyList<FanPick>(), Wire.recs("""{"fan_id":1,"items":[{"album_id":5}]}""", 1)!!.fans)
+        val many = (1..201).joinToString(",") { """{"fan_id":$it,"username":"u$it"}""" }
+        assertEquals(200, Wire.recs("""{"fan_id":1,"items":[{"album_id":5}],"fans":[$many]}""", 1)!!.fans.size)
+    }
+
+    @Test fun theFansComeAndGoWithTheList() = runTest {
+        val s = FakeServer(); val m = Memory(); val a = sync(s, m); val fans = listOf(FanPick(10, "ann", "Ann", 3, 20))
+        s.answer = Answer.Ok(RecsAnswer.Fresh("\"t1\"", page.copy(fans = fans))); a.connect(token)
+        assertEquals(fans, m.fans)
+        s.answer = Answer.Ok(RecsAnswer.None); now += 61_000; a.list(); assertEquals(emptyList<FanPick>(), m.fans)
+        s.answer = Answer.Ok(RecsAnswer.Fresh("\"t2\"", page.copy(fans = fans))); now += 61_000; a.list(); assertEquals(fans, m.fans)
+        a.disconnect(); assertEquals(emptyList<FanPick>(), m.fans)
+        s.answer = Answer.Ok(RecsAnswer.Fresh("\"t3\"", page.copy(fans = fans))); a.connect(token); assertEquals(fans, m.fans)
+        s.answer = Answer.Unreachable; a.connect(token); assertEquals(emptyList<FanPick>(), m.fans)      // a new connection keeps none
     }
 
     @Test fun anAlbumListedTwiceIsDrawnOnceAndOddSpacesAreFolded() {

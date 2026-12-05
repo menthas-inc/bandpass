@@ -314,6 +314,22 @@ class ScreensTest {
     }
 
     /** Home, direction C (design/decisions.md 2026-12-05): the week on top, the two lists with Play on their covers, Radio to come, the shelf, then History, Following and Recent lists. */
+    /** Spec 030 AC-6: Fans to follow beside Radio, saying how many are left or why there are none; Radio still has nothing to press. */
+    @Test fun homeHasFansToFollowBesideRadio() {
+        var opened = ""
+        compose.setContent {
+            HomeState("Updated 12 min ago", 3, listOf(null, null, null), owned = 1, wished = 1, fans = FansCard("12 to go"))
+                .let { HomeScreen(it, onFeed = {}, onPlayFeed = {}, onAdmin = {}, onFans = { opened = "fans" }) }
+        }
+        compose.onNodeWithText("Fans to follow").assertIsDisplayed()
+        compose.onNode(androidx.compose.ui.test.hasContentDescription("Fans to follow, 12 to go") and androidx.compose.ui.test.hasClickAction()).assertHeightIsAtLeast(48.dp).performClick()
+        assertEquals("fans", opened)
+        compose.onNode(androidx.compose.ui.test.hasText("Radio") and androidx.compose.ui.test.hasClickAction()).assertDoesNotExist()
+        val fans = compose.onNodeWithContentDescription("Fans to follow, 12 to go").fetchSemanticsNode().boundsInRoot
+        val radio = compose.onNodeWithText("Radio", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertTrue("Radio sits beside the card", radio.left > fans.right && radio.top < fans.bottom)
+    }
+
     @Test fun homeGroupsTheWeekTheListsTheShelfAndTheLog() {
         val week = WeekStats(hearted = 7, bought = 3, perWeek = List(13) { it } + 41, months = listOf(0 to "Sep", 13 to "Dec"))
         var opened = ""

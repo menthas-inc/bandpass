@@ -181,7 +181,7 @@ object Wire {
         val id = { e: JsonElement? -> number(e)?.takeIf { it > 0 } ?: 0L }
         val word = { e: JsonElement?, max: Int -> (e as? JsonPrimitive)?.takeIf { it.isString }?.content?.let { words(it, max) }.orEmpty() }
         // An item listed twice is drawn once, where it first stands: a list is keyed by item.
-        RecsPage(id(o["built_at"]), items.mapIndexed { i, e ->
+        RecsPage(id(o["built_at"]), fans = fanPicks(o["fans"]), rows = items.mapIndexed { i, e ->
             val item = e as? JsonObject ?: return null
             // No album, or a positive whole number: an album id of any other kind is another shape, not a track.
             val album = item["album_id"].let { if (it == null || it is JsonNull) 0L else number(it)?.takeIf { n -> n > 0 } ?: return null }
@@ -195,6 +195,21 @@ object Wire {
         }.distinctBy { it.key })
     }.getOrNull()
     private const val REASON = 120
+
+    // ---- spec 030: the fans to follow, beside the list in the same file ----
+    const val MAX_FANS = 200
+    private const val NAME = 100
+    private val USERNAME = Regex("[A-Za-z0-9_-]{1,64}")
+
+    /** An entry of another shape is left out and the rest stand; a field of another shape is no fans, and costs the list nothing (AC-5). */
+    fun fanPicks(e: JsonElement?): List<FanPick> = (e as? JsonArray)?.mapNotNull { x ->
+        val o = x as? JsonObject ?: return@mapNotNull null
+        val id = number(o["fan_id"])?.takeIf { it > 0 } ?: return@mapNotNull null
+        val user = (o["username"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf(USERNAME::matches) ?: return@mapNotNull null
+        val name = (o["name"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.let { words(it, NAME) }.orEmpty().ifEmpty { user }
+        val count = { k: String -> number(o[k])?.takeIf { it in 0..1_000_000 }?.toInt() ?: 0 }
+        FanPick(id, user, name, count("before"), count("per_year"))
+    }?.distinctBy { it.fanId }?.take(MAX_FANS).orEmpty()
 
     /**
      * The list's age in the extension's words (src/sync/lists.ts listNote, 006 AC-24): nothing for a fresh list, its date
@@ -302,8 +317,10 @@ object Wire {
 
 data class HeardPage(val seq: Long, val add: List<Heard>, val more: Boolean)
 data class PlaylistPage(val seq: Long, val playlists: List<Playlist>, val tracks: List<PlaylistTrack>, val more: Boolean)
-/** The nightly list as read: when it was built (0 when it does not say) and its albums in order. */
-data class RecsPage(val builtAt: Long, val rows: List<RecRow>)
+/** The nightly list as read: when it was built (0 when it does not say), its albums in order, and the fans to follow beside it (spec 030). */
+data class RecsPage(val builtAt: Long, val rows: List<RecRow>, val fans: List<FanPick> = emptyList())
+/** A fan to follow (spec 030 AC-3): who, and why in two numbers: how many of the person's albums they bought first, and how many a year they buy. */
+data class FanPick(val fanId: Long, val username: String, val name: String, val before: Int, val perYear: Int)
 /** What the server said about the list: a new one with its tag, the one the phone holds, or none for this fan. */
 sealed interface RecsAnswer {
     data class Fresh(val tag: String, val page: RecsPage) : RecsAnswer
@@ -534,7 +551,11 @@ interface NegativePort {
 }
 
 /** Where the server's nightly list is kept (the rec table). An empty list forgets it. */
-fun interface RecPort { suspend fun replace(rows: List<RecRow>) }
+fun interface RecPort {
+    suspend fun replace(rows: List<RecRow>)
+    /** Spec 030: the fans to follow that came with the list; an empty list forgets them. */
+    suspend fun fans(list: List<FanPick>) {}
+}
 
 /** The plays this phone logged after a time, oldest first. */
 fun interface ListenPort { suspend fun since(afterMs: Long): List<Listen> }
@@ -567,7 +588,7 @@ class HeardSync(
             is Answer.Ok -> {
                 if (!store.connect(clean, SyncState(me.value))) return Outcome.Unreachable
                 // A list kept under the token before this one is not this connection's to show, whoever it was built for (spec 021 AC-15).
-                recs?.replace(emptyList())
+                recs?.replace(emptyList()); recs?.fans(emptyList())
                 quiet = false
                 once(null)
             }
@@ -577,7 +598,7 @@ class HeardSync(
     }
 
     /** Disconnect this device (AC-19): the token and the cursor go, every mark stays. */
-    suspend fun disconnect() = lock.withLock { store.clear(); recs?.replace(emptyList()); Unit }
+    suspend fun disconnect() = lock.withLock { store.clear(); recs?.replace(emptyList()); recs?.fans(emptyList()); Unit }
 
     /**
      * Spec 021: the list asked for by the screen that shows it (its open, its Retry), at most once a minute. It takes the
@@ -707,9 +728,9 @@ class HeardSync(
         val tried = state.copy(recsTriedAt = now()); store.save(tried)
         return when (val r = s.recs(token, state.recsTag, state.fanId)) {
             is Answer.Ok -> Answer.Ok(when (val a = r.value) {
-                is RecsAnswer.Fresh -> { port.replace(a.page.rows); tried.copy(recsTag = a.tag, recsBuiltAt = a.page.builtAt, recsStanding = null) }
+                is RecsAnswer.Fresh -> { port.replace(a.page.rows); port.fans(a.page.fans); tried.copy(recsTag = a.tag, recsBuiltAt = a.page.builtAt, recsStanding = null) }
                 RecsAnswer.Same -> tried.copy(recsStanding = null)
-                RecsAnswer.None -> { port.replace(emptyList()); tried.copy(recsTag = "", recsBuiltAt = 0, recsStanding = SyncState.NONE) }
+                RecsAnswer.None -> { port.replace(emptyList()); port.fans(emptyList()); tried.copy(recsTag = "", recsBuiltAt = 0, recsStanding = SyncState.NONE) }
             })
             Answer.Refused -> Answer.Refused
             Answer.Unreachable -> Answer.Ok(tried.copy(recsStanding = SyncState.UNREACHABLE))

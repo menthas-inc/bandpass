@@ -488,6 +488,25 @@ private fun App() {
         }
         return true
     }
+    // Spec 030: the night's fans to follow less the ones taken off, here or on another device.
+    val fanPicks = remember { Bandpass.fanPicks(context) }
+    val allFans by fanPicks.list.collectAsState()
+    val hiddenFans by negatives.fans.collectAsState(emptySet())
+    val fansLeft = remember(allFans, hiddenFans) { allFans.filterNot { it.fanId in hiddenFans } }
+    /** Remove on Fans to follow: as Not for me, with Undo. */
+    fun hideFan(f: dev.bandpass.sync.FanPick) {
+        val fan = connected?.fanId ?: return
+        scope.launch {
+            when (negatives.hideFan(f.fanId, fan)) {
+                dev.bandpass.data.Hid.Done -> Unit
+                dev.bandpass.data.Hid.Full -> { snackbar.brief("Not for me is full. Clear it in the filter sheet."); return@launch }
+                dev.bandpass.data.Hid.NotYours -> { snackbar.brief("This phone's Not for me list belongs to another Bandcamp account."); return@launch }
+            }
+            snackbar.currentSnackbarData?.dismiss()
+            if (snackbar.showSnackbar("Removed ${f.name}", "Undo", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) negatives.restoreFan(f.fanId)
+            Bandpass.syncNow(context)
+        }
+    }
     /** The list as a screen draws it now. [mine]: the owned and wished keys to leave out; the screen passes them as they were when it opened. */
     @Composable fun recsView(rows: List<RecRow>, selection: RecSelection, mine: Set<String>, playingKey: String?): RecView {
         val heard by db.play().heardFlow().collectAsState(emptyList())
@@ -641,7 +660,14 @@ private fun App() {
                         // 027 AC-11: the links are offered only while a token is there, as Like this is.
                         recent = if (connected == null) 0 else recent.size,
                         week = dev.bandpass.ui.WeekStats(hearted, bought, dev.bandpass.ui.Weeks.counts(heardTimes, weekStarts), months),
-                        heardTotal = heardTotal),
+                        heardTotal = heardTotal,
+                        fans = dev.bandpass.ui.FansCard(when {
+                            connected == null -> "Not connected"
+                            allFans.isEmpty() -> "None yet"
+                            fansLeft.isEmpty() -> "All gone through"
+                            else -> "${fansLeft.size} to go"
+                        })),
+                    onFans = { nav.navigate("fans") },
                     onForYou = { nav.navigate("foryou") },
                     onPlayForYou = { play(recRefs(recs.rows.map { it.row }), "Playing from For you", recs.rows.firstOrNull()?.row?.key ?: "foryou") },
                     onFeed = { nav.navigate("feed") },
@@ -651,6 +677,17 @@ private fun App() {
                     onFollowing = { nav.navigate("following") }, onSearch = { nav.navigate("search") },
                     onPlaylists = { nav.navigate("collection/Playlists") }, onRecent = { nav.navigate("recent") }, onHistory = { nav.navigate("history") },
                 )
+            }
+            composable("fans") {
+                dev.bandpass.ui.FansScreen(if (connected == null) emptyList() else fansLeft,
+                    when {
+                        connected == null -> "Connect to the Bandpass server in Settings to see fans to follow."
+                        allFans.isEmpty() -> null
+                        else -> "You have gone through every fan on this list. A new one comes with the next night."
+                    },
+                    onBack = { nav.popBackStack() },
+                    onOpen = { f -> context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://bandcamp.com/${f.username}")).addCategory(Intent.CATEGORY_BROWSABLE)) },
+                    onRemove = ::hideFan)
             }
             composable("history") {
                 val rows by remember { db.play().history() }.collectAsState(emptyList())

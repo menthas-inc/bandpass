@@ -23,6 +23,7 @@ object Bandpass {
     @Volatile private var sync: HeardSync? = null
     @Volatile private var negatives: dev.bandpass.data.Negatives? = null
     @Volatile private var taste: dev.bandpass.feed.TasteScores? = null
+    @Volatile private var fanPicks: dev.bandpass.data.FanPicks? = null
 
     fun db(context: Context) = Db.get(context)
     fun settings(context: Context) = Settings(context.applicationContext)
@@ -36,6 +37,11 @@ object Bandpass {
     /** 021: Not for me, one store for the screens and the sync. */
     fun negatives(context: Context): dev.bandpass.data.Negatives = negatives ?: synchronized(this) {
         negatives ?: dev.bandpass.data.Negatives(db(context), settings(context).negativesFan).also { negatives = it }
+    }
+
+    /** 030: the night's fans to follow, kept in a file beside the database. */
+    fun fanPicks(context: Context): dev.bandpass.data.FanPicks = fanPicks ?: synchronized(this) {
+        fanPicks ?: dev.bandpass.data.FanPicks(java.io.File(context.applicationContext.filesDir, "fans.json")).also { fanPicks = it }
     }
 
     fun hearts(context: Context): Hearts = hearts ?: synchronized(this) {
@@ -58,7 +64,10 @@ object Bandpass {
                 dev.bandpass.data.Playlists(db(app)),
                 { after -> db(app).play().listensSince(after) },
                 negatives = negatives(app),
-                recs = { rows -> db(app).recs().replace(rows) },
+                recs = object : dev.bandpass.sync.RecPort {
+                    override suspend fun replace(rows: List<dev.bandpass.data.RecRow>) = db(app).recs().replace(rows)
+                    override suspend fun fans(list: List<dev.bandpass.sync.FanPick>) = fanPicks(app).replace(list)
+                },
                 actions = object : dev.bandpass.sync.ActionPort {
                     override suspend fun waiting() = db(app).play().actions()
                     override suspend fun sent(rows: List<dev.bandpass.data.QueuedAction>) = db(app).play().dropActions(rows)

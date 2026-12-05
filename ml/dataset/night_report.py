@@ -18,7 +18,7 @@ KEEP = 200          # nights of history
 DAY = 86_400_000
 
 
-SOFT = ("vectors",)
+SOFT = ("vectors", "follow")
 
 
 def start() -> None:
