@@ -14,9 +14,9 @@ import numpy as np
 import igraph as ig
 import leidenalg as la
 from cut import Tree, cut
-from metrics import lift, blob_share, largest_share
+from metrics import lift, blob_share, blob_albums, largest_share
 
-RULES = {"min_leaves": 300, "largest": 0.05, "blobs": 0.1}
+RULES = {"min_leaves": 300, "largest": 0.05, "blobs": 0.1}     # blobs: the share of albums in one-band leaves (2026-12-05, was of leaves)
 TINY = 5          # a cluster smaller than this is not counted toward the leaf target
 
 
@@ -33,21 +33,24 @@ def album_graph(data, name, k) -> ig.Graph:
     return g.simplify(multiple=True, loops=True, combine_edges="sum")       # i→j and j→i become one edge, their weights summed
 
 
-def next_gamma(points, target) -> float:
+def next_gamma(points, target):
     """The next log10 γ to try, from the (log10 γ, clusters) tried so far: the count grows with γ about as a power, so
     interpolate log count against log γ between the nearest tries either side of the target, kept inside the bracket;
-    with one side only, step on (along the slope seen, at most 100 times); with one try, 100 times toward the target."""
+    with one side only, step on (along the slope seen, at most 100 times); with one try, 100 times toward the target.
+    None when there is nowhere to go: the count did not move between the last two tries, or γ is at 1e-4 or 1e4."""
+    if len(points) >= 2 and points[-1][1] == points[-2][1]: return None
     lt = math.log(target); below = [(x, n) for x, n in points if n < target]; above = [(x, n) for x, n in points if n >= target]
     if below and above:
         (x0, n0), (x1, n1) = max(below), min(above)
         t = (lt - math.log(max(n0, 1))) / (math.log(n1) - math.log(max(n0, 1)))
         return x0 + min(max(t, 0.1), 0.9) * (x1 - x0)
-    if len(points) == 1: return points[0][0] + (2.0 if below else -2.0)
+    inside = lambda x: None if any(abs(x - p) < 1e-9 for p, _ in points) else x
+    if len(points) == 1: return inside(max(min(points[0][0] + (2.0 if below else -2.0), 4.0), -4.0))
     (xa, na), (xb, nb) = sorted(points)[-2:] if below else sorted(points)[:2]
     slope = (math.log(max(nb, 1)) - math.log(max(na, 1))) / (xb - xa) if xb != xa else 0
     edge = xb if below else xa; n_edge = nb if below else na
     step = (lt - math.log(max(n_edge, 1))) / slope if slope > 0 else (2.0 if below else -2.0)
-    return edge + max(min(step, 2.0), -2.0)
+    return inside(max(min(edge + max(min(step, 2.0), -2.0), 4.0), -4.0))
 
 
 def leiden(g: ig.Graph, target: int, tries: int = 24):
@@ -62,6 +65,7 @@ def leiden(g: ig.Graph, target: int, tries: int = 24):
         if best is None or abs(n - target) < abs(best[0] - target): best = (n, m)
         if abs(n - target) <= 0.1 * target: break
         points.append((x, n)); x = next_gamma(points, target)
+        if x is None: break
     return best[1]
 
 
@@ -126,22 +130,28 @@ def run(cfg, data, out, sample="a", rules=None) -> dict:
         else:
             leaf = leiden(g, cfg["leaves"]); os.makedirs(ld, exist_ok=True)
             np.save(lf + ".tmp.npy", leaf); os.replace(lf + ".tmp.npy", lf)
-        h = contract(g, leaf)
+        # An album with no edge (no co-buyer among the training fans, or a model that never knew it) is in no leaf: as a
+        # leaf of one it would stand alone at every level of the tree. Its purchases are left out of the fans' counts.
+        placed = np.asarray(g.degree()) > 0; raw = leaf
+        leaf = np.full(len(raw), -1, np.int64); leaf[placed] = np.unique(raw[placed], return_inverse=True)[1]
+        h = contract(g.induced_subgraph(np.flatnonzero(placed)), leaf[placed])
         parent = tree_leiden(h, cfg.get("top", 12)) if cfg["tree"] == "leiden" else tree_linkage(h, cfg.get("flat", 2.0))
         print(f"tree {cfg['tree']} over {h.vcount():,} leaves done", flush=True)
         al = np.load(os.path.join(data, "albums.npz")); L = h.vcount()
-        tree = Tree(parent, np.bincount(leaf, weights=al["buyers"], minlength=L))
+        tree = Tree(parent, np.bincount(leaf[placed], weights=al["buyers"][placed], minlength=L))
+        on = lambda albums: leaf[albums][leaf[albums] >= 0]
         fz = np.load(os.path.join(data, f"fans-{sample}.npz"))
         lifts, sizes = [], []
         for i in range(len(fz["hist_ptr"]) - 1):
-            hist = np.bincount(leaf[fz["hist"][fz["hist_ptr"][i]:fz["hist_ptr"][i + 1]]], minlength=L)
-            fut = leaf[fz["fut"][fz["fut_ptr"][i]:fz["fut_ptr"][i + 1]]]
+            hist = np.bincount(on(fz["hist"][fz["hist_ptr"][i]:fz["hist_ptr"][i + 1]]), minlength=L)
+            fut = on(fz["fut"][fz["fut_ptr"][i]:fz["fut_ptr"][i + 1]])
             if not len(fut) or not hist.sum(): continue
             nodes = cut(tree, hist); sizes.append(len(nodes)); lifts.append(lift(tree, nodes, hist, fut))
-        ph = np.bincount(leaf[fz["person"]], minlength=L); pn = cut(tree, ph)
-        size = np.bincount(leaf)
-        stats = {"cfg": cfg, "sample": sample, "leaves": int((size >= TINY).sum()), "tiny": int((size < TINY).sum()),
-                 "nodes": int(len(parent)), "largest": largest_share(leaf), "blobs": blob_share(leaf, al["band"]),
+        ph = np.bincount(on(fz["person"]), minlength=L); pn = cut(tree, ph)
+        size = np.bincount(leaf[placed])
+        stats = {"cfg": cfg, "sample": sample, "leaves": int((size >= TINY).sum()), "tiny": int((size < TINY).sum()), "unplaced": int((~placed).sum()),
+                 "nodes": int(len(parent)), "largest": largest_share(leaf[placed]), "blobs": blob_albums(leaf[placed], al["band"][placed]),
+                 "blob_leaves": blob_share(leaf[placed], al["band"][placed]),
                  "lift": float(np.mean(lifts)) if lifts else 0.0, "fans": len(lifts), "cut_size": float(np.mean(sizes)) if sizes else 0.0,
                  "person": {"nodes": [int(x) for x in pn], "counts": [int(tree.totals(ph)[x]) for x in pn]},
                  "seconds": round(time.time() - t0, 1)}

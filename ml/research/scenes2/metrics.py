@@ -25,14 +25,25 @@ def lift(tree: Tree, nodes, hist, future_leaves, a: float = 1.0) -> float:
     return float(np.mean(out))
 
 
-def blob_share(leaf_of_album, band_of_album, least: int = 10, over: float = 0.5) -> float:
-    """The share of leaves (of at least `least` albums) whose one band holds more than `over` of them."""
+def _blobs(leaf_of_album, band_of_album, least, over):
     leaf = np.asarray(leaf_of_album); band = np.asarray(band_of_album)
     size = np.bincount(leaf)
     pairs, cnt = np.unique(np.stack([leaf, band]), axis=1, return_counts=True)
     top = np.zeros(len(size)); np.maximum.at(top, pairs[0], cnt)
     big = size >= least
-    return float(((top > over * size) & big).sum() / max(big.sum(), 1))
+    return size, big, (top > over * size) & big
+
+
+def blob_share(leaf_of_album, band_of_album, least: int = 10, over: float = 0.5) -> float:
+    """The share of leaves (of at least `least` albums) whose one band holds more than `over` of them."""
+    _, big, blob = _blobs(leaf_of_album, band_of_album, least, over)
+    return float(blob.sum() / max(big.sum(), 1))
+
+
+def blob_albums(leaf_of_album, band_of_album, least: int = 10, over: float = 0.5) -> float:
+    """The share of albums that sit in such a leaf: the kill rule's measure (a one-band leaf of 20 albums costs little)."""
+    size, _, blob = _blobs(leaf_of_album, band_of_album, least, over)
+    return float(size[blob].sum() / max(size.sum(), 1))
 
 
 def largest_share(leaf_of_album) -> float:

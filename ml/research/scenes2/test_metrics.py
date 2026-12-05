@@ -5,7 +5,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from cut import Tree  # noqa: E402
-from metrics import lift, blob_share, largest_share, best_match, kept  # noqa: E402
+from metrics import lift, blob_share, blob_albums, largest_share, best_match, kept  # noqa: E402
 
 # Two top scenes (4, 5) over four leaves; everyone's purchases spread evenly.
 T = Tree(np.array([4, 4, 5, 5, -1, -1]), np.array([100, 100, 100, 100]))
@@ -25,6 +25,9 @@ assert math.isclose(lift(T, [4, 5], np.array([5, 5, 5, 5]), np.array([0, 2]), a=
 leaf = np.array([0, 0, 0, 0, 1, 1, 1, 1, 2, 2])
 band = np.array([7, 7, 7, 8, 1, 2, 3, 4, 9, 9])
 assert blob_share(leaf, band, least=4) == 0.5            # leaf 0 is one band's (3 of 4); leaf 1 is not; leaf 2 is too small to count
+# ... and by albums: the share of all albums that sit in such a leaf (leaf 0's 4 of 10). Many small one-band leaves
+# hold few albums; the first real arm had 41% of its leaves so and few of its albums.
+assert blob_albums(leaf, band, least=4) == 0.4
 
 # 3. The largest leaf's share of albums.
 assert largest_share(leaf) == 0.4

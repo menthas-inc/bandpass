@@ -72,4 +72,19 @@ import subprocess  # noqa: E402
 out3 = tempfile.mkdtemp()
 subprocess.run([sys.executable, arm.__file__, json.dumps(cfg), d, out3, "a", json.dumps(RULES)], check=True, capture_output=True)
 assert json.load(open(os.path.join(out3, arm.key(cfg, "a"), "result.json")))["lift"] == r["lift"]
+# 9. An album with no edge at all (no co-buyer among the training fans) is placed in no leaf (-1) and counted apart,
+#    instead of standing as a scene of one at every level of the tree (the first real arm: 1,327 of them).
+d2 = tempfile.mkdtemp()
+np.savez(os.path.join(d2, "graph-co.npz"), nbr=np.vstack([nbr, np.full((1, nbr.shape[1]), -1, np.int32)]), w=np.vstack([w, np.zeros((1, w.shape[1]), np.float32)]))
+np.savez(os.path.join(d2, "albums.npz"), id=np.arange(n + 1) + 1000, band=np.arange(n + 1) // 3, buyers=np.full(n + 1, 10))
+z = dict(np.load(os.path.join(d, "fans-a.npz"))); z["fut"] = z["fut"].copy(); z["fut"][0] = n                       # one future purchase lands on it
+np.savez(os.path.join(d2, "fans-a.npz"), **z)
+out4 = tempfile.mkdtemp(); r9 = arm.run(cfg, d2, out4, sample="a", rules=RULES)
+leaf9 = np.load(os.path.join(out4, arm.key(cfg, "a"), "tree.npz"))["leaf"]
+assert leaf9[n] == -1 and r9["unplaced"] == 1 and r9["leaves"] == r["leaves"] and r9["kill"] == [], r9
+# 10. The search stops where the count no longer moves (the leaf graph's tree step ran γ down to 1e-42 at 1,330), and
+#     stays inside 1e-4 to 1e4.
+assert arm.next_gamma([(0.0, 1775), (-2.0, 1433), (-4.0, 1330)], 384) is None          # at the edge: nowhere left to go
+assert arm.next_gamma([(0.0, 1330), (-2.0, 1330)], 384) is None                         # flat: γ does nothing here
+assert arm.next_gamma([(3.0, 10)], 1000) == 4.0
 print("arm: all passed")

@@ -41,3 +41,27 @@ green, the origin check's removal caught. Live in the built-in browser on a demo
 key saved and read back from the file; a press of the player's play moved the keyboard into Bandcamp's frame and the
 page took it back, the album kept playing while an answer was given (the first build reloaded the player at every
 answer, fixed). Not built: the "pick an arm" question (Round C's third), added when the sets are written.
+
+## 2026-12-05 · task 4 and the first arm: data built, three fixes before Round A
+
+Data (`app.py::data_build`, v23, models `t-20261203-951d3fda` as a and `t-20261205-a0af554e` as b, about 15 minutes):
+880,811 albums (median 14 buyers, 522,909 under 20; label known on 18%); co-purchase at 50 with 1,327 albums with no
+co-buyer among the training fans (6,892 thirty days earlier); near-a with 57,347 albums the older model did not know,
+near-b complete; two samples of 2,000 validation fans (median 85 purchases before the cutoff, 3 to 4 in the 30 days
+after, about 15,500 in all each); the person's 1,438 albums. The combined graph first dropped the co-purchase row of
+every thin album near-a did not know (56,689 empty rows); fixed, 432 now.
+
+The first arm (co at 25, 1,000 leaves, Leiden tree), 38 minutes: Leiden takes about ten minutes a run on the whole
+graph. It was killed once by Modal (the heartbeat starved while Leiden held the interpreter); arms now run in a child
+process. Its result, not a finding (the tree was flat): lift 0.129, cut size 2.1, largest leaf 4.0%, 41% of leaves one
+band's. Three changes before Round A, none tuned on its lift:
+- an album with no edge is in no leaf (`unplaced`), instead of a leaf of one at every level of the tree;
+- the resolution search stops where the count no longer moves and stays within 1e-4 to 1e4 (the tree step had run γ to
+  1e-42 and merged every connected leaf into one node);
+- the band-blob kill is the share of *albums* in leaves one band holds over half of, over 10% (it was the share of
+  leaves: most of those 41% are one-band leaves of 10 to 50 albums, a real thing that costs little). Both are reported.
+
+Bar for Round A (written before it runs): rank the 30 arms by mean lift on sample a among those no kill rule takes
+(fewer than 300 leaves, a largest leaf over 5% of albums, over 10% of albums in one-band leaves); the top quarter
+(8) go on to Round B. The round is dead if no arm passes the kill rules, or if the best lift is under 0.1 (a cut that
+predicts the next purchases barely better than everyone's spread).
