@@ -2,6 +2,7 @@
 scenes2/data/<build>/; every arm reads it and keeps its result under scenes2/runs/<build>/, so an arm a container lost is
 run again from its kept leaves at most, and an arm already done costs one file read.
 
+    uvx modal run --detach ml/research/scenes2/app.py::data_build --release v23 --model-a <run> --model-b <run>    task 4, once
     uvx modal run ml/research/scenes2/app.py::round_a --build <b> --line <$>          Round A, the 30 arms, sample a
     uvx modal run ml/research/scenes2/app.py::again --build <b> --keep rounds/A.json --sample b --line <$>    the next round on the kept arms
 
@@ -14,15 +15,36 @@ import modal
 HERE = Path(__file__).resolve().parent
 VOL = "/vol"
 vol = modal.Volume.from_name("bandpass-research", create_if_missing=True)
+# The jobs' own volume, for the release and the weekly models as the jobs keep them: mounted read-only, never written.
+keep = modal.Volume.from_name("bandpass-keep", version=2).with_mount_options(read_only=True)
 app = modal.App("bandpass-scenes2")
 # The versions the unit tests ran under (LOG.md, task 3).
 image = (modal.Image.debian_slim(python_version="3.12")
-         .pip_install("numpy==2.5.4", "scipy==1.18.1", "igraph==1.0.0", "leidenalg==0.12.0")
-         .env({"PYTHONUNBUFFERED": "1"})
+         .pip_install("numpy==2.5.4", "scipy==1.18.1", "igraph==1.0.0", "leidenalg==0.12.0", "pandas", "pyarrow")
+         .env({"PYTHONUNBUFFERED": "1", "CG_DATA": "/app/cg/data.py"})
+         .add_local_file(HERE.parent.parent / "cg" / "data.py", "/app/cg/data.py")
          .add_local_dir(HERE, "/app/scenes2", ignore=["__pycache__", "rounds", "test_*.py", "*.md"]))
 
 GRAPHS = [("co", 25), ("co", 50), ("near-a", 25), ("near-a", 100), ("both", 50)]
 ROUND_A = [{"graph": g, "k": k, "leaves": n, "tree": t} for g, k in GRAPHS for n in (1000, 3000, 10_000) for t in ("leiden", "linkage")]
+
+
+# Task 4: built once, a piece at a time; a container taken back starts from the pieces it left.
+@app.function(image=image, volumes={VOL: vol, "/keep": keep}, cpu=8, memory=(32_768, 98_304), timeout=6 * 3600, retries=2)
+def data(release: str, model_a: str, model_b: str, build: str) -> dict:
+    import sys
+    sys.path.insert(0, "/app/scenes2")
+    import data as d
+    vol.reload()
+    out = f"{VOL}/scenes2/data/{build}"
+    try: return d.build(f"/keep/dataset/{release}", f"/keep/cg/{model_a}", f"/keep/cg/{model_b}", out)
+    finally: vol.commit()
+
+
+@app.local_entrypoint()
+def data_build(release: str, model_a: str, model_b: str, build: str = ""):
+    r = data.remote(release, model_a, model_b, build or release)
+    print(json.dumps({"built": r["built"], **{k: v for k, v in r["manifest"].items() if k != "pieces"}}, indent=1))
 
 
 # An arm is short and keeps what it makes: a container taken back starts it again, twice at most.
