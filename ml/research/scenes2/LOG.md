@@ -19,3 +19,12 @@ On a planted catalogue of 3 genres by 2 scenes (900 albums), both builders find 
 them into the three genres, the Leiden tree stops at its `top` of 12 and puts all six under the root; mean lift 1.67 for
 both (fans who live in one scene). Leaf count is counted over clusters of 5 or more albums on a large graph. Not yet
 run on real data: task 4 builds it after the night of 2026-12-06.
+
+## 2026-12-05 · task 5: the halving driver and the Modal app
+
+`halving.py` (the top quarter by lift among the arms no kill rule broke, at least one; a round reads the month's
+metered spend first and does not start at its line or when the spend cannot be read; test red, then green, the kill
+filter's removal caught) and `app.py` (`bandpass-scenes2`: one function an arm, 4 cores, two retries, kept results on
+the research Volume; the first arm of each set of leaves runs before the rest so no two containers make the same
+leaves; `round_a`, `again`, `first`). The app loads and lists Round A's 30 arms; it has not run on Modal: it waits for
+task 4's data.
