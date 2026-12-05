@@ -9,6 +9,12 @@ export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
+## Play internal testing
+
+Testers install from Play's internal track (app "Bandpass" under your developer account; Play signs with its own key, `release.jks` is the upload key). Join link: <the internal track's join link>. Testers are the "Bandpass testers" email list.
+
+To release: raise `versionCode` in `app/build.gradle.kts` (Play refuses a code it has seen), then `./gradlew bundleRelease` and upload `app/build/outputs/bundle/release/app-release.aab` as a new release on Test and release, Internal testing. A tester's sync needs their own server token.
+
 ## A copy of the phone's data
 
 The daily app (`dev.bandpass`) is a release build, so adb cannot read its data, and Android's own backup is off. To copy it to the Mac (the database and the settings; never the WebView folder, which holds the Bandcamp session):
