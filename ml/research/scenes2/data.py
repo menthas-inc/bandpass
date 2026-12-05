@@ -13,8 +13,8 @@ and their future in the days after it. The person's whole collection is kept apa
   collection) (v1's scenes), as of T and 30 days earlier.
 - `graph-near-a`, `graph-near-b`: each model's 100 nearest (near.bin), on these rows; an album a model did not know has
   none. near.bin keeps no scores: every edge weighs 1.
-- `graph-both`: co-purchase, and for an album with under `both_under` buyers its `near-a` row instead, at the median
-  co-purchase weight.
+- `graph-both`: co-purchase, and for an album with under `both_under` buyers its `near-a` row instead (where near-a
+  has one), at the median co-purchase weight.
 - `fans-a`, `fans-b`: two disjoint samples of validation fans (hist and fut as album rows), the person in both."""
 from __future__ import annotations
 import hashlib, json, os
@@ -101,7 +101,7 @@ def build(release, model_a, model_b, out, k_co=50, days=30, fans=2000, min_hist=
 
     def both():
         c, a = np.load(os.path.join(out, "graph-co.npz")), np.load(os.path.join(out, "graph-near-a.npz"))
-        nbr, w = c["nbr"].copy(), c["w"].copy(); thin = cat.count[rows] < both_under
+        nbr, w = c["nbr"].copy(), c["w"].copy(); thin = (cat.count[rows] < both_under) & (a["nbr"][:, 0] >= 0)     # an album near-a never knew keeps its co-purchase row
         nbr[thin] = a["nbr"][thin, :k_co]; w[thin] = float(np.median(c["w"][c["nbr"] >= 0])) * (a["nbr"][thin, :k_co] >= 0)
         return {"nbr": nbr, "w": w}
 

@@ -41,6 +41,7 @@ def leiden(g: ig.Graph, target: int, tries: int = 24):
         gamma = 10 ** ((lo + hi) / 2)
         m = np.array(la.find_partition(g, la.RBConfigurationVertexPartition, weights="weight", resolution_parameter=gamma, seed=0).membership)
         n = int((np.bincount(m) >= small).sum())
+        print(f"leiden nodes {g.vcount():,} gamma {gamma:.4g} clusters {n:,} (target {target:,})", flush=True)
         if best is None or abs(n - target) < abs(best[0] - target): best = (n, m)
         if abs(n - target) <= 0.1 * target: break
         if n < target: lo = (lo + hi) / 2
@@ -111,6 +112,7 @@ def run(cfg, data, out, sample="a", rules=None) -> dict:
             np.save(lf + ".tmp.npy", leaf); os.replace(lf + ".tmp.npy", lf)
         h = contract(g, leaf)
         parent = tree_leiden(h, cfg.get("top", 12)) if cfg["tree"] == "leiden" else tree_linkage(h, cfg.get("flat", 2.0))
+        print(f"tree {cfg['tree']} over {h.vcount():,} leaves done", flush=True)
         al = np.load(os.path.join(data, "albums.npz")); L = h.vcount()
         tree = Tree(parent, np.bincount(leaf, weights=al["buyers"], minlength=L))
         fz = np.load(os.path.join(data, f"fans-{sample}.npz"))

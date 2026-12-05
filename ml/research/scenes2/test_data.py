@@ -76,4 +76,9 @@ assert r2["built"] == [] and json.load(open(os.path.join(out, "manifest.json")))
 os.remove(os.path.join(out, "graph-both.npz"))
 r3 = S.build(rel, ma, mb, out, **cfg)
 assert r3["built"] == ["graph-both"] and json.load(open(os.path.join(out, "manifest.json")))["pieces"] == man["pieces"], r3
+# 6. "both": a thin album takes its near-a row, but one the older model did not know (40) keeps its co-purchase row.
+out2 = os.path.join(d, "out2"); S.build(rel, ma, mb, out2, **{**cfg, "both_under": 10**6})
+b2, c2 = np.load(os.path.join(out2, "graph-both.npz")), np.load(os.path.join(out2, "graph-co.npz"))
+assert (b2["nbr"][i40] == c2["nbr"][i40]).all() and (b2["nbr"][i40] >= 0).any(), b2["nbr"][i40]
+assert (b2["nbr"][0][:5] == na["nbr"][0][:5]).all()
 print("data: all passed")

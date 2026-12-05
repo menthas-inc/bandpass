@@ -47,6 +47,28 @@ def data_build(release: str, model_a: str, model_b: str, build: str = ""):
     print(json.dumps({"built": r["built"], **{k: v for k, v in r["manifest"].items() if k != "pieces"}}, indent=1))
 
 
+@app.function(image=image, volumes={VOL: vol}, memory=16_384, timeout=900)
+def look(build: str) -> dict:
+    """The built data read back: what each piece holds, in numbers."""
+    import numpy as np
+    d = f"{VOL}/scenes2/data/{build}"; out = {"manifest": json.load(open(f"{d}/manifest.json"))}
+    al = np.load(f"{d}/albums.npz"); out["albums"] = {"n": len(al["id"]), "buyers_median": float(np.median(al["buyers"])), "under_20": int((al["buyers"] < 20).sum()),
+                                                     "band_known": float((al["band"] > 0).mean()), "label_known": float((al["label"] > 0).mean())}
+    for g in ("co", "co-30", "near-a", "near-b", "both"):
+        z = np.load(f"{d}/graph-{g}.npz"); has = (z["nbr"] >= 0).sum(1)
+        out[g] = {"k": z["nbr"].shape[1], "rows_with_none": int((has == 0).sum()), "median_neighbours": float(np.median(has)), "w_median": float(np.median(z["w"][z["nbr"] >= 0]))}
+    for s in ("a", "b"):
+        z = np.load(f"{d}/fans-{s}.npz")
+        out[f"fans-{s}"] = {"fans": len(z["fan"]), "hist_median": float(np.median(np.diff(z["hist_ptr"]))), "fut_median": float(np.median(np.diff(z["fut_ptr"]))),
+                            "fut_total": int(len(z["fut"])), "person": int(len(z["person"]))}
+    return out
+
+
+@app.local_entrypoint()
+def look_at(build: str):
+    print(json.dumps(look.remote(build), indent=1))
+
+
 # An arm is short and keeps what it makes: a container taken back starts it again, twice at most.
 @app.function(image=image, volumes={VOL: vol}, cpu=4, memory=(16_384, 65_536), timeout=2 * 3600, retries=2, max_containers=8)
 def arm(cfg: dict, build: str, sample: str) -> dict:
