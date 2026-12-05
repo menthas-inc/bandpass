@@ -1,0 +1,62 @@
+"""The arm runner (task 3) on a planted graph. Run:
+uv run --no-project --python 3.12 --with numpy==2.5.4 --with scipy==1.18.1 --with igraph==1.0.0 --with leidenalg==0.12.0 python ml/research/scenes2/test_arm.py"""
+import json, os, sys, tempfile, time
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import arm  # noqa: E402
+from metrics import best_match  # noqa: E402
+
+rng = np.random.default_rng(0)
+G, S, N = 3, 2, 150                          # 3 genres, 2 scenes each, 150 albums a scene
+n = G * S * N
+scene = np.repeat(np.arange(G * S), N); genre = scene // S
+
+
+def knn(k=20):
+    """Each album's k nearest: mostly its scene, some its genre, a few anywhere."""
+    nbr = np.empty((n, k), np.int32); w = np.empty((n, k), np.float32)
+    for i in range(n):
+        same = np.flatnonzero(scene == scene[i]); gen = np.flatnonzero((genre == genre[i]) & (scene != scene[i])); anyw = np.arange(n)
+        pick = np.concatenate([rng.choice(same[same != i], 14, replace=False), rng.choice(gen, 5, replace=False), rng.choice(anyw[anyw != i], 1)])
+        nbr[i] = pick; w[i] = np.concatenate([np.full(14, 0.9), np.full(5, 0.5), np.full(1, 0.1)])
+    return nbr, w
+
+
+d = tempfile.mkdtemp(); out = tempfile.mkdtemp()
+nbr, w = knn()
+np.savez(os.path.join(d, "graph-co.npz"), nbr=nbr, w=w)
+np.savez(os.path.join(d, "albums.npz"), id=np.arange(n) + 1000, band=np.arange(n) // 3, buyers=np.full(n, 10))
+# Fans: each lives in one scene (history and future), a few strays elsewhere; the person lives in scenes 0 and 3.
+hist, fut = [], []
+for f in range(300):
+    s = f % (G * S); home = np.flatnonzero(scene == s)
+    hist.append(np.concatenate([rng.choice(home, 20), rng.choice(n, 2)])); fut.append(rng.choice(home, 3))
+ptr = lambda xs: np.concatenate([[0], np.cumsum([len(x) for x in xs])])
+person = np.concatenate([rng.choice(np.flatnonzero(scene == 0), 60), rng.choice(np.flatnonzero(scene == 3), 30)])
+np.savez(os.path.join(d, "fans-a.npz"), hist_ptr=ptr(hist), hist=np.concatenate(hist), fut_ptr=ptr(fut), fut=np.concatenate(fut), person=person)
+
+cfg = {"graph": "co", "k": 20, "leaves": 6, "tree": "leiden"}
+RULES = {"min_leaves": 3, "largest": 0.5, "blobs": 0.1}     # the real rules are for a catalogue, not 900 albums
+t0 = time.time(); r = arm.run(cfg, d, out, sample="a", rules=RULES)
+leaf = np.load(os.path.join(out, arm.key(cfg, "a"), "tree.npz"))["leaf"]
+
+# 1. The leaves find the planted scenes.
+assert np.median(best_match(scene, leaf)) >= 0.9, best_match(scene, leaf)
+# 2. The tree joins scenes of a genre: the person's two scenes are in different genres, so their cut keeps them apart.
+assert r["leaves"] >= 5 and r["kill"] == [], r
+assert len(r["person"]["nodes"]) >= 2, r["person"]
+# 3. Fans who live in one scene: their cut predicts their next purchases far better than everyone's spread.
+assert r["lift"] > 1.0, r["lift"]
+# 4. The result is on disk under the arm's key, and a second call with the same arm does nothing.
+assert json.load(open(os.path.join(out, arm.key(cfg, "a"), "result.json")))["lift"] == r["lift"]
+r2 = arm.run(cfg, os.path.join(d, "gone"), out, sample="a", rules=RULES)     # no data: only the kept result can answer
+assert r2 == r
+# 5. The other tree builder runs on the same leaves (kept once a graph and a resolution) and also passes.
+r3 = arm.run({**cfg, "tree": "linkage"}, d, out, sample="a", rules=RULES)
+assert r3["kill"] == [] and r3["lift"] > 1.0, r3
+assert os.path.exists(os.path.join(out, "leaves", arm.leaves_key(cfg)))
+# 6. The real rules kill this toy catalogue (six leaves, each a sixth of it), and say why.
+r4 = arm.run({**cfg, "tree": "linkage"}, d, tempfile.mkdtemp(), sample="a")
+assert "too few leaves" in r4["kill"] and "largest leaf" in r4["kill"], r4["kill"]
+print("arm: all passed")
