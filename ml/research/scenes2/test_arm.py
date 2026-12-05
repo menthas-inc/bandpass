@@ -59,4 +59,11 @@ assert os.path.exists(os.path.join(out, "leaves", arm.leaves_key(cfg)))
 # 6. The real rules kill this toy catalogue (six leaves, each a sixth of it), and say why.
 r4 = arm.run({**cfg, "tree": "linkage"}, d, tempfile.mkdtemp(), sample="a")
 assert "too few leaves" in r4["kill"] and "largest leaf" in r4["kill"], r4["kill"]
+# 7. The resolution search interpolates count against γ in log-log, inside the bracket: from 602 clusters at γ 1 and
+#    6,790 at γ 100 (the first real arm, 2026-12-05) the next try for 1,000 is near γ 2.6, not halfway at γ 10.
+import math  # noqa: E402
+nxt = arm.next_gamma([(0.0, 602), (2.0, 6790)], 1000)
+assert abs(nxt - math.log10(2.62)) < 0.05, nxt
+assert arm.next_gamma([(0.0, 602)], 1000) == 2.0 and arm.next_gamma([(0.0, 5000)], 1000) == -2.0   # one point: a step of 100 toward it
+assert 2.0 < arm.next_gamma([(0.0, 10), (2.0, 20)], 1000) <= 4.0                                    # both below: on past the higher, within one step
 print("arm: all passed")

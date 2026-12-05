@@ -69,8 +69,10 @@ def look_at(build: str):
     print(json.dumps(look.remote(build), indent=1))
 
 
-# An arm is short and keeps what it makes: a container taken back starts it again, twice at most.
-@app.function(image=image, volumes={VOL: vol}, cpu=4, memory=(16_384, 65_536), timeout=2 * 3600, retries=2, max_containers=8)
+# An arm is short and keeps what it makes: a container taken back starts it again, twice at most. One core: Leiden and the
+# linkage use one (the first arm, 2026-12-05: about ten minutes a Leiden run on the 880 thousand albums); 15 at once, so
+# every set of leaves of a round is made side by side.
+@app.function(image=image, volumes={VOL: vol}, cpu=1, memory=(16_384, 65_536), timeout=3 * 3600, retries=2, max_containers=15)
 def arm(cfg: dict, build: str, sample: str) -> dict:
     import sys
     sys.path.insert(0, "/app/scenes2")

@@ -9,7 +9,7 @@ its measures out, kept on disk under the arm's key so a rerun (or a restarted Mo
 - Measures: the mean lift of each sample fan's cut over their future purchases, the person's cut, the kill rules'
   inputs. `rules` decide the kill at return time and are not part of the key."""
 from __future__ import annotations
-import hashlib, heapq, json, os, time
+import hashlib, heapq, json, math, os, time
 import numpy as np
 import igraph as ig
 import leidenalg as la
@@ -33,20 +33,36 @@ def album_graph(data, name, k) -> ig.Graph:
     return g.simplify(multiple=True, loops=True, combine_edges="sum")       # i→j and j→i become one edge, their weights summed
 
 
+def next_gamma(points, target) -> float:
+    """The next log10 γ to try, from the (log10 γ, clusters) tried so far: the count grows with γ about as a power, so
+    interpolate log count against log γ between the nearest tries either side of the target, kept inside the bracket;
+    with one side only, step on (along the slope seen, at most 100 times); with one try, 100 times toward the target."""
+    lt = math.log(target); below = [(x, n) for x, n in points if n < target]; above = [(x, n) for x, n in points if n >= target]
+    if below and above:
+        (x0, n0), (x1, n1) = max(below), min(above)
+        t = (lt - math.log(max(n0, 1))) / (math.log(n1) - math.log(max(n0, 1)))
+        return x0 + min(max(t, 0.1), 0.9) * (x1 - x0)
+    if len(points) == 1: return points[0][0] + (2.0 if below else -2.0)
+    (xa, na), (xb, nb) = sorted(points)[-2:] if below else sorted(points)[:2]
+    slope = (math.log(max(nb, 1)) - math.log(max(na, 1))) / (xb - xa) if xb != xa else 0
+    edge = xb if below else xa; n_edge = nb if below else na
+    step = (lt - math.log(max(n_edge, 1))) / slope if slope > 0 else (2.0 if below else -2.0)
+    return edge + max(min(step, 2.0), -2.0)
+
+
 def leiden(g: ig.Graph, target: int, tries: int = 24):
     """The membership whose count of clusters (of at least TINY members) is nearest `target`, by bisection on log γ."""
-    lo, hi, best = -4.0, 4.0, None
+    best, points, x = None, [], 0.0
     small = TINY if g.vcount() > 50 * target else 1
     for _ in range(tries):
-        gamma = 10 ** ((lo + hi) / 2)
+        gamma = 10 ** x
         m = np.array(la.find_partition(g, la.RBConfigurationVertexPartition, weights="weight", resolution_parameter=gamma, seed=0).membership)
         n = int((np.bincount(m) >= small).sum())
         print(f"leiden nodes {g.vcount():,} gamma {gamma:.4g} clusters {n:,} (target {target:,})", flush=True)
         if best is None or abs(n - target) < abs(best[0] - target): best = (n, m)
         if abs(n - target) <= 0.1 * target: break
-        if n < target: lo = (lo + hi) / 2
-        else: hi = (lo + hi) / 2
-    return best[1]       # shortcut: up to 24 Leiden runs a resolution; warm-start from the last γ if leaves get slow on Modal
+        points.append((x, n)); x = next_gamma(points, target)
+    return best[1]
 
 
 def contract(g: ig.Graph, member) -> ig.Graph:
