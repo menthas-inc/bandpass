@@ -679,6 +679,8 @@ private fun App() {
                 )
             }
             composable("fans") {
+                // Spec 030: the fans come with the list, so this screen asks for it as For you's does (at most once a minute).
+                LaunchedEffect(Unit) { Bandpass.sync(context).list() }
                 dev.bandpass.ui.FansScreen(if (connected == null) emptyList() else fansLeft,
                     when {
                         connected == null -> "Connect to the Bandpass server in Settings to see fans to follow."
