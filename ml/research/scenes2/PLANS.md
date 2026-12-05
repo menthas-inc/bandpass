@@ -216,3 +216,131 @@ intrusion draws, and the churn numbers. Nothing ships from it.
 - (b) May names be written by an LLM, which sends album titles and artists to a third party? The proposal is no:
   names come from local log-odds plus the person's own renames.
 - (c) Radio early, as its own spec (D3 in the round-2 queue)?
+
+---
+
+# Round 2: the person's feedback (2026-12-05)
+
+**What they said, in short.**
+- "Fewer than ten" means the ten most relevant *to this user*, out of thousands that exist.
+- Plan A may be noisy, or make super clusters from too little data. It is easy to test, so test it, and let a measure
+  of fit choose how many.
+- Not every dimension of the vectors is relevant, and geometric clustering in many dimensions gets noisy. The algorithm
+  must cope with irrelevant dimensions and with the whole catalogue. It must also be hierarchical with uneven sizes:
+  jazz as one broad scene for someone who buys little of it, electronic broken into micro-scenes for someone who lives
+  there. The owner's signal can refine the clusters.
+- Names matter more than the sort: "show me their ambient purchases", not a black-box sort.
+- Plan B has the most potential. Keep it stable by re-finding last week's clusters in the new space, for instance with
+  a classifier learned from the defined clusters. Freezing or warm starts work, but are not recommended.
+- LLMs are fine; the descriptions and tags may be more use than the names.
+
+## The revised lead design: one global scene tree, cut per fan (B, with A's per-fan view)
+
+1. **Cluster a graph, not raw geometry.**
+   - The graph's edges are each album's 100 nearest from the model (`near`, about 0.9 million albums, about 87 million
+     edges), optionally merged with co-purchase lift.
+   - A nearest-neighbour graph keeps only local closeness. A dimension that carries nothing for taste barely moves
+     anyone's 100 nearest, and the popularity direction is already damped by training (W16) and by unit vectors.
+   - Graph community detection (Leiden) handles this size. v1 ran it on 178,000 albums with 25 neighbours each; at 0.9
+     million × 100 it is untested here and is the first thing the test job times.
+   - Albums without an id of their own join through their band's albums.
+2. **Hierarchical by construction, with uneven sizes.**
+   - Leiden at a fine resolution gives the leaves, perhaps a few thousand micro-scenes.
+   - Merging communities upward (as v1 did, or a Paris-style dendrogram) gives the tree: a big electronic subtree with
+     many leaves, a small jazz subtree with few.
+   - The tree is global and built once. A refit is a deliberate event, not a nightly one.
+3. **A fan's ten: the tree cut where *they* are specific.**
+   - Start at the top-level nodes that hold the fan's purchases. Split a node only where the fan's purchases inside it
+     spread over its children differently from everyone's, by a likelihood-ratio (or minimum description length) test
+     with enough purchases to pass it. Stop at ten.
+   - Someone with four jazz albums keeps "Jazz": nothing passes the test. Someone with 600 electronic albums gets
+     "Dub techno", "UK bass", "Minimal".
+   - This is the measure of fit choosing the number, per fan and per branch. A fan's own few points choose only *how
+     deep* to cut. They never define the clusters, which is what made Plan A noisy for small collections.
+4. **Names, descriptions and tags per node, once, globally.**
+   - Each node gets local log-odds of labels, bands and tags against its siblings, then an LLM description and a few
+     tags from its central albums and contrastive albums from its siblings.
+   - These are public catalogue names, made once for the tree and not per person; the person said LLMs are fine.
+   - The person renames and corrects the nodes they meet, and each correction is kept on the node (see 6).
+5. **Stability: labels carried by a classifier, as the person proposed.**
+   - The tree's labels live on album ids.
+   - When the weekly model changes the vectors, a classifier is fitted *in the new space* on last week's labels: the
+     albums that keep their place are its training data. It labels every album, new ones included.
+   - A leaf the new space can no longer separate shows up as low accuracy for that leaf, and is shown to the person
+     instead of being silently remapped.
+   - It is measured as per-leaf agreement with last week and churn of each fan's ten. Hennig's 0.75 is the bar.
+   - The classifier is the simplest that holds: a nearest-centroid or logistic layer over the unit vectors; label
+     propagation over `near` if that is not enough.
+6. **The person's signal refines the tree.**
+   - "This does not belong" becomes a cannot-link between the album and the node. "These two are one scene" becomes a
+     merge of two nodes.
+   - Both are applied to the tree's labels, and therefore to the classifier's training data the next week.
+   - They are kept local to the nodes they name and re-checked after each refit, since a random set of constraints can
+     hurt.
+7. **Use.**
+   - A stranger's page gets chips for my ten nodes: "show me their ambient purchases". The stranger's purchases map into
+     my cut by their leaves, and Your taste sorts inside a chip.
+   - Radio takes one node: its albums, by the shared radio design.
+   - Shared nodes make "this fan shares your Dub techno" possible later.
+
+**Plan A stays as the baseline** in the same test: each fan's own Ward clusters, against their cut of the global tree,
+judged by the same intrusion test and by the person's recognition.
+
+## Plan C, explained: what training the scenes into the model means
+
+Today the candidate model has two parts.
+- **The album side**: an album's vector is the sum of four learned tables (its id, band, label and genre).
+- **The fan side**: a transformer reads the fan's purchases (up to 256, each tagged with its age) and pools them into
+  one vector.
+
+Training hides a fan's latest cart and teaches the fan vector to score one of its albums above 16,384 random albums.
+Plan C changes that in up to three steps, each tested on its own.
+
+1. **Several fan vectors (multi-interest).**
+   - Instead of one pooled vector, k learned queries (k = 8, say) each attend over the fan's purchases and produce k
+     vectors. The towers already have this (`k > 1`, `ml/cg/model.py`).
+   - Training scores the hidden album by the best of the k (ComiRec, MIND). One vector learns your dub techno, another
+     your jazz, and a small taste is no longer averaged away.
+   - The known risk is collapse: all k learn the same thing. `ml/cg/run.py` already prints the diagnostic, the k
+     vectors' pairwise cosine and how often one wins everything.
+   - Test: one training, 74 minutes on a T4, about $1.50.
+2. **A codebook of scenes inside the model (prototypes).**
+   - Add K learned scene vectors, a few thousand of them. Each album gets a soft membership over them (a softmax of its
+     vector against the K), and an extra loss makes the membership sharp and the scenes evenly used.
+   - That loss is a balanced-assignment term of the SwAV kind, which stops every album choosing the same few scenes.
+   - Scenes become something the model is trained to keep separable, rather than something found afterwards in a space
+     trained for another job. A new album gets its scene from the model directly.
+   - A coarser level can tie each fine scene to one of a few dozen parents, which gives the tree.
+3. **Teaching it the named tree (supervised).**
+   - Once the design above has a tree the person has named and corrected, its leaf labels become a training target: an
+     extra head predicts an album's leaf.
+   - The model then holds the person's taxonomy, and their corrections become training signal. This is the strongest
+     form of the person's "learn a model that maps the vectors to clusters", built into the retrain itself rather than
+     fitted after it.
+
+What it would cost and risk:
+- A research round of the routine's kind: several arms at three seeds, scored on s2, the intrusion test and stability,
+  with the ranker only as a no-regression check. Perhaps $30 to $80 and two to three weeks. It needs the person's word
+  under D27.
+- It touches serving: one fan vector becomes k. `vectors.db`, `/taste` and the phone each need a "max over k".
+- Its scenes are only as nameable as what step 3 teaches it. Without a named tree to learn from, prototypes are
+  directions with no members, and their stability across retrains is the hardest of the three plans.
+
+**So Plan C is best read as the third stage of the lead design, not a rival.** Build the tree and its names (above),
+then teach the model the tree (C3), then several fan vectors (C1) if a single vector still blurs a fan's small tastes.
+
+## The order now
+
+1. **The global tree, cut per fan, carried by a classifier.**
+2. **Plan A, as its baseline**, in the same test.
+3. **Plan C**, as the model's later stage.
+
+**The test job.** One CPU job on Modal. It reads two `vectors.db`: the last night's before Saturday's training (2026-12-05) and the
+first night's after it (2026-12-06), so the two differ by exactly one retrain. It does five things:
+- builds the `near` graph and runs Leiden at three resolutions, timed;
+- builds the tree;
+- cuts it for the person;
+- prints the person's ten, with log-odds names and central albums;
+- fits the label classifier on the second week and reports per-leaf agreement and churn of the ten.
+
+Plan A's Ward clusters come out beside it. The LLM descriptions run only for the person's ten nodes in this first pass.
