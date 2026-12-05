@@ -35,6 +35,14 @@ class FansScreenTest {
         assertEquals(listOf(ann), opened)
     }
 
+    /** The person, 2026-12-05: "only cut to top 5"; a removed fan lets the sixth in. */
+    @Test fun fiveAtATime() {
+        val seven = (1..7).map { FanPick(it.toLong(), "u$it", "Fan $it", 1, 12, it * 10L) }
+        compose.setContent { FansScreen(seven, null, {}, {}, {}) }
+        compose.onNodeWithText("Fan 5").assertIsDisplayed()
+        compose.onNodeWithText("Fan 6").assertDoesNotExist()
+    }
+
     @Test fun noneSaysWhy() {
         compose.setContent { FansScreen(emptyList(), "Connect to the Bandpass server in Settings to see fans to follow.", {}, {}, {}) }
         compose.onNodeWithText("Connect to the Bandpass server in Settings to see fans to follow.").assertIsDisplayed()

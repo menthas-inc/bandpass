@@ -33,12 +33,16 @@ fun FansScreen(fans: List<FanPick>, none: String?, onBack: () -> Unit, onOpen: (
             Text("Fans to follow", style = t("screenTitle"), modifier = pad.semantics { heading() })
             if (fans.isEmpty()) Placeholder(none ?: "No fans to follow yet. The list is made every night.")
         }
-        items(fans, key = { it.fanId }) { f ->
+        // The person, 2026-12-05: five at a time; a removed fan lets the next one in.
+        items(fans.take(5), key = { it.fanId }) { f ->
             Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = sz("row")), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).defaultMinSize(minHeight = sz("row")).clickable(role = Role.Button) { onOpen(f) }.padding(start = 20.dp, top = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.Center) {
+                Row(Modifier.weight(1f).defaultMinSize(minHeight = sz("row")).clickable(role = Role.Button) { onOpen(f) }.padding(start = 20.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Art(imageUrl(f.imageId, 9), "chip", 48.dp)
+                Column(Modifier.padding(start = 12.dp), verticalArrangement = Arrangement.Center) {
                     Text(f.name, style = t("rowTitle"), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("@${f.username}", style = t("secondary"), color = Tide.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("Bought ${f.before} of yours first · ${f.perYear} a year", style = t("secondary"), color = Tide.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
                 }
                 IconAction(R.drawable.ic_close, "Remove ${f.name}", { onRemove(f) }, Modifier.padding(end = 8.dp))
             }

@@ -20,7 +20,7 @@ Following a fan is a feed source: their purchases appear in the fan's Bandcamp f
 - **AC-4 The server** serves the file as it does today (`GET /recs`, whole, its tag). Nothing new.
 - **AC-5 The phone** reads `fans` with the list: an entry of another shape is left out, the rest stand, and a `fans` of another shape costs only the fans (For you stands). At most 200. Kept on the phone with the list, so it is there offline.
 - **AC-6 Home.** The second row of home's top is Fans to follow beside Radio, both drawn as the list tiles above them: Fans to follow with three of the remaining fans' photos as its previews, Radio with a large dashed wave and nothing to press. The card says how many are left, or why there are none (not connected; no list yet).
-- **AC-7 The list.** One row a fan in the night's order: their name, `@username`, and "Bought N of yours first · M a year". A press opens `https://bandcamp.com/<username>` in Bandcamp's app or the browser. Remove takes the row off at once, with Undo on the line below; a removed fan is a Not for me of kind `fan`, synced to the server like the rest (021), and never shown again on any device, whatever the next night lists.
+- **AC-7 The list.** Five rows at a time, the first five not removed, in the night's order (the person, 2026-12-05: "only cut to top 5"); a row a fan: their photo, their name, `@username`, and "Bought N of yours first · M a year". A press opens `https://bandcamp.com/<username>` in Bandcamp's app or the browser. Remove takes the row off at once, with Undo on the line below; a removed fan is a Not for me of kind `fan`, synced to the server like the rest (021), and never shown again on any device, whatever the next night lists.
 
 ## Out of scope
 
