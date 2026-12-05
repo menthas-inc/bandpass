@@ -217,7 +217,7 @@ fun AlbumScreen(
                 Spacer(Modifier.width(8.dp))
                 albumHeart()
                 IconAction(R.drawable.ic_playlist_add, "Add album to a playlist", onAddAlbum)
-                if (onLike != null) LikePill(r.title, onLike)
+                if (onLike != null) MoreLikeIcon(r.title, onLike)
             }
         }
         items(r.tracks, key = { it.id }) { tr ->

@@ -91,9 +91,9 @@ private fun Selection.orderLabel() = if (reversed) order.backward else order.for
 fun FeedScreen(
     s: FeedState, heart: @Composable (FeedEntry.Row) -> Unit, playing: String?, starting: String?,
     onBack: () -> Unit, onRefresh: () -> Unit, onSelect: ((Selection) -> Selection) -> Unit, onRebuild: () -> Unit, onStop: () -> Unit,
-    onOpen: (FeedEntry.Row) -> Unit, onPlay: (FeedEntry.Row) -> Unit, onLoad: (FeedRun) -> Unit, onQueue: (FeedEntry.Row) -> Unit = {},
+    onOpen: (FeedEntry.Row) -> Unit, onPlay: (FeedEntry.Row) -> Unit, onLoad: (FeedRun) -> Unit, onShare: (FeedEntry.Row) -> Unit = {},
     onMarkHeard: (FeedEntry.Row) -> Unit = {}, onClearHidden: () -> Unit = {},
-    /** Spec 020: Like this on a row's long press; null with no token. */
+    /** Spec 020: More like this, the row's third control; null with no token. */
     onLike: ((FeedEntry.Row) -> Unit)? = null,
     onTasteRetry: () -> Unit = {},
 ) {
@@ -153,7 +153,7 @@ fun FeedScreen(
             when (e) {
                 is FeedEntry.Gap -> Text("Older stories not loaded · Load", style = t("secondary"), color = Tide.accent,
                     modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = sz("minTouch")).clickable(role = Role.Button) { onLoad(e.run) }.padding(horizontal = 20.dp, vertical = 14.dp))
-                is FeedEntry.Row -> FeedRowView(e, heart, playing == e.item.key, starting == e.item.key, onOpen, onPlay, onQueue, onMarkHeard, onLike)
+                is FeedEntry.Row -> FeedRowView(e, heart, playing == e.item.key, starting == e.item.key, onOpen, onPlay, onShare, onMarkHeard, onLike)
             }
         }
     }
@@ -208,22 +208,22 @@ internal fun Chip(name: String, count: Int, on: Boolean, onClick: () -> Unit) {
 }
 
 /** What a list row draws: a feed item, or a recommended album (spec 021). [line]: the story line, or the reason. */
-data class RowView(val key: String, val title: String, val artist: String, val artId: Long, val line: String, val avatars: List<String> = emptyList(), val heard: Boolean = false, val album: Boolean = true)
+data class RowView(val key: String, val title: String, val artist: String, val artId: Long, val line: String, val avatars: List<String> = emptyList(), val heard: Boolean = false)
 
 // The feed only knows album or track; the collection's lists also name subscriptions and packages.
 @Composable
-private fun FeedRowView(e: FeedEntry.Row, heart: @Composable (FeedEntry.Row) -> Unit, isPlaying: Boolean, isStarting: Boolean, onOpen: (FeedEntry.Row) -> Unit, onPlay: (FeedEntry.Row) -> Unit, onQueue: (FeedEntry.Row) -> Unit, onMarkHeard: (FeedEntry.Row) -> Unit = {}, onLike: ((FeedEntry.Row) -> Unit)? = null) =
-    ListRow(RowView(e.item.key, e.item.title, e.item.artist, e.item.artId, (if (e.item.type == "a") "Album · " else "Track · ") + e.line.text, e.line.avatars, e.heard, e.item.type == "a"),
-        { heart(e) }, isPlaying, isStarting, { onOpen(e) }, { onPlay(e) }, { onQueue(e) }, { onMarkHeard(e) }, onLike = onLike?.let { { it(e) } })
+private fun FeedRowView(e: FeedEntry.Row, heart: @Composable (FeedEntry.Row) -> Unit, isPlaying: Boolean, isStarting: Boolean, onOpen: (FeedEntry.Row) -> Unit, onPlay: (FeedEntry.Row) -> Unit, onShare: (FeedEntry.Row) -> Unit, onMarkHeard: (FeedEntry.Row) -> Unit = {}, onLike: ((FeedEntry.Row) -> Unit)? = null) =
+    ListRow(RowView(e.item.key, e.item.title, e.item.artist, e.item.artId, (if (e.item.type == "a") "Album · " else "Track · ") + e.line.text, e.line.avatars, e.heard),
+        { heart(e) }, isPlaying, isStarting, { onOpen(e) }, { onPlay(e) }, { onShare(e) }, { onMarkHeard(e) }, onLike = onLike?.let { { it(e) } })
 
 /** The row of frame 05, for the feed and for a list of recommendations. [actions]: what a screen reader is offered by name on the row, beside its own press. */
 @Composable
 internal fun ListRow(
-    r: RowView, heart: @Composable () -> Unit, isPlaying: Boolean, isStarting: Boolean, onOpen: () -> Unit, onPlay: () -> Unit, onQueue: () -> Unit, onMarkHeard: () -> Unit,
+    r: RowView, heart: @Composable () -> Unit, isPlaying: Boolean, isStarting: Boolean, onOpen: () -> Unit, onPlay: () -> Unit, onShare: () -> Unit, onMarkHeard: () -> Unit,
     actions: List<androidx.compose.ui.semantics.CustomAccessibilityAction> = emptyList(),
-    /** Spec 020 AC-22: Like this, on a long press; null with no token. */
+    /** Spec 020 AC-22: More like this, the row's third control; null with no token. The long press offers Share. */
     onLike: (() -> Unit)? = null,
-) = Likeable(r.title, onLike) { long ->
+) = Likeable(r.title, onLike, onShare) { long ->
     Row(Modifier.fillMaxWidth().playingRow(isPlaying).press(r.title, long, onClick = onOpen)
         .then(if (actions.isEmpty()) Modifier else Modifier.semantics { customActions = actions }).padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Box {
@@ -243,14 +243,14 @@ internal fun ListRow(
                 Text(r.line, style = t("caption"), color = Tide.textMuted, maxLines = 2)
             }
         }
-        // A grid of four: heart and share over play and queue. Only an album queues, so that place also says album (the person, 2026-11-04).
-        Column {
-            heart()
-            Row {
-                PlayButton(isPlaying, isStarting, r.title, onPlay)
-                if (r.album) IconAction(R.drawable.ic_queue, "Add ${r.title} to the queue", onQueue)
-            }
+        // Heart, play, More like this: the same three on every row, play the larger (the person, 2026-12-05: the album-only queue
+        // made the buttons change from row to row). Share is on the long press.
+        heart()
+        Box(Modifier.size(sz("minTouch")), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(44.dp).clip(CircleShape).background(Tide.accent))
+            PlayButton(isPlaying, isStarting, r.title, onPlay, size = 22.dp, tint = Tide.onAccent)
         }
+        if (onLike != null) MoreLikeIcon(r.title, onLike)
     }
 }
 

@@ -86,10 +86,12 @@ fun RecList(
     onBack: () -> Unit, onRetry: () -> Unit, onSelect: ((RecSelection) -> RecSelection) -> Unit,
     onOpen: (RecRow) -> Unit, onPlay: (RecRow) -> Unit, onQueue: (RecRow) -> Unit, onMarkHeard: (RecRow) -> Unit,
     onHide: (suspend (RecRow) -> Boolean)?, onClearHidden: () -> Unit,
-    /** Spec 020 AC-22: Like this on a row's long press; null with no token. */
+    /** Spec 020 AC-22: More like this, the row's third control; null with no token. */
     onLike: ((RecRow) -> Unit)? = null,
     /** Spec 026: an order pressed in the sheet, true for Your taste; and Try again on its line. */
     onOrder: (Boolean) -> Unit = {}, onTasteRetry: () -> Unit = {},
+    /** 2026-12-05: Share, on a row's long press. */
+    onShare: (RecRow) -> Unit = {},
 ) {
     var sheet by rememberSaveable { mutableStateOf(false) }
     val list = rememberListPosition("recs:${s.key}", ready = s.view.rows.isNotEmpty())
@@ -142,14 +144,14 @@ fun RecList(
             RecEmpty.Filtered -> item { Placeholder("Nothing left under these filters", "Clear filters") { onSelect { RecSelection() } } }
             null -> Unit
         }
-        items(s.view.rows, key = { it.row.key }) { e -> RecRowView(e, heart, playing == e.row.key, starting == e.row.key, onOpen, onPlay, onQueue, onMarkHeard, onHide, onLike) }
+        items(s.view.rows, key = { it.row.key }) { e -> RecRowView(e, heart, playing == e.row.key, starting == e.row.key, onOpen, onPlay, onQueue, onShare, onMarkHeard, onHide, onLike) }
     }
 }
 
 @Composable
 private fun RecRowView(
     e: RecEntry, heart: @Composable (RecRow) -> Unit, isPlaying: Boolean, isStarting: Boolean,
-    onOpen: (RecRow) -> Unit, onPlay: (RecRow) -> Unit, onQueue: (RecRow) -> Unit, onMarkHeard: (RecRow) -> Unit, onHide: (suspend (RecRow) -> Boolean)?, onLike: ((RecRow) -> Unit)? = null,
+    onOpen: (RecRow) -> Unit, onPlay: (RecRow) -> Unit, onQueue: (RecRow) -> Unit, onShare: (RecRow) -> Unit, onMarkHeard: (RecRow) -> Unit, onHide: (suspend (RecRow) -> Boolean)?, onLike: ((RecRow) -> Unit)? = null,
 ) {
     val r = e.row
     val scope = rememberCoroutineScope()
@@ -161,7 +163,7 @@ private fun RecRowView(
         onHide?.let { hide -> CustomAccessibilityAction("Not for me") { scope.launch { hide(r) }; true } },
     )
     val row = @Composable {
-        ListRow(RowView(r.key, r.title, r.artist, r.artId, r.reason, heard = e.heard, album = r.type == "a"), { heart(r) }, isPlaying, isStarting, { onOpen(r) }, { onPlay(r) }, { onQueue(r) }, { onMarkHeard(r) }, actions, onLike?.let { { it(r) } })
+        ListRow(RowView(r.key, r.title, r.artist, r.artId, r.reason, heard = e.heard), { heart(r) }, isPlaying, isStarting, { onOpen(r) }, { onPlay(r) }, { onShare(r) }, { onMarkHeard(r) }, actions, onLike?.let { { it(r) } })
     }
     if (onHide == null) { row(); return }
     // To the left only, and past half the row. A drag from the screen's edge is the system's back and never reaches here.

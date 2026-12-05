@@ -685,7 +685,7 @@ private fun App() {
                     FeedState(view, FeedModel.age(prefs.refreshedAt, System.currentTimeMillis()), feedStatus, selection,
                         fanNames = fans.associate { it.fanId to it.name }, fanImages = fans.associate { it.fanId to it.imageId }, walk = walk, hidden = hiddenCount, taste = taste.note),
                     onClearHidden = { clearHidden() }, onTasteRetry = taste.choose,
-                    heart = { e -> WithShare(e.item.title, { share(TrackRef(e.item.bandId, e.item.type, e.item.itemId, e.item.featuredTrackId, e.item.title, e.item.artist, lead = true)) }) { heartOf(e.item.key, e.item.type, e.item.itemId, e.item.bandId, e.item.title)() } },
+                    heart = { e -> heartOf(e.item.key, e.item.type, e.item.itemId, e.item.bandId, e.item.title)() },
                     playing = playingKey, starting = starting,
                     onBack = { nav.popBackStack() }, onRefresh = { scope.launch { refresh(pressed = true) } },
                     onSelect = { f ->
@@ -709,7 +709,7 @@ private fun App() {
                     onStop = { walkJob?.cancel() },
                     onOpen = { e -> nav.navigate(dev.bandpass.ui.FeedModel.albumRoute(e.item)) },
                     onPlay = { e -> play(feedRefs(rows.dropWhile { it.key != e.item.key }, feedOrigin), "Playing from your feed", e.item.key) },
-                    onQueue = { e -> addToQueue(e.item.type, e.item.itemId, e.item.bandId, e.item.title, feedOrigin) },
+                    onShare = { e -> share(TrackRef(e.item.bandId, e.item.type, e.item.itemId, e.item.featuredTrackId, e.item.title, e.item.artist, lead = true)) },
                     // The person, 2026-11-17: a row marked heard by hand, to correct the record; Unheard only then hides it.
                     onMarkHeard = { e -> scope.launch { db.play().heard(listOf(dev.bandpass.data.Heard(e.item.key, System.currentTimeMillis()))) } },
                     onLoad = { run -> scope.launch {
@@ -736,7 +736,8 @@ private fun App() {
                 val standing = Recs.standing(state, view.drawable, System.currentTimeMillis())
                 RecList(
                     RecsState("For you", standing, view, selection, hiddenCount),
-                    heart = { r -> WithShare(r.title, { share(TrackRef(r.bandId, r.type, r.itemId, r.trackId, r.title, r.artist, lead = true)) }) { heartOf(r.key, r.type, r.itemId, r.bandId, r.title)() } },
+                    heart = { r -> heartOf(r.key, r.type, r.itemId, r.bandId, r.title)() },
+                    onShare = { r -> share(TrackRef(r.bandId, r.type, r.itemId, r.trackId, r.title, r.artist, lead = true)) },
                     playing = playingKey, starting = starting,
                     onBack = { nav.popBackStack() }, onRetry = { scope.launch { Bandpass.sync(context).list() } },
                     onSelect = { f -> scope.launch { settings.recSelection(f(selection)) } },
@@ -786,7 +787,8 @@ private fun App() {
                         else -> taste.choose()
                     } },
                     onTasteRetry = taste.choose,
-                    heart = { r -> WithShare(r.title, { share(TrackRef(r.bandId, r.type, r.itemId, r.trackId, r.title, r.artist, lead = true)) }) { heartOf(r.key, r.type, r.itemId, r.bandId, r.title)() } },
+                    heart = { r -> heartOf(r.key, r.type, r.itemId, r.bandId, r.title)() },
+                    onShare = { r -> share(TrackRef(r.bandId, r.type, r.itemId, r.trackId, r.title, r.artist, lead = true)) },
                     playing = playingKey, starting = starting,
                     onBack = { nav.popBackStack() },
                     onRetry = { val s = l.seed; val link = l.link; if (s != null) startLike(id, s) else if (link != null) likeLink(link, id) },

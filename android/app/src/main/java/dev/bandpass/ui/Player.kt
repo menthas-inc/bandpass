@@ -49,6 +49,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -112,13 +113,22 @@ fun PlayerScreen(
             if (onLike != null) Box {
                 var more by remember { mutableStateOf(false) }
                 IconAction(R.drawable.ic_more, "More for ${ref.title}", { more = true })
-                LikeMenu(more, ref.title, onLike) { more = false }
+                // The seed is the album whenever the track has one (LikeSeed.release); the menu says which (2026-12-05).
+                androidx.compose.material3.DropdownMenu(more, { more = false }) {
+                    MoreLikeItem(if (ref.type == "a" || ref.albumId > 0) "More like this album" else "More like this track", ref.title) { more = false; onLike() }
+                }
             }
         }
-        // Swipe down on the upper half collapses the player, as the chevron and back do (AC-20).
+        // Swipe down on the upper half collapses the player, as the chevron and back do (AC-20); across it, left is Next and
+        // right is Previous in the queue (the person, 2026-12-05).
         var pull by remember { mutableFloatStateOf(0f) }
+        var slide by remember { mutableFloatStateOf(0f) }
+        val next by rememberUpdatedState(onNext)
+        val previous by rememberUpdatedState(onPrevious)
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().pointerInput(Unit) {
             detectVerticalDragGestures(onDragEnd = { if (pull > 120.dp.toPx()) onCollapse(); pull = 0f }) { c, d -> c.consume(); pull += d }
+        }.pointerInput(Unit) {
+            detectHorizontalDragGestures(onDragEnd = { when { slide < -80.dp.toPx() -> next(); slide > 80.dp.toPx() -> previous() }; slide = 0f }, onDragCancel = { slide = 0f }) { c, d -> c.consume(); slide += d }
         }, contentAlignment = Alignment.Center) {
             // As large as the screen allows: 12 dp from its edges, past the player's own margin, and never taller than the room above the controls (the person, 2026-11-03).
             val side = minOf(maxWidth + (sz("playerPad") - 12.dp) * 2, maxHeight)
@@ -187,7 +197,8 @@ private fun CoverTracks(back: CoverBack?, playing: Long, onPlay: (Long) -> Unit,
     val release = back?.release
     val list = rememberLazyListState()
     LaunchedEffect(release?.key) { release?.tracks?.indexOfFirst { it.id == playing }?.takeIf { it >= 0 }?.let { list.scrollToItem(it) } }
-    Column(modifier.fillMaxSize().clip(rad("card")).background(Tide.surface1)) {
+    // A tap anywhere a track row does not take turns the card back, as the switch does: a short album leaves most of it empty (the person, 2026-12-05).
+    Column(modifier.fillMaxSize().clip(rad("card")).background(Tide.surface1).clickable(onClickLabel = "Show the cover", role = Role.Button, onClick = onCover)) {
         Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(release?.title ?: if (back == null) "Opening…" else "Couldn't open this album", style = t("rowTitle"), color = Tide.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)

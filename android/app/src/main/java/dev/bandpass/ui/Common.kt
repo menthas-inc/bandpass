@@ -92,10 +92,10 @@ fun animationsOff(): Boolean {
 
 /** The play control with the thin accent ring while a press waits for sound (AC-18); a still ring with animations off. */
 @Composable
-fun PlayButton(playing: Boolean, starting: Boolean, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 24.dp, enabled: Boolean = true) {
+fun PlayButton(playing: Boolean, starting: Boolean, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 24.dp, enabled: Boolean = true, tint: Color = Tide.text) {
     val still = animationsOff()
     Box(modifier, contentAlignment = Alignment.Center) {
-        IconAction(if (playing) R.drawable.ic_pause else R.drawable.ic_play, if (playing) "Pause $label" else "Play $label", onClick, size = size, enabled = enabled)
+        IconAction(if (playing) R.drawable.ic_pause else R.drawable.ic_play, if (playing) "Pause $label" else "Play $label", onClick, size = size, enabled = enabled, tint = tint)
         val ring = Modifier.size(size + 16.dp).semantics { contentDescription = "Starting" }
         if (starting && still) Box(ring.border(1.5.dp, Tide.accent, CircleShape))
         else if (starting) CircularProgressIndicator(color = Tide.accent, strokeWidth = 1.5.dp, modifier = ring)
@@ -161,32 +161,34 @@ fun Notices(host: androidx.compose.material3.SnackbarHostState, modifier: Modifi
 fun Modifier.playingRow(on: Boolean): Modifier = if (!on) this else background(Tide.playingRow).semantics { stateDescription = "Playing" }
 
 /**
- * Spec 020 AC-22: a release's row offers Like this on a long press, first in the row's menu (the app's own menu, as a
- * playlist's long press opens). [row] is handed the long press to put on its own click with [press]; with [onLike] null
- * (no token) it is handed none, and the row is as it was.
+ * Spec 020 AC-22: a release's row offers More like this on a long press, and Share where the row has no share icon (2026-12-05),
+ * in the row's menu (the app's own menu, as a playlist's long press opens). [row] is handed the long press to put on its own click
+ * with [press]; with neither entry it is handed none, and the row is as it was.
  */
 @Composable
-internal fun Likeable(title: String, onLike: (() -> Unit)?, row: @Composable (long: (() -> Unit)?) -> Unit) {
-    if (onLike == null) { row(null); return }
+internal fun Likeable(title: String, onLike: (() -> Unit)?, onShare: (() -> Unit)? = null, row: @Composable (long: (() -> Unit)?) -> Unit) {
+    if (onLike == null && onShare == null) { row(null); return }
     var menu by remember { mutableStateOf(false) }
     Box {
         row { menu = true }
-        LikeMenu(menu, title, onLike) { menu = false }
+        androidx.compose.material3.DropdownMenu(menu, { menu = false }) {
+            if (onLike != null) MoreLikeItem("More like this", title) { menu = false; onLike() }
+            if (onShare != null) androidx.compose.material3.DropdownMenuItem({ Text("Share", style = t("body")) }, { menu = false; onShare() },
+                Modifier.semantics { contentDescription = "Share $title" },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_share), null, tint = Tide.text) })
+        }
     }
 }
 
-/** The menu's one entry so far, 48 dp tall and spoken "Like this, <title>". */
+/** More like this as a menu entry, with its icon, 48 dp tall and spoken "<label>, <title>". */
 @Composable
-internal fun LikeMenu(open: Boolean, title: String, onLike: () -> Unit, onClose: () -> Unit) = androidx.compose.material3.DropdownMenu(open, onClose) {
-    androidx.compose.material3.DropdownMenuItem({ Text("Like this", style = t("body")) }, { onClose(); onLike() }, Modifier.semantics { contentDescription = "Like this, $title" })
-}
+internal fun MoreLikeItem(label: String, title: String, onClick: () -> Unit) =
+    androidx.compose.material3.DropdownMenuItem({ Text(label, style = t("body")) }, onClick, Modifier.semantics { contentDescription = "$label, $title" },
+        leadingIcon = { Icon(painterResource(R.drawable.ic_more_like), null, tint = Tide.text) })
 
-/** Like this as a quiet pill beside a page's filled Play, as the player's More playlists pill is drawn. */
+/** More like this as an icon, in a row and beside a page's filled Play (2026-12-05: the icon replaced the "Like this" pill). */
 @Composable
-internal fun LikePill(name: String, onLike: () -> Unit) = Box(Modifier.defaultMinSize(minHeight = sz("minTouch")).clip(rad("pill")).border(1.dp, Tide.outline, rad("pill"))
-    .clickable(role = Role.Button, onClick = onLike).semantics { contentDescription = "Like this, $name" }.padding(horizontal = 20.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
-    Text("Like this", style = t("body"), color = Tide.text)
-}
+internal fun MoreLikeIcon(name: String, onLike: () -> Unit) = IconAction(R.drawable.ic_more_like, "More like this, $name", onLike)
 
 /** A row's own press, with the long press [Likeable] hands it when there is one. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)

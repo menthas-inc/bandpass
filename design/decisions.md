@@ -13,6 +13,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-12-05 · The phone: heart, play, More like this on every list row; More like this gets an icon; the player swipes
+**Surface:** Android app (the feed, For you and Like this rows; a release's page; an artist's or label's page; the player)
+**Was:** A list row drew a grid of four, heart and share over play and queue, the queue only on an album, so the controls changed from row to row. More like this was a long press on a row, a "Like this" pill on a release's and an artist's page, and "Like this" in the player's ••• menu. Skipping in the player was by its buttons only, and the cover's track list turned back only by its switch.
+**Is:** One row of three on every list row: heart, play in a filled accent circle of 44 dp (the icons stay 24 dp in 48 dp targets), and More like this with a token. Share and the album queue left the row; Share is on the row's long press, and For you's rows still offer "Add to the queue" by name to a screen reader. More like this has its own icon (`more-like.svg`: the maximize arrows with a small robot whose left and top edges sit on the arrows' lines), which replaces the pill on both pages and leads its menu entries; the player's entry reads "More like this album" ("track" for a track sold on its own). In the player, a swipe across the cover is Next to the left and Previous to the right (80 dp), and a tap on the track list where no track is turns the card back.
+**Why:** The person, 2026-12-05: the changing buttons confused; play should be the dominant control (four explorations shown, A chosen, with play larger by less than drawn); a short album's list is mostly empty card.
+**Design system impact:** A new icon in `design/android/tide/icons` (drawn in the set's 1.8 stroke, the robot at 1.5); the row's frame 05 grid of four is now a row of three.
+
 ### 2026-12-05 · For you's Unheard only hides what the heard chip marks
 **Surface:** Host page (feed, the For you tab)
 **Was:** Unheard only read the seen record alone, so an album heard on the phone, on its release page or through one of its tracks elsewhere kept its heard chip and stayed in the list (prod, 2026-12-05: 118 of the person's 200 For you albums were in the server's heard record, 47 of the top 50).

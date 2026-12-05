@@ -33,6 +33,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 
 /** Spec 021 (AC-2, AC-6, AC-9, AC-13; item 15): a list of recommendations as a screen, its sheet, and a row taken out. */
 @RunWith(RobolectricTestRunner::class)
@@ -70,7 +71,7 @@ class RecsScreenTest {
         assertEquals(3, compose.onAllNodesWithText("bought by fans who buy what you buy").fetchSemanticsNodes().size)
         compose.onNodeWithText("Album 2").performClick()
         assertEquals(rows[1], seen.opened)                              // the row's own press opens the album
-        compose.onNodeWithContentDescription("Add Album 1 to the queue").performClick(); assertEquals(rows[0], seen.queued)
+        assertEquals(0, compose.onAllNodesWithContentDescription("Add Album 1 to the queue").fetchSemanticsNodes().size)   // 2026-12-05: no queue icon; by name it stays
         compose.onNodeWithContentDescription("Mark Album 3 as heard").performClick(); assertEquals(rows[2], seen.heard)
         compose.onNodeWithContentDescription("Back").performClick(); assertEquals(1, seen.back)
     }

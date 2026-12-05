@@ -23,6 +23,11 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.click
 
 /** AC-18 to AC-23: the ring on a press only, the scrubber seeks for touch and TalkBack, the failure line, the queue. */
 @RunWith(RobolectricTestRunner::class)
@@ -110,6 +115,33 @@ class PlayerScreenTest {
         compose.onNodeWithText("Tectonic").assertIsDisplayed()
         compose.onNodeWithContentDescription("Show the cover").performClick()
         assertEquals(0, compose.onAllNodesWithText("Tectonic").fetchSemanticsNodes().size)
+    }
+
+    // The person, 2026-12-05: with the tracks of a one-track album showing, a tap on the empty card turns it back, as the switch does.
+    @Test fun aTapOnTheEmptyPartOfTheTracksTurnsTheCardBack() {
+        val rel = dev.bandpass.bandcamp.Release("a3", "a", 3, 0, 5, "Colourgrade", "Tirzah", "", 0, 0, 0,
+            listOf(dev.bandpass.bandcamp.ReleaseTrack(5, "Night Swimmer", 200.0, 1, true)), 7, 0, null, null, false, false)
+        val played = mutableListOf<Long>()
+        compose.setContent { PlayerScreen(state(), {}, {}, {}, {}, {}, {}, {}, {}, back = CoverBack(rel), onPlayTrack = { played += it }) }
+        compose.onNodeWithTag("cover", useUnmergedTree = true).performClick()
+        compose.onNodeWithContentDescription("Show the cover").assertIsDisplayed()
+        compose.onNodeWithTag("cover", useUnmergedTree = true).performTouchInput { click(bottomCenter - androidx.compose.ui.geometry.Offset(0f, 40f)) }
+        assertEquals(0, compose.onAllNodesWithContentDescription("Show the cover").fetchSemanticsNodes().size)
+        assertEquals(emptyList<Long>(), played)
+    }
+
+    // The person, 2026-12-05: a swipe across the cover is Next to the left and Previous to the right; a short one is neither.
+    @Test fun aSwipeAcrossTheCoverSkipsInTheQueue() {
+        var nexts = 0; var previous = 0
+        compose.setContent { PlayerScreen(state(), {}, {}, {}, { previous++ }, {}, { nexts++ }, {}, {}) }
+        val cover = compose.onNodeWithTag("cover", useUnmergedTree = true)
+        // Inside the cover's edges: the cover is drawn 12 dp past the area that takes the gesture.
+        cover.performTouchInput { swipeLeft(startX = width * 0.85f, endX = width * 0.15f) }
+        assertEquals(1 to 0, nexts to previous)
+        cover.performTouchInput { swipeRight(startX = width * 0.15f, endX = width * 0.85f) }
+        assertEquals(1 to 1, nexts to previous)
+        cover.performTouchInput { swipe(center, center + androidx.compose.ui.geometry.Offset(30f, 0f)) }
+        assertEquals(1 to 1, nexts to previous)
     }
 
     // The person, 2026-11-19: a next track from the same album keeps the tracks; one from elsewhere shows its own cover.

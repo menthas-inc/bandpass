@@ -68,12 +68,13 @@ class LikeScreenTest {
 
     private fun SemanticsNodeInteraction.longPress() = performSemanticsAction(SemanticsActions.OnLongClick)
     private fun SemanticsNodeInteraction.hasLongPress() = fetchSemanticsNode().config.getOrNull(SemanticsActions.OnLongClick) != null
-    /** The long press opens the menu, whose first entry is spoken "Like this, <title>" and is 48 dp tall. */
-    private fun likeFromMenu(title: String) {
-        compose.onNodeWithContentDescription("Like this, $title").assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
-        assertTrue(compose.onAllNodesWithContentDescription("Like this, $title").fetchSemanticsNodes().isEmpty())     // and closes
+    /** The long press opens the menu, whose first entry is spoken "More like this, <title>" and is 48 dp tall. */
+    private fun likeFromMenu(title: String, label: String = "More like this") {
+        compose.onNodeWithContentDescription("$label, $title").assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
+        assertTrue(compose.onAllNodesWithContentDescription("$label, $title").fetchSemanticsNodes().isEmpty())     // and closes
     }
-    private fun noLike() = assertTrue(compose.onAllNodesWithText("Like this").fetchSemanticsNodes().isEmpty())
+    private fun noLike() = assertTrue(compose.onAllNodesWithText("More like this", substring = true).fetchSemanticsNodes().isEmpty() &&
+        compose.onAllNodesWithContentDescription("More like this", substring = true).fetchSemanticsNodes().isEmpty())
 
     // ---- the list row: the feed's, For you's and the Like list's own ----
     private val rows = listOf(RecRow(1, 101, 1, "Album 1", "Artist 1", 0, 5, "3 of 37 fans who bought it also bought this", false), RecRow(2, 102, 2, "Album 2", "Artist 2", 0, 6, "Fans who bought it also bought this", false))
@@ -82,17 +83,20 @@ class LikeScreenTest {
             onBack = {}, onRetry = onRetry, onSelect = {}, onOpen = {}, onPlay = {}, onQueue = {}, onMarkHeard = {}, onHide = null, onClearHidden = {}, onLike = onLike)
     }
 
-    @Test fun aLongPressOnAListRowOffersLikeThisWithATokenAndNotWithout() {
+    // 2026-12-05: More like this is the row's third control, after heart and play, on every row; the long press offers Share.
+    @Test fun aListRowCarriesMoreLikeThisWithATokenAndNotWithout() {
         var liked: RecRow? = null
         list(RecStanding(null, list = true), onLike = { liked = it })
-        compose.onNodeWithText("Album 2").longPress()
-        likeFromMenu("Album 2")
+        compose.onNodeWithContentDescription("More like this, Album 2").assertHeightIsAtLeast(48.dp).performClick()
         assertEquals(rows[1], liked)
     }
 
-    @Test fun withNoTokenAListRowHasNoLongPress() {
+    @Test fun withNoTokenAListRowHasNoMoreLikeThisAndItsLongPressOffersShare() {
         list(RecStanding(null, list = true))
-        assertTrue(!compose.onNodeWithText("Album 2").hasLongPress()); noLike()
+        noLike()
+        compose.onNodeWithText("Album 2").longPress()
+        compose.onNodeWithContentDescription("Share Album 2").assertHeightIsAtLeast(48.dp)
+        noLike()
     }
 
     @Test fun theFeedsRowOffersIt() {
@@ -101,8 +105,7 @@ class LikeScreenTest {
         val view = FeedModel.view(listOf(item), emptyList(), Selection(), Facts(0))
         var liked: String? = null
         compose.setContent { FeedScreen(FeedState(view, "Updated 3 min ago", Status.Ready, Selection()), heart = {}, playing = null, starting = null, onBack = {}, onRefresh = {}, onSelect = {}, onRebuild = {}, onStop = {}, onOpen = {}, onPlay = {}, onLoad = {}, onLike = { liked = it.item.key }) }
-        compose.onNodeWithText("Colourgrade").longPress()
-        likeFromMenu("Colourgrade"); assertEquals("a1", liked)
+        compose.onNodeWithContentDescription("More like this, Colourgrade").performClick(); assertEquals("a1", liked)
     }
 
     // ---- the player's ••• ----
@@ -115,7 +118,7 @@ class LikeScreenTest {
         var liked = 0
         player { liked++ }
         compose.onNodeWithContentDescription("More for Night Swimmer").assertHeightIsAtLeast(48.dp).performClick()
-        likeFromMenu("Night Swimmer"); assertEquals(1, liked)
+        likeFromMenu("Night Swimmer", "More like this album"); assertEquals(1, liked)
     }
 
     @Test fun withNoTokenThePlayerHasNoMoreMenu() {
@@ -136,7 +139,7 @@ class LikeScreenTest {
         compose.onNodeWithText("Colourgrade").longPress(); likeFromMenu("Colourgrade")
         // A track's row is not itself a button: the long press is there for a finger, and by name for a screen reader.
         val track = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions) and hasAnyDescendant(hasText("Gravity")), useUnmergedTree = true)
-        compose.runOnIdle { track.fetchSemanticsNode().config[SemanticsActions.CustomActions].single { it.label == "Like this, Gravity" }.action() }
+        compose.runOnIdle { track.fetchSemanticsNode().config[SemanticsActions.CustomActions].single { it.label == "More like this, Gravity" }.action() }
         assertEquals(listOf("like 2", "like 3"), events)
         assertTrue(!compose.onNodeWithText("Artist", substring = false).hasLongPress())            // the artist's row: nothing is asked of Bandcamp for a row (AC-22)
     }
@@ -206,7 +209,7 @@ class LikeScreenTest {
         val events = mutableListOf<String>()
         band(Bands.Kind.Artist, events)
         compose.onNodeWithText("Play all").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Like this, Tirzah").assertHeightIsAtLeast(48.dp).performClick()
+        compose.onNodeWithContentDescription("More like this, Tirzah").assertHeightIsAtLeast(48.dp).performClick()
         compose.onNodeWithText("Colourgrade").longPress(); likeFromMenu("Colourgrade")
         assertEquals(listOf("like band", "like a1"), events)
     }
@@ -229,7 +232,7 @@ class LikeScreenTest {
         compose.onNodeWithText("Gravity").performTouchInput { longClick() }
         likeFromMenu("Gravity")
         val merged = compose.onNode(hasText("Gravity") and SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions))
-        compose.runOnIdle { merged.fetchSemanticsNode().config[SemanticsActions.CustomActions].single { it.label == "Like this, Gravity" }.action() }
+        compose.runOnIdle { merged.fetchSemanticsNode().config[SemanticsActions.CustomActions].single { it.label == "More like this, Gravity" }.action() }
         assertEquals(listOf("like 3", "like 3"), events)
     }
 
@@ -239,22 +242,22 @@ class LikeScreenTest {
         val rel = Release("a3", "a", 3, 0, 7, "Colourgrade", "Tirzah", "Domino", 0, 0, 0, emptyList(), 0, 0, null, null, true, false)
         var on by mutableStateOf(true)
         compose.setContent { AlbumScreen(AlbumState(rel, Status.Ready, 0, null, null, emptyMap()), {}, { _, _ -> }, {}, {}, {}, {}, onLike = if (on) ({ liked++ }) else null) }
-        compose.onNodeWithContentDescription("Like this, Colourgrade").assertHeightIsAtLeast(48.dp).performClick(); assertEquals(1, liked)
+        compose.onNodeWithContentDescription("More like this, Colourgrade").assertHeightIsAtLeast(48.dp).performClick(); assertEquals(1, liked)
         on = false
-        assertTrue(compose.onAllNodesWithContentDescription("Like this, Colourgrade").fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodesWithContentDescription("More like this, Colourgrade").fetchSemanticsNodes().isEmpty())
     }
 
     @Test fun aLabelsPageCarriesItTooAndWithNoTokenNoPageDoes() {
         val events = mutableListOf<String>()
         band(Bands.Kind.Label, events)
-        compose.onNodeWithContentDescription("Like this, Tirzah").performClick()
+        compose.onNodeWithContentDescription("More like this, Tirzah").performClick()
         compose.onNodeWithText("Sink").longPress(); likeFromMenu("Sink")
         assertEquals(listOf("like band", "like t2"), events)
     }
 
     @Test fun withNoTokenAnArtistsPageOffersNothing() {
         band(Bands.Kind.Artist, mutableListOf(), token = false)
-        assertTrue(compose.onAllNodesWithContentDescription("Like this, Tirzah").fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodesWithContentDescription("More like this, Tirzah").fetchSemanticsNodes().isEmpty())
         assertTrue(!compose.onNodeWithText("Colourgrade").hasLongPress()); noLike()
     }
 

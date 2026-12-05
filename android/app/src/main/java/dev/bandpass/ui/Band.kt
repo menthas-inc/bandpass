@@ -133,7 +133,7 @@ fun BandScreen(
                         Text("Play all", style = t("body"), color = Tide.onAccent, modifier = Modifier.padding(start = 8.dp))
                     }
                     // The quiet pill beside the filled one, as the player's More playlists is drawn.
-                    if (onLike != null && b.releases.isNotEmpty()) LikePill(b.name, onLike)
+                    if (onLike != null && b.releases.isNotEmpty()) MoreLikeIcon(b.name, onLike)
                 }
                 ListControls(s.selection, "Newest first", onSelect) {
                     ListChip("Unheard", s.counts.unheard, s.selection.unheardOnly) { onSelect { it.copy(unheardOnly = !it.unheardOnly) } }

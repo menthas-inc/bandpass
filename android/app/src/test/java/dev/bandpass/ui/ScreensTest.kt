@@ -35,6 +35,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.performSemanticsAction
 
 private fun item(key: String, date: Long, fans: String = "", thumbs: String = "", kinds: String = "fp", supporters: Int = 0, storyFans: String = "") = FeedItem(
     key = key, type = key.take(1), itemId = key.drop(1).toLong(), bandId = 7, albumId = 0, title = "T$key", artist = "A", artId = 0,
@@ -97,19 +99,23 @@ class ScreensTest {
         assertEquals(2, opened)
     }
 
-    // The person, 2026-11-04: the fourth place in a row's grid queues an album, and its being there says album; a track leaves it empty.
-    @Test fun anAlbumRowQueuesAndATrackRowLeavesThePlaceEmpty() {
+    // The person, 2026-12-05: an album row and a track row carry the same controls, no queue; share is on the long press.
+    @Test fun anAlbumRowAndATrackRowCarryTheSameControlsAndShareIsOnTheLongPress() {
         val view = FeedModel.view(listOf(item("a1", 30), item("t2", 20)), emptyList(), Selection(), Facts(0))
-        val queued = mutableListOf<String>()
+        val shared = mutableListOf<String>(); val played = mutableListOf<String>()
         var opened = 0
         compose.setContent {
             FeedScreen(FeedState(view, "Updated 3 min ago", Status.Ready, Selection()), heart = {}, playing = null, starting = null,
-                onBack = {}, onRefresh = {}, onSelect = {}, onRebuild = {}, onStop = {}, onOpen = { opened++ }, onPlay = {}, onLoad = {}, onQueue = { queued += it.item.key })
+                onBack = {}, onRefresh = {}, onSelect = {}, onRebuild = {}, onStop = {}, onOpen = { opened++ }, onPlay = { played += it.item.key }, onLoad = {}, onShare = { shared += it.item.key })
         }
-        compose.onNodeWithContentDescription("Add Ta1 to the queue").performClick()
-        assertEquals(listOf("a1"), queued)
+        assertEquals(0, compose.onAllNodesWithContentDescription("to the queue", substring = true).fetchSemanticsNodes().size)
+        compose.onNodeWithContentDescription("Play Ta1").assertHeightIsAtLeast(48.dp).performClick()
+        compose.onNodeWithContentDescription("Play Tt2").performClick()
+        assertEquals(listOf("a1", "t2"), played)
+        compose.onNodeWithText("Tt2").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnLongClick)
+        compose.onNodeWithContentDescription("Share Tt2").performClick()
+        assertEquals(listOf("t2"), shared)
         assertEquals(0, opened)
-        compose.onNodeWithContentDescription("Add Tt2 to the queue").assertDoesNotExist()
     }
 
     // The person, 2026-11-17: every row says whether it was heard; an unheard one is marked heard by a press, to correct the record.
