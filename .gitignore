@@ -34,3 +34,6 @@ ml/research/**/*.flag
 # Local secrets
 .env
 .env*.local
+
+# scenes2 review sets and the person's answers stay on this Mac
+ml/research/scenes2/review/sets/

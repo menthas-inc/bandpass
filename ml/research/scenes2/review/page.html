@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Scenes review</title>
+<meta name="referrer" content="no-referrer">
+<style>
+  body { margin: 0; font: 400 14px/1.45 -apple-system, system-ui, sans-serif; color: #1f1d1a; background: #faf8f4; }
+  header { position: sticky; top: 0; background: #faf8f4; border-bottom: 1px solid #e4e0d8; padding: 12px 20px; z-index: 1; }
+  main { padding: 16px 20px 80px; max-width: 1100px; }
+  h1 { font: 500 18px/1.3 inherit; margin: 0 0 2px; }
+  .muted { color: #6f6a62; }
+  .keys { font-size: 12px; color: #6f6a62; margin-top: 6px; }
+  kbd { font: 500 11px ui-monospace, monospace; border: 1px solid #d6d1c6; border-radius: 3px; padding: 0 4px; background: #fff; }
+  #player { height: 120px; margin: 10px 0 0; border: 0; width: 100%; max-width: 700px; display: block; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; margin-top: 14px; }
+  .item { position: relative; outline: none; cursor: pointer; padding: 4px; border-top: 3px solid transparent; }
+  .item:focus, .item.on { border-top-color: #b07a1f; background: #fff; }
+  .item img { width: 100%; aspect-ratio: 1; display: block; background: #e9e5dc; }
+  .item .t { font-weight: 500; margin-top: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item .a { color: #6f6a62; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item .n { position: absolute; top: 8px; left: 8px; background: #1f1d1a; color: #fff; font: 500 12px ui-monospace, monospace; padding: 1px 6px; }
+  .item .mark { position: absolute; top: 8px; right: 8px; background: #1f1d1a; color: #fff; font-size: 12px; padding: 1px 6px; }
+  .item .mark.no { background: #a33a2a; }
+  .answer { margin-top: 8px; font-weight: 500; }
+  .err { color: #a33a2a; }
+  a { color: #1f1d1a; }
+  ul.sets li { margin: 6px 0; }
+</style>
+</head>
+<body>
+<header><div id="head"></div><iframe id="player" title="Bandcamp's player" hidden></iframe></header>
+<main id="main"><p class="muted">Loading…</p></main>
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const NODE = { recognise: { "1": "yes", "2": "partly", "3": "no" } };
+const ASK = {
+  recognise: "Is this a scene you have? <kbd>1</kbd> yes · <kbd>2</kbd> partly · <kbd>3</kbd> no · <kbd>r</kbd> your own name · on an album <kbd>y</kbd> belongs · <kbd>n</kbd> does not",
+  intrusion: "One of these is from another of your scenes. Press its number, <kbd>1</kbd> to <kbd>6</kbd>.",
+};
+let S = null, A = {}, at = 0, focus = 0, note = "";
+
+async function api(p, body) {
+  const r = await fetch(`/review/api/${p}`, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {});
+  if (!r.ok) throw new Error(`${r.status}`);
+  return r.json();
+}
+
+async function answer(target, value, name) {
+  const line = { target, answer: value, ...(name ? { name } : {}) };
+  A[target] = line; draw();
+  try { await api(`sets/${S.name}/answers`, line); note = ""; } catch (e) { note = `Not saved (${e.message}): answer again`; delete A[target]; }
+  draw();
+}
+
+function embed(key) {
+  const kind = key[0] === "t" ? "track" : "album";
+  return `https://bandcamp.com/EmbeddedPlayer/${kind}=${key.slice(1)}/size=large/bgcol=ffffff/linkcol=b07a1f/artwork=none/tracklist=true/transparent=true/`;
+}
+
+function draw() {
+  if (!S) return;
+  if (at >= S.nodes.length) {
+    $("#head").innerHTML = `<h1>${esc(S.title)}</h1><div class="muted">Done: ${S.nodes.length} answered. Thank you. <kbd>[</kbd> goes back.</div>`;
+    $("#main").innerHTML = ""; $("#player").hidden = true; return;
+  }
+  const node = S.nodes[at], items = node.items;
+  focus = Math.max(0, Math.min(focus, items.length - 1));
+  const said = A[`node:${node.id}`];
+  const saidText = said ? (node.ask === "intrusion" ? `You picked ${1 + items.findIndex((i) => i.key === said.answer)}` : `You said ${said.answer}${said.name ? `, “${said.name}”` : ""}`) : "";
+  $("#head").innerHTML = `<h1>${esc(S.title)} · ${at + 1} of ${S.nodes.length}</h1>
+    <div>${node.names?.length ? esc(node.names.join(" · ")) : ""}${node.desc ? ` <span class="muted">${esc(node.desc)}</span>` : ""}</div>
+    <div class="keys">${ASK[node.ask] ?? ""} · <kbd>←</kbd><kbd>→</kbd> album · <kbd>Enter</kbd> next scene · <kbd>[</kbd> back · press ▶ in the player to hear the album in focus</div>
+    <div class="answer">${esc(saidText)} <span class="err">${esc(note)}</span></div>`;
+  // Only a new album in focus loads the player again: an answer given while it plays leaves it playing.
+  const p = $("#player"), src = embed(items[focus].key);
+  if (p.getAttribute("src") !== src) p.setAttribute("src", src);
+  p.hidden = false;
+  $("#main").innerHTML = `<div class="grid">${items.map((it, i) => {
+    const m = A[`item:${node.id}:${it.key}`];
+    return `<div class="item${i === focus ? " on" : ""}" data-i="${i}">
+      ${node.ask === "intrusion" ? `<span class="n">${i + 1}</span>` : ""}
+      ${m ? `<span class="mark${m.answer === "no" ? " no" : ""}">${m.answer === "no" ? "does not belong" : "belongs"}</span>` : ""}
+      <img alt="" loading="lazy" src="https://f4.bcbits.com/img/a${String(it.art).padStart(10, "0")}_7.jpg">
+      <div class="t"><a href="${esc(it.url)}" target="_blank" rel="noopener">${esc(it.title)}</a></div><div class="a">${esc(it.artist)}</div></div>`;
+  }).join("")}</div>`;
+}
+
+function move(n) { at = Math.max(0, Math.min(S.nodes.length, n)); focus = 0; note = ""; draw(); scrollTo(0, 0); }
+
+document.addEventListener("click", (e) => {
+  const el = e.target.closest?.(".item");
+  if (el && !e.target.closest("a")) { focus = +el.dataset.i; draw(); }
+});
+document.addEventListener("keydown", (e) => {
+  if (!S || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === "[") return move(at - 1);
+  if (at >= S.nodes.length) return;
+  const node = S.nodes[at], it = node.items[focus];
+  if (e.key === "ArrowRight") { focus++; draw(); }
+  else if (e.key === "ArrowLeft") { focus--; draw(); }
+  else if (e.key === "Enter" || e.key === "]") move(at + 1);
+  else if (node.ask === "recognise" && NODE.recognise[e.key]) answer(`node:${node.id}`, NODE.recognise[e.key], A[`node:${node.id}`]?.name);
+  else if (node.ask === "recognise" && e.key === "r") {
+    const name = prompt("Your name for this scene", A[`node:${node.id}`]?.name ?? "");
+    if (name) answer(`node:${node.id}`, A[`node:${node.id}`]?.answer ?? "named", name.slice(0, 200));
+  }
+  else if (node.ask === "recognise" && (e.key === "y" || e.key === "n")) answer(`item:${node.id}:${it.key}`, e.key === "y" ? "yes" : "no");
+  else if (node.ask === "intrusion" && /^[1-9]$/.test(e.key) && node.items[+e.key - 1]) answer(`node:${node.id}`, node.items[+e.key - 1].key);
+  else return;
+  e.preventDefault();
+});
+// A press on the player's ▶ moves the keyboard into Bandcamp's frame; take it back so the keys keep working while it plays.
+window.addEventListener("blur", () => setTimeout(() => { if (document.activeElement?.tagName === "IFRAME") { document.activeElement.blur(); window.focus(); } }, 0));
+
+(async () => {
+  const name = new URLSearchParams(location.search).get("set");
+  if (!name) {
+    const sets = await api("sets");
+    $("#head").innerHTML = `<h1>Scenes review</h1><div class="muted">Pick a set. Every answer is saved as you give it.</div>`;
+    $("#main").innerHTML = sets.length ? `<ul class="sets">${sets.map((s) => `<li><a href="?set=${encodeURIComponent(s.name)}">${esc(s.title)}</a> <span class="muted">${s.done} of ${s.nodes} answered${s.minutes ? `, about ${s.minutes} minutes` : ""}</span></li>`).join("")}</ul>` : `<p class="muted">No sets yet.</p>`;
+    return;
+  }
+  const r = await api(`sets/${encodeURIComponent(name)}`);
+  S = r.set; S.name = name; A = r.answers; at = r.next; draw();
+})().catch((e) => { $("#main").innerHTML = `<p class="err">Could not load: ${esc(e.message)}</p>`; });
+</script>
+</body>
+</html>

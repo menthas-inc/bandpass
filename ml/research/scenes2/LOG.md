@@ -28,3 +28,16 @@ filter's removal caught) and `app.py` (`bandpass-scenes2`: one function an arm, 
 the research Volume; the first arm of each set of leaves runs before the rest so no two containers make the same
 leaves; `round_a`, `again`, `first`). The app loads and lists Round A's 30 arms; it has not run on Modal: it waits for
 task 4's data.
+
+## 2026-12-05 · task 6: the review page, local
+
+S1 answered by the person: local now, `/ops` later, no deploy a set. Built as a small Node server on this Mac
+(`review/server.mjs`, 127.0.0.1:8787, the port the development build already names) serving `review/page.html`: a set
+is a JSON file in `review/sets/` (git-ignored: it holds the person's own albums), every answer one line appended to
+`<set>.answers.jsonl`, the page resumes at the first scene unanswered. Playback is Bandcamp's embedded player for the
+album in focus; the extension is not touched, so no build or reload between sets. Keys: arrows move, `y`/`n` an album,
+`1`/`2`/`3` the scene (yes, partly, no), `r` a name, `1` to `6` the intruder, Enter next, `[` back. Server tests red then
+green, the origin check's removal caught. Live in the built-in browser on a demo set from the discover fixture: every
+key saved and read back from the file; a press of the player's play moved the keyboard into Bandcamp's frame and the
+page took it back, the album kept playing while an answer was given (the first build reloaded the player at every
+answer, fixed). Not built: the "pick an arm" question (Round C's third), added when the sets are written.
