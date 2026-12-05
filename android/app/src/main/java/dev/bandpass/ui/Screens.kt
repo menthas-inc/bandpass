@@ -106,7 +106,7 @@ data class HomeState(
 )
 
 /** Spec 030 AC-6: how many fans to follow are left, or why there are none. */
-data class FansCard(val line: String)
+data class FansCard(val line: String, val covers: List<String?> = emptyList())
 
 /** Home's first row: this week's hearted and bought, and albums heard in each of the last fourteen weeks (the last is this week), with the weeks that start a month. */
 data class WeekStats(val hearted: Int, val bought: Int, val perWeek: List<Int>, val months: List<Pair<Int, String>>)
@@ -148,18 +148,11 @@ fun HomeScreen(
                 }
             }
         }
-        // Spec 030 AC-6: the second pair, Fans to follow beside Radio; Radio alone, with its wave, where there is no card.
+        // Spec 030 AC-6: the second pair, drawn as the lists above it are: Fans to follow with three of their photos, and Radio to come.
         item {
             Row(pad.padding(top = 8.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                s.fans?.let { f ->
-                    Column(Modifier.weight(1f).fillMaxHeight().defaultMinSize(minHeight = sz("minTouch")).clip(rad("row")).background(Tide.surface1)
-                        .clickable(role = Role.Button, onClick = onFans).semantics(mergeDescendants = true) { contentDescription = "Fans to follow, ${f.line}" }
-                        .padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center) {
-                        Text("Fans to follow", style = t("body"))
-                        Text(f.line, style = t("count"), color = Tide.textMuted)
-                    }
-                }
-                RadioRow(Modifier.weight(1f).fillMaxHeight(), wave = s.fans == null)
+                s.fans?.let { f -> ListTile("Fans to follow", "Fans to follow, ${f.line}", listOf(f.line), f.covers, null, onFans, {}, Modifier.weight(1f)) } ?: Spacer(Modifier.weight(1f))
+                RadioTile(Modifier.weight(1f))
             }
         }
         item {
@@ -254,18 +247,17 @@ private fun ListTile(name: String, spoken: String, lines: List<String>, covers: 
     }
 }
 
-/** Radio is still to come: drawn so the place is known, nothing to press. */
+/** Radio is still to come: a list tile's frame with a large dashed wave where the covers go, nothing to press. */
 @Composable
-private fun RadioRow(modifier: Modifier, wave: Boolean) {
-    Row(modifier.defaultMinSize(minHeight = sz("minTouch")).clip(rad("row")).background(Tide.surface1).padding(horizontal = 16.dp)
-        .semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
-        Text("Radio", style = t("body"), color = Tide.textMuted)
-        Text("warming up", style = t("count"), color = Tide.textDisabled, modifier = Modifier.padding(start = 8.dp).weight(1f))
-        if (wave) Canvas(Modifier.size(90.dp, 20.dp)) {
-            val wave = Path().apply { moveTo(0f, size.height / 2); var x = 0f; val q = size.width / 12; var up = true
-                while (x < size.width) { quadraticTo(x + q / 2, if (up) 0f else size.height, x + q, size.height / 2); x += q; up = !up } }
-            drawPath(wave, Tide.textDisabled, style = Stroke(1.2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 2.dp.toPx()))))
+private fun RadioTile(modifier: Modifier) {
+    Column(modifier.fillMaxHeight().clip(rad("row")).background(Tide.surface1).semantics(mergeDescendants = true) { contentDescription = "Radio, warming up" }.padding(12.dp)) {
+        Canvas(Modifier.fillMaxWidth().aspectRatio(1.56f / 1.18f).padding(horizontal = 8.dp)) {
+            val wave = Path().apply { moveTo(0f, size.height / 2); var x = 0f; val q = size.width / 6; var up = true
+                while (x < size.width - 1) { quadraticTo(x + q / 2, if (up) size.height * 0.2f else size.height * 0.8f, x + q, size.height / 2); x += q; up = !up } }
+            drawPath(wave, Tide.textDisabled, style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))))
         }
+        Text("Radio", style = t("rowTitle"), color = Tide.textMuted, modifier = Modifier.padding(top = 8.dp))
+        Text("warming up", style = t("count"), color = Tide.textDisabled)
     }
 }
 

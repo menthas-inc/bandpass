@@ -318,7 +318,7 @@ class ScreensTest {
     @Test fun homeHasFansToFollowBesideRadio() {
         var opened = ""
         compose.setContent {
-            HomeState("Updated 12 min ago", 3, listOf(null, null, null), owned = 1, wished = 1, fans = FansCard("12 to go"))
+            HomeState("Updated 12 min ago", 3, listOf(null, null, null), owned = 1, wished = 1, forYou = ForYouCard(null, "4 unheard", listOf(null, null, null), true), fans = FansCard("12 to go", listOf("https://f4.bcbits.com/img/0000003920_9.jpg", null, null)))
                 .let { HomeScreen(it, onFeed = {}, onPlayFeed = {}, onAdmin = {}, onFans = { opened = "fans" }) }
         }
         compose.onNodeWithText("Fans to follow").assertIsDisplayed()
@@ -326,8 +326,12 @@ class ScreensTest {
         assertEquals("fans", opened)
         compose.onNode(androidx.compose.ui.test.hasText("Radio") and androidx.compose.ui.test.hasClickAction()).assertDoesNotExist()
         val fans = compose.onNodeWithContentDescription("Fans to follow, 12 to go").fetchSemanticsNode().boundsInRoot
-        val radio = compose.onNodeWithText("Radio", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val radio = compose.onNodeWithContentDescription("Radio, warming up").fetchSemanticsNode().boundsInRoot
+        val feed = compose.onNodeWithContentDescription("Feed, 3 unheard, Updated 12 min ago").fetchSemanticsNode().boundsInRoot
         assertTrue("Radio sits beside the card", radio.left > fans.right && radio.top < fans.bottom)
+        // The person, 2026-12-05: the pair is drawn as the lists above it are, previews and all.
+        assertEquals(feed.width, fans.width, 1f); assertEquals(feed.height, fans.height, 1f)
+        assertEquals(fans.width, radio.width, 1f); assertEquals(fans.height, radio.height, 1f)
     }
 
     @Test fun homeGroupsTheWeekTheListsTheShelfAndTheLog() {

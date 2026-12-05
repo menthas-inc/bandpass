@@ -39,7 +39,7 @@ def world(root: Path):
     pd.DataFrame({"last_rid": [1 + f % 3 for f in named], "item_type": "a", "item_id": 0, "fan_id": named, "mod_date": NOW, "featured_track_id": None, "pos": 0}).to_parquet(d / "memberships.parquet")
     db = sqlite3.connect(root / "archive.db"); db.execute("create table responses(id integer primary key, endpoint text, body blob)")
     for rid in (1, 2, 3):
-        body = {"results": [{"fan_id": f, "username": f"user{f}", "name": f"Fan  {f}​", "url": f"https://bandcamp.com/user{f}"} for f in named if 1 + f % 3 == rid], "more_available": False}
+        body = {"results": [{"fan_id": f, "username": f"user{f}", "name": f"Fan  {f}​", "url": f"https://bandcamp.com/user{f}", "image_id": 5000 + f if f % 2 else None} for f in named if 1 + f % 3 == rid], "more_available": False}
         db.execute("insert into responses values (?,?,?)", (rid, "collectors", zlib.compress(json.dumps(body).encode())))
     db.commit(); db.close()
     (root / "recs").mkdir()
@@ -75,7 +75,8 @@ class Follow(unittest.TestCase):
 
     def test_an_entry(self):
         e = self.out["fans"][0]
-        assert set(e) == {"fan_id", "username", "name", "score", "before", "per_year"}, e
+        assert set(e) == {"fan_id", "username", "name", "score", "before", "per_year", "image_id"}, e
+        assert all(x["image_id"] == (5000 + x["fan_id"] if x["fan_id"] % 2 else 0) for x in self.out["fans"]), self.out["fans"][:4]    # the photo, or 0 for none
         assert e["username"] == f"user{e['fan_id']}" and e["name"] == f"Fan {e['fan_id']}", e      # spaces folded, unseen characters gone
         assert e["before"] > 0 and e["per_year"] >= 12 and 0 < e["score"] < 1, e
 

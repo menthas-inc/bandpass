@@ -158,7 +158,8 @@ def names(c, archive, fan_ids):
                 x = stack.pop()
                 if isinstance(x, dict):
                     if x.get("fan_id") in fs and isinstance(x.get("username"), str) and re.fullmatch(r"[A-Za-z0-9_-]{1,64}", x["username"]):
-                        got[x["fan_id"]] = (x["username"], words(x.get("name")) or x["username"])
+                        img = x.get("image_id")      # the fan's photo on bcbits; 0 for none
+                        got[x["fan_id"]] = (x["username"], words(x.get("name")) or x["username"], img if type(img) is int and 0 < img < 2**53 else 0)
                     stack.extend(x.values())
                 elif isinstance(x, list): stack.extend(x)
     finally: db.close()
@@ -180,7 +181,7 @@ def run(data, fans, now=None, say=print):
     for p in have:
         g = d[(d.p == p) & ~d.F.isin(c.sql(f"select other_id from follows where fan_id = {p}").fetchnumpy()["other_id"])].nlargest(TOP * 2, "score")
         known = names(c, os.path.join(data, "archive.db"), g.F.astype(int).tolist())
-        entries = [{"fan_id": int(r.F), "username": known[int(r.F)][0], "name": known[int(r.F)][1], "score": round(float(r.score), 5), "before": int(r.h3), "per_year": int(r.yr)}
+        entries = [{"fan_id": int(r.F), "username": known[int(r.F)][0], "name": known[int(r.F)][1], "score": round(float(r.score), 5), "before": int(r.h3), "per_year": int(r.yr), "image_id": known[int(r.F)][2]}
                    for r in g.itertuples() if int(r.F) in known][:TOP]
         path = os.path.join(data, "recs", f"{p}.json")
         with open(path) as f: j = json.load(f)

@@ -30,7 +30,7 @@ class FanPicks(private val file: File) {
     suspend fun replace(list: List<FanPick>) = lock.withLock {
         withContext(Dispatchers.IO) {
             val tmp = File(file.path + ".tmp")
-            tmp.writeText(buildJsonArray { list.forEach { f -> addJsonObject { put("fanId", f.fanId); put("username", f.username); put("name", f.name); put("before", f.before); put("perYear", f.perYear) } } }.toString())
+            tmp.writeText(buildJsonArray { list.forEach { f -> addJsonObject { put("fanId", f.fanId); put("username", f.username); put("name", f.name); put("before", f.before); put("perYear", f.perYear); put("imageId", f.imageId) } } }.toString())
             if (!tmp.renameTo(file)) { tmp.delete(); error("fans not kept") }
         }
         state.value = list
@@ -41,7 +41,7 @@ class FanPicks(private val file: File) {
         Json.parseToJsonElement(file.readText()).jsonArray.map { e ->
             val o = e as JsonObject
             fun text(k: String) = (o.getValue(k) as JsonPrimitive).also { require(it.isString) }.content
-            FanPick((o.getValue("fanId") as JsonPrimitive).long, text("username"), text("name"), (o.getValue("before") as JsonPrimitive).int, (o.getValue("perYear") as JsonPrimitive).int)
+            FanPick((o.getValue("fanId") as JsonPrimitive).long, text("username"), text("name"), (o.getValue("before") as JsonPrimitive).int, (o.getValue("perYear") as JsonPrimitive).int, (o["imageId"] as? JsonPrimitive)?.long ?: 0)
         }
     }.getOrDefault(emptyList())
 }

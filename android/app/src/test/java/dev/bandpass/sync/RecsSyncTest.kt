@@ -190,11 +190,11 @@ class RecsSyncTest {
     // ---- spec 030: fans to follow, beside the list in the same file ----
     @Test fun fansAreReadBesideTheListAndAnEntryOfAnotherShapeIsLeftOut() {
         val page = Wire.recs("""{"fan_id":1,"items":[{"album_id":5}],"fans":[
-            {"fan_id":10,"username":"ann-1","name":"Ann\u2028 B\u200b","score":0.05,"before":12,"per_year":30},
-            {"fan_id":"11","username":"str"},{"fan_id":12,"username":"bad/name"},{"fan_id":13},{"fan_id":14,"username":"cy","name":""},
+            {"fan_id":10,"username":"ann-1","name":"Ann\u2028 B\u200b","score":0.05,"before":12,"per_year":30,"image_id":3920},
+            {"fan_id":"11","username":"str"},{"fan_id":12,"username":"bad/name"},{"fan_id":13},{"fan_id":14,"username":"cy","name":"","image_id":-4},
             {"fan_id":10,"username":"again"},"x"]}""", 1)!!
         assertEquals(listOf(5L), page.rows.map { it.albumId })
-        assertEquals(listOf(FanPick(10, "ann-1", "Ann B", 12, 30), FanPick(14, "cy", "cy", 0, 0)), page.fans)
+        assertEquals(listOf(FanPick(10, "ann-1", "Ann B", 12, 30, 3920), FanPick(14, "cy", "cy", 0, 0, 0)), page.fans)
     }
 
     @Test fun fansOfAnotherShapeCostOnlyTheFansAndTwoHundredAreKept() {

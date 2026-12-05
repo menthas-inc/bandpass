@@ -666,7 +666,7 @@ private fun App() {
                             allFans.isEmpty() -> "None yet"
                             fansLeft.isEmpty() -> "All gone through"
                             else -> "${fansLeft.size} to go"
-                        })),
+                        }, fansLeft.filter { it.imageId > 0 }.take(3).map { dev.bandpass.ui.imageUrl(it.imageId, 9) })),
                     onFans = { nav.navigate("fans") },
                     onForYou = { nav.navigate("foryou") },
                     onPlayForYou = { play(recRefs(recs.rows.map { it.row }), "Playing from For you", recs.rows.firstOrNull()?.row?.key ?: "foryou") },
