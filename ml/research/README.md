@@ -10,6 +10,7 @@ What we know about recommending music on Bandpass, how we came to know it, and w
 | `FINDINGS.md` | The current understanding: what worked, what did not, why we think so, and the open hypotheses. One page, kept current. |
 | `v2-models/` | The round in progress (from 2026-11-27): `PLAN.md` the phases and gates (stable), `QUEUE.md` what is next and what waits on the person (changes daily), `LOG.md` the dated entries (append-only), `bench/` the benchmark, `train/` the model and the Modal app (its docstring lists the commands), `LEADERBOARD.md` drawn from `leaderboard.jsonl`, `progress.html` the round on one page (recall@300 of every arm in the order the experiments ran, with filters; open it in a browser; an experiment's arms are added to its `ROWS` by hand when its result is written), `04-candidate-model.md` the closing review of the candidate model's first iteration (2026-12-01), `NOTES.md` how the model learns (what each experiment's curves showed: for intuition, not results), `<slug>/` one folder an experiment (its `spec*.json` and `summary-*.json`). |
 | `r0/` to `r3/`, `final/`, `FINAL.md` | Round 1 (2026-10-17 to 10-19): four sub-rounds, then the locked bucket opened once. History; `FINAL.md` is its summary. |
+| `scenes2/` | The scenes round (from 2026-12-05): a global scene tree cut per fan. `RESEARCH.md` and `PLANS.md` the background and the three plans, `PLAN.md`, `QUEUE.md`, `LOG.md` as for any round. |
 | `lead/` | Three one-off studies after round 1: `decay`, `scenes`, `slope` (the crawl at 200,000 fans). |
 | `like/` | The offline check behind Like this (spec 019 AC-0). |
 | `compute/` | The compute plan that led to spec 022. |
@@ -49,6 +50,17 @@ tuning methods when it's feasible, like bayesian or grid"): Bayesian optimisatio
 expensive and the settings interact, a grid when the space is small or the shape of the surface is the point; not
 one change at a time. It tunes on fans that are not the benchmark's, logs every trial, and scores its choice on the
 benchmark once.
+
+**A search over models or settings is successive halving** (the person, 2026-12-05): "it's rare that a model performs
+20% better at random, it's common for it to perform +1% at random". One pass over the whole space on one sample; keep
+the top quarter and drop the rest; run the winners again with more (another sample, the next measure, the person's
+eye); keep the top again. Losing a good configuration this way is accepted. Repeated runs to draw an interval are kept
+for separating the last two, when they are close, and for a ship gate.
+
+**Built for Modal's limits** (the same day): what is slow is built once and reused by every experiment (datasets,
+graphs, tables, fan samples), on the research Volume with a manifest; an experiment is a short function that writes
+its result under its own name and is skipped when that result exists; a long build writes each piece as it finishes
+and starts from what is there. A container taken back costs one short function, never the round.
 
 **A session ends** with the log entry written even if the run failed, the queue re-ordered, and anything only the
 person can decide added under "Waiting on the person" with a recommendation.
