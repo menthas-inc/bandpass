@@ -145,8 +145,8 @@ fun HomeScreen(
         }
         item { RadioRow(pad.padding(top = 8.dp)) }
         item {
-            Text("On your shelf", style = t("count"), color = Tide.textMuted, modifier = pad.padding(top = 20.dp, bottom = 6.dp).semantics { heading() })
-            Row(pad.fillMaxWidth().clip(rad("card")).background(Tide.surface1).padding(4.dp)) {
+            // No title (the person, 2026-12-05): the icons say what it is, and the wider gap sets yours apart from the lists.
+            Row(pad.padding(top = 20.dp).fillMaxWidth().clip(rad("card")).background(Tide.surface1).padding(4.dp)) {
                 ShelfGroup(R.drawable.ic_shelf_owned, "Owned", s.owned, Tide.textMuted, onOwned, Modifier.weight(1f))
                 ShelfGroup(R.drawable.ic_shelf_wishlist, "Wishlist", s.wished, Tide.accent, onWishlist, Modifier.weight(1f))
                 ShelfGroup(R.drawable.ic_shelf_playlists, "Playlists", s.playlists, Tide.textMuted, onPlaylists, Modifier.weight(1f))
@@ -251,12 +251,12 @@ private fun RadioRow(modifier: Modifier) {
     }
 }
 
-/** One of the shelf's three, centred in its third: its 45 dp icon in the accent (it is yours), its name and count under it. */
+/** One of the shelf's three, centred in its third: its 58 dp icon in the accent (it is yours), its name and count under it. */
 @Composable
 private fun ShelfGroup(icon: Int, name: String, count: Int, countColour: androidx.compose.ui.graphics.Color, onClick: () -> Unit, modifier: Modifier) {
     Column(modifier.clip(rad("control")).clickable(role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) {}.padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(painterResource(icon), null, tint = Tide.accent, modifier = Modifier.size(45.dp))
+        Icon(painterResource(icon), null, tint = Tide.accent, modifier = Modifier.size(58.dp))
         Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(name, style = t("caption"))
             Text("%,d".format(count), style = t("count"), color = countColour, modifier = Modifier.padding(start = 4.dp))

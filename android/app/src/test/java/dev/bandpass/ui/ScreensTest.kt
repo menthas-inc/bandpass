@@ -336,6 +336,8 @@ class ScreensTest {
         val shelf = compose.onNode(androidx.compose.ui.test.hasText("Playlists") and androidx.compose.ui.test.hasClickAction())
         shelf.performScrollTo().assertHeightIsAtLeast(48.dp).performClick(); assertEquals("playlists", opened)
         compose.onNodeWithText("1,204").assertIsDisplayed()
+        // The person, 2026-12-05: the shelf has no title; its icons say what it is.
+        assertTrue(compose.onAllNodesWithText("On your shelf").fetchSemanticsNodes().isEmpty())
         // The shelf's three are spread across its row: Wishlist sits on the middle, Owned and Playlists the same distance either side.
         val mid = compose.onRoot().fetchSemanticsNode().boundsInRoot.center.x
         fun centre(name: String) = compose.onNode(androidx.compose.ui.test.hasText(name) and androidx.compose.ui.test.hasClickAction()).fetchSemanticsNode().boundsInRoot.center.x
