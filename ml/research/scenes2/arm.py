@@ -20,9 +20,7 @@ RULES = {"min_leaves": 300, "largest": 0.05, "blobs": 0.1}     # blobs: the shar
 TINY = 5          # a cluster smaller than this is not counted toward the leaf target
 
 
-def _h(x) -> str: return hashlib.sha1(json.dumps(x, sort_keys=True).encode()).hexdigest()[:12]
-def key(cfg, sample) -> str: return _h([cfg, sample])
-def leaves_key(cfg) -> str: return _h([cfg["graph"], cfg["k"], cfg["leaves"]])
+from keys import key, leaves_key  # noqa: E402,F401
 
 
 def album_graph(data, name, k) -> ig.Graph:
