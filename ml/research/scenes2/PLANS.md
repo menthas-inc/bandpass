@@ -236,13 +236,20 @@ intrusion draws, and the churn numbers. Nothing ships from it.
 
 ## The revised lead design: one global scene tree, cut per fan (B, with A's per-fan view)
 
-1. **Cluster a graph, not raw geometry.**
-   - The graph's edges are each album's 100 nearest from the model (`near`, about 0.9 million albums, about 87 million
-     edges), optionally merged with co-purchase lift.
-   - A nearest-neighbour graph keeps only local closeness. A dimension that carries nothing for taste barely moves
-     anyone's 100 nearest, and the popularity direction is already damped by training (W16) and by unit vectors.
-   - Graph community detection (Leiden) handles this size. v1 ran it on 178,000 albums with 25 neighbours each; at 0.9
-     million × 100 it is untested here and is the first thing the test job times.
+1. **Cluster a graph, not raw geometry; which graph is tested, not chosen** (the person, 2026-12-05, in a side chat:
+   is `near` better than v1's co-purchase graph? Not proven).
+   - **Co-purchase** (v1's: each album's 25 nearest by buyer overlap, buyers weighted by collection size). It has the
+     stronger stability case: it moves only as purchases arrive, not with the weekly retrain, and v1's communities were
+     coherent by label on the person.
+   - **`near`** (each album's 100 nearest from the model, about 0.9 million albums, about 87 million edges). It smooths
+     thin albums and ignores dimensions that carry nothing for taste, since only local closeness counts. But it moves
+     every Saturday, and albums known only by band, label and genre can make band-blob "scenes".
+   - **Both**: co-purchase edges, with `near` edges added only for thin albums.
+   - The test job builds the tree on all three and shows them side by side: the person's recognition, the intrusion
+     test, and churn across one retrain. If co-purchase wins, the weekly classifier (5) matters less, because the graph
+     itself does not move with the model.
+   - Leiden handles graphs of this size: v1 ran it on 178,000 albums with 25 neighbours each. At 0.9 million × 100 it is
+     untested here, and the test job times it.
    - Albums without an id of their own join through their band's albums.
 2. **Hierarchical by construction, with uneven sizes.**
    - Leiden at a fine resolution gives the leaves, perhaps a few thousand micro-scenes.
@@ -337,7 +344,7 @@ then teach the model the tree (C3), then several fan vectors (C1) if a single ve
 
 **The test job.** One CPU job on Modal. It reads two `vectors.db`: the last night's before Saturday's training (2026-12-05) and the
 first night's after it (2026-12-06), so the two differ by exactly one retrain. It does five things:
-- builds the `near` graph and runs Leiden at three resolutions, timed;
+- builds the three graphs (co-purchase, `near`, both) and runs Leiden on each at three resolutions, timed;
 - builds the tree;
 - cuts it for the person;
 - prints the person's ten, with log-odds names and central albums;
