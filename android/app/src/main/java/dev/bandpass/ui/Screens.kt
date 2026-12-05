@@ -1,6 +1,21 @@
 package dev.bandpass.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.sp
+import dev.bandpass.data.HistoryRow
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -84,7 +99,12 @@ data class HomeState(
     val forYou: ForYouCard? = null,
     /** Spec 027 AC-11: how many Like this links the phone holds; the row is drawn from one up, and never without a token. */
     val recent: Int = 0,
+    /** Direction C (design/decisions.md 2026-12-05): the week line, and how many albums History holds. */
+    val week: WeekStats? = null, val heardTotal: Int = 0,
 )
+
+/** Home's first row: this week's hearted and bought, and albums heard in each of the last fourteen weeks (the last is this week), with the weeks that start a month. */
+data class WeekStats(val hearted: Int, val bought: Int, val perWeek: List<Int>, val months: List<Pair<Int, String>>)
 
 /**
  * Spec 021 item 1: the server's nightly list on Home. [note]: the list's age or why there is none. [count]: how many albums
@@ -95,7 +115,7 @@ data class ForYouCard(val note: String?, val count: String?, val covers: List<St
 @Composable
 fun HomeScreen(
     s: HomeState, onFeed: () -> Unit, onPlayFeed: () -> Unit, onAdmin: () -> Unit, onOwned: () -> Unit = {}, onWishlist: () -> Unit = {}, onFollowing: () -> Unit = {}, onSearch: () -> Unit = {},
-    onPlaylists: () -> Unit = {}, onForYou: () -> Unit = {}, onPlayForYou: () -> Unit = {}, onRecent: () -> Unit = {},
+    onPlaylists: () -> Unit = {}, onForYou: () -> Unit = {}, onPlayForYou: () -> Unit = {}, onRecent: () -> Unit = {}, onHistory: () -> Unit = {},
 ) {
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = bottomRoom()) {
         item {
@@ -110,68 +130,182 @@ fun HomeScreen(
                 IconAction(R.drawable.ic_gear, "Settings", onAdmin)
             }
         }
+        s.week?.let { w -> item { WeekCard(w, pad.padding(top = 16.dp)) } }
+        // The two lists side by side, each with Play on its covers. Spec 021: For you only while connected; with no list, its line says why and there is no Play.
         item {
-            HubCard("Feed", "Feed, ${s.feedAge}", s.feedAge.removePrefix("Updated "), listOf(if (s.unheard == 1) "1 unheard" else "%,d unheard".format(s.unheard)), s.covers, "Play the feed", onFeed, onPlayFeed, pad.padding(top = 16.dp))
-        }
-        // Spec 021: the server's list under the feed, drawn the same way. With no list it holds the line that says why and nothing to press but itself.
-        s.forYou?.let { f ->
-            item {
-                val lines = listOfNotNull(f.note, f.count)
-                HubCard("For you", "For you" + lines.joinToString("") { ", $it" }, null, lines, f.covers, "Play For you".takeIf { f.canPlay }, onForYou, onPlayForYou, pad.padding(top = 12.dp))
+            Row(pad.padding(top = if (s.week == null) 16.dp else 8.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val unheard = if (s.unheard == 1) "1 unheard" else "%,d unheard".format(s.unheard)
+                // The age is the feed page's to show (the person, 2026-12-05: the two cards the same height); a screen reader still hears it.
+                ListTile("Feed", "Feed, $unheard, ${s.feedAge}", listOf(unheard), s.covers, "Play the feed", onFeed, onPlayFeed, Modifier.weight(1f))
+                s.forYou?.let { f ->
+                    val lines = listOfNotNull(f.count, f.note)
+                    ListTile("For you", "For you" + lines.joinToString("") { ", $it" }, lines, f.covers, "Play For you".takeIf { f.canPlay }, onForYou, onPlayForYou, Modifier.weight(1f))
+                }
             }
         }
+        item { RadioRow(pad.padding(top = 8.dp)) }
         item {
-            Row(pad.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                CountTile(R.drawable.ic_owned, "Owned", s.owned, Modifier.weight(1f), onOwned)
-                CountTile(R.drawable.ic_heart, "Wishlist", s.wished, Modifier.weight(1f), onWishlist)
-                CountTile(R.drawable.ic_playlist_add, "Playlists", s.playlists, Modifier.weight(1f), onPlaylists)
+            Text("On your shelf", style = t("count"), color = Tide.textMuted, modifier = pad.padding(top = 20.dp, bottom = 6.dp).semantics { heading() })
+            Row(pad.fillMaxWidth().clip(rad("card")).background(Tide.surface1).padding(4.dp)) {
+                ShelfGroup(R.drawable.ic_shelf_owned, "Owned", s.owned, Tide.textMuted, onOwned, Modifier.weight(1f))
+                ShelfGroup(R.drawable.ic_shelf_wishlist, "Wishlist", s.wished, Tide.accent, onWishlist, Modifier.weight(1f))
+                ShelfGroup(R.drawable.ic_shelf_playlists, "Playlists", s.playlists, Tide.textMuted, onPlaylists, Modifier.weight(1f))
             }
         }
-        // Following: the artists and labels the person follows (feature spec items 3 and 8).
-        item { CountRow("Following", s.following, onFollowing) }
-        // Spec 027 AC-11: the links to the last Like this lists, drawn as Following is; not there with none.
-        if (s.recent > 0) item { CountRow("Recent lists", s.recent, onRecent) }
+        // What was heard, who is followed, the last Like this lists (027 AC-11: drawn from one up, and never without a token).
+        item {
+            Column(pad.padding(top = 12.dp).fillMaxWidth().clip(rad("card")).background(Tide.surface1)) {
+                LogRow("History", s.heardTotal, onHistory)
+                LogRow("Following", s.following, onFollowing, divider = true)
+                if (s.recent > 0) LogRow("Recent lists", s.recent, onRecent, divider = true)
+            }
+        }
     }
 }
 
-/** Home's row for a page with a count: Following, and the Like this links. */
+/** This week's heard, hearted and bought, and the albums heard each week for fourteen weeks with the months marked under them. */
 @Composable
-private fun CountRow(name: String, count: Int, onClick: () -> Unit) {
-    Row(pad.padding(top = 12.dp).fillMaxWidth().defaultMinSize(minHeight = sz("row")).clip(rad("card")).background(Tide.surface1)
-        .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
-        Text(name, style = t("rowTitle"), modifier = Modifier.weight(1f))
+private fun WeekCard(w: WeekStats, modifier: Modifier) {
+    Row(modifier.fillMaxWidth().clip(rad("row")).background(Tide.surface1).padding(16.dp), verticalAlignment = Alignment.Bottom) {
+        Column(Modifier.semantics(mergeDescendants = true) {}) {
+            Text("This week", style = t("caption"), color = Tide.textMuted, modifier = Modifier.semantics { heading() })
+            Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Stat(w.perWeek.lastOrNull() ?: 0, "heard", Tide.text)
+                Stat(w.hearted, "hearted", Tide.accent)
+                Stat(w.bought, "bought", Tide.text)
+            }
+        }
+        WeekLine(w.perWeek, w.months, Modifier.weight(1f).padding(start = 16.dp))
+    }
+}
+
+@Composable
+private fun Stat(n: Int, name: String, colour: androidx.compose.ui.graphics.Color) = Column {
+    Text("%,d".format(n), style = t("count").copy(fontSize = 20.sp), color = colour)
+    Text(name, style = t("caption"), color = Tide.textMuted)
+}
+
+@Composable
+private fun WeekLine(perWeek: List<Int>, months: List<Pair<Int, String>>, modifier: Modifier) {
+    val inset = 3.dp
+    fun xAt(i: Int, width: Float, inset: Float) = inset + if (perWeek.size < 2) 0f else i * (width - 2 * inset) / (perWeek.size - 1)
+    Column(modifier.semantics(mergeDescendants = true) { contentDescription = "Albums heard each week, last ${perWeek.size} weeks: ${perWeek.joinToString()}" }) {
+        Canvas(Modifier.fillMaxWidth().height(40.dp)) {
+            val i = inset.toPx(); val top = i; val bottom = size.height - i
+            val most = (perWeek.maxOrNull() ?: 0).coerceAtLeast(1)
+            fun y(v: Int) = bottom - (bottom - top) * v / most
+            months.forEach { (k, _) -> val x = xAt(k, size.width, i); drawLine(Tide.textDisabled, Offset(x, size.height - 4.dp.toPx()), Offset(x, size.height), 1.dp.toPx()) }
+            val line = Path().apply { perWeek.forEachIndexed { k, v -> if (k == 0) moveTo(xAt(k, size.width, i), y(v)) else lineTo(xAt(k, size.width, i), y(v)) } }
+            drawPath(line, Tide.accent, style = Stroke(1.5.dp.toPx()))
+            perWeek.lastOrNull()?.let { drawCircle(Tide.accent, 2.5.dp.toPx(), Offset(xAt(perWeek.size - 1, size.width, i), y(it))) }
+        }
+        // Each month's name centred under its week, kept inside the line's width.
+        Layout(content = { months.forEach { Text(it.second, style = t("count"), color = Tide.textMuted) } }, modifier = Modifier.fillMaxWidth().padding(top = 2.dp)) { ms, c ->
+            val placed = ms.map { it.measure(c.copy(minWidth = 0)) }
+            val width = c.maxWidth
+            layout(width, placed.maxOfOrNull { it.height } ?: 0) {
+                placed.forEachIndexed { k, p -> p.place((xAt(months[k].first, width.toFloat(), inset.toPx()).toInt() - p.width / 2).coerceIn(0, (width - p.width).coerceAtLeast(0)), 0) }
+            }
+        }
+    }
+}
+
+/** A list to play: three covers fanned across the card, Play on the front one's corner, its name and lines under them. Without [play] there is nothing to press but the tile. */
+@Composable
+private fun ListTile(name: String, spoken: String, lines: List<String>, covers: List<String?>, play: String?, onOpen: () -> Unit, onPlay: () -> Unit, modifier: Modifier) {
+    Column(modifier.fillMaxHeight().clip(rad("row")).background(Tide.surface1).clickable(role = Role.Button, onClick = onOpen).semantics { contentDescription = spoken }.padding(12.dp)) {
+        // The fan spans the card: a cover is 64 % of its width and steps 28 % of its own width right and 9 % down from the one behind.
+        Box(Modifier.fillMaxWidth().aspectRatio(1.56f / 1.18f)) {
+            // Back to front: the newest cover last, on top.
+            (2 downTo 0).forEach { i ->
+                val step = 2 - i
+                Box(Modifier.fillMaxWidth(1 / 1.56f).aspectRatio(1f)
+                    .layout { m, c -> val p = m.measure(c); layout(p.width, p.height) { p.place((p.width * 0.28f * step).toInt(), (p.height * 0.09f * step).toInt()) } }
+                    .clip(rad("artSmall")).background(Tide.surface2)) {
+                    covers.getOrNull(i)?.let { AsyncImage(model = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize()) }
+                }
+            }
+            if (play != null) Box(Modifier.align(Alignment.BottomEnd).size(sz("minTouch")).clickable(role = Role.Button, onClick = onPlay).semantics { contentDescription = play }, contentAlignment = Alignment.Center) {
+                Box(Modifier.size(sz("controlVisual")).border(2.dp, Tide.baseMid, CircleShape).padding(2.dp).clip(CircleShape).background(Tide.accent), contentAlignment = Alignment.Center) {
+                    Icon(painterResource(R.drawable.ic_play), null, tint = Tide.onAccent, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+        Text(name, style = t("rowTitle"), modifier = Modifier.padding(top = 8.dp).semantics { heading() })
+        lines.forEachIndexed { i, l -> Text(l, style = if (i == 0) t("count") else t("caption"), color = Tide.textMuted) }
+    }
+}
+
+/** Radio is still to come: drawn so the place is known, nothing to press. */
+@Composable
+private fun RadioRow(modifier: Modifier) {
+    Row(modifier.fillMaxWidth().defaultMinSize(minHeight = sz("minTouch")).clip(rad("row")).background(Tide.surface1).padding(horizontal = 16.dp)
+        .semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+        Text("Radio", style = t("body"), color = Tide.textMuted)
+        Text("warming up", style = t("count"), color = Tide.textDisabled, modifier = Modifier.padding(start = 8.dp).weight(1f))
+        Canvas(Modifier.size(90.dp, 20.dp)) {
+            val wave = Path().apply { moveTo(0f, size.height / 2); var x = 0f; val q = size.width / 12; var up = true
+                while (x < size.width) { quadraticTo(x + q / 2, if (up) 0f else size.height, x + q, size.height / 2); x += q; up = !up } }
+            drawPath(wave, Tide.textDisabled, style = Stroke(1.2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 2.dp.toPx()))))
+        }
+    }
+}
+
+/** One of the shelf's three, centred in its third: its 45 dp icon in the accent (it is yours), its name and count under it. */
+@Composable
+private fun ShelfGroup(icon: Int, name: String, count: Int, countColour: androidx.compose.ui.graphics.Color, onClick: () -> Unit, modifier: Modifier) {
+    Column(modifier.clip(rad("control")).clickable(role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) {}.padding(vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(painterResource(icon), null, tint = Tide.accent, modifier = Modifier.size(45.dp))
+        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(name, style = t("caption"))
+            Text("%,d".format(count), style = t("count"), color = countColour, modifier = Modifier.padding(start = 4.dp))
+        }
+    }
+}
+
+@Composable
+private fun LogRow(name: String, count: Int, onClick: () -> Unit, divider: Boolean = false) {
+    if (divider) Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(1.dp).background(Tide.outline))
+    Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = sz("trackRow")).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp)
+        .semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+        Text(name, style = t("body"), modifier = Modifier.weight(1f))
         Text("%,d".format(count), style = t("count"), color = Tide.textMuted)
     }
 }
 
-/** Home's card for a list to play (frame 01's feed card): its name, how old it is, a line or two, three covers and its Play. Without [play] it is the lines alone. */
-@Composable
-private fun HubCard(name: String, spoken: String, aside: String?, lines: List<String>, covers: List<String?>, play: String?, onOpen: () -> Unit, onPlay: () -> Unit, modifier: Modifier) {
-    Column(modifier.fillMaxWidth().clip(rad("card")).background(Tide.surface1)
-        .clickable(role = Role.Button, onClick = onOpen).semantics { contentDescription = spoken }.padding(20.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(name, style = t("sheetTitle"), modifier = Modifier.weight(1f).semantics { heading() })
-            aside?.let { Text(it, style = t("secondary"), color = Tide.textMuted) }
-        }
-        lines.forEach { Text(it, style = t("secondary"), color = Tide.textMuted) }
-        if (play == null) return@Column
-        Row(Modifier.padding(vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            covers.take(3).forEach { Art(it, "artGrid", 104.dp) }
-        }
-        Row(Modifier.clip(rad("pill")).background(Tide.accent).clickable(role = Role.Button, onClick = onPlay)
-            .defaultMinSize(minHeight = sz("minTouch")).padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(painterResource(R.drawable.ic_play), null, tint = Tide.onAccent, modifier = Modifier.size(18.dp))
-            Text(play, style = t("body"), color = Tide.onAccent, modifier = Modifier.padding(start = 8.dp))
-        }
-    }
-}
+// ---- History ----
 
+/** Every heard album, newest first, in calendar weeks; each week says how many were heard, and lists the ones this phone can name. */
 @Composable
-private fun CountTile(icon: Int, name: String, count: Int, modifier: Modifier, onClick: () -> Unit) {
-    Column(modifier.clip(rad("card")).background(Tide.surface1).clickable(role = Role.Button, onClick = onClick).padding(16.dp).semantics(mergeDescendants = true) {}) {
-        Icon(painterResource(icon), null, tint = Tide.accent)
-        Text(name, style = t("rowTitle"), modifier = Modifier.padding(top = 24.dp))
-        Text("%,d".format(count), style = t("count"), color = Tide.textMuted)
+fun HistoryScreen(rows: List<HistoryRow>, now: Long, onBack: () -> Unit, onOpen: (HistoryRow) -> Unit) {
+    val thisWeek = remember(now) { Weeks.startOf(now) }
+    val weeks = remember(rows) { rows.groupBy { Weeks.startOf(it.at) } }
+    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), state = rememberListPosition("history", ready = rows.isNotEmpty()), contentPadding = bottomRoom()) {
+        item {
+            Row(Modifier.padding(horizontal = 8.dp)) { IconAction(R.drawable.ic_back, "Back", onBack) }
+            Text("History", style = t("screenTitle"), modifier = pad.semantics { heading() })
+            if (rows.isEmpty()) Placeholder("Nothing heard yet. An album is here once one of its tracks plays past the heard mark.")
+        }
+        weeks.forEach { (start, heard) ->
+            item(key = "w$start") {
+                Row(pad.padding(top = 20.dp, bottom = 4.dp).semantics(mergeDescendants = true) { heading() }, verticalAlignment = Alignment.CenterVertically) {
+                    Text(Weeks.name(start, thisWeek), style = t("secondary"), color = Tide.textMuted, modifier = Modifier.weight(1f))
+                    Text("%,d heard".format(heard.size), style = t("count"), color = Tide.textMuted)
+                }
+            }
+            items(heard.filter { it.title != null && it.bandId != null }, key = { it.key }) { r ->
+                Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = sz("row")).clickable(role = Role.Button) { onOpen(r) }.padding(horizontal = 20.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Art(TrackRef.artUrl(r.artId ?: 0, 16), "artSmall", 52.dp)
+                    Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                        Text(r.title!!, style = t("rowTitle"), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(r.artist.orEmpty(), style = t("secondary"), color = Tide.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Text(Weeks.day(r.at, now), style = t("caption"), color = Tide.textMuted, modifier = Modifier.padding(start = 12.dp))
+                }
+            }
+        }
     }
 }
 

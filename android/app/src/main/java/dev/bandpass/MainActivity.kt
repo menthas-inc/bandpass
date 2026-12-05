@@ -628,11 +628,20 @@ private fun App() {
                         covers = recs.rows.take(3).map { TrackRef.artUrl(it.row.artId, 16) }, canPlay = standing.list && recs.rows.isNotEmpty(),
                     )
                 }
+                // Direction C: the week line, read from the heard record and the lists' own dates.
+                val weekStarts = remember { dev.bandpass.ui.Weeks.starts(System.currentTimeMillis()) }
+                val heardTimes by remember { db.play().heardAlbumTimes(weekStarts.first()) }.collectAsState(emptyList())
+                val hearted by remember { db.collection().heartedSince(weekStarts.last() / 1000) }.collectAsState(0)
+                val bought by remember { db.collection().boughtSince(weekStarts.last() / 1000) }.collectAsState(0)
+                val heardTotal by remember { db.play().heardAlbumCount() }.collectAsState(0)
+                val months = remember { dev.bandpass.ui.Weeks.months(weekStarts) }
                 HomeScreen(
                     HomeState(FeedModel.age(prefs.refreshedAt, System.currentTimeMillis(), feedStatus == Status.Loading), items.count { !Ranking.heard(it.key, it.albumId, heardSet) },
                         items.take(3).map { TrackRef.artUrl(it.artId, 16) }, mine.count { it.owned }, mine.count { !it.owned }, followed.size, allPlaylists.size, forYou,
                         // 027 AC-11: the links are offered only while a token is there, as Like this is.
-                        recent = if (connected == null) 0 else recent.size),
+                        recent = if (connected == null) 0 else recent.size,
+                        week = dev.bandpass.ui.WeekStats(hearted, bought, dev.bandpass.ui.Weeks.counts(heardTimes, weekStarts), months),
+                        heardTotal = heardTotal),
                     onForYou = { nav.navigate("foryou") },
                     onPlayForYou = { play(recRefs(recs.rows.map { it.row }), "Playing from For you", recs.rows.firstOrNull()?.row?.key ?: "foryou") },
                     onFeed = { nav.navigate("feed") },
@@ -640,8 +649,13 @@ private fun App() {
                     onAdmin = { nav.navigate("admin") },
                     onOwned = { nav.navigate("collection/Owned") }, onWishlist = { nav.navigate("collection/Wishlist") },
                     onFollowing = { nav.navigate("following") }, onSearch = { nav.navigate("search") },
-                    onPlaylists = { nav.navigate("collection/Playlists") }, onRecent = { nav.navigate("recent") },
+                    onPlaylists = { nav.navigate("collection/Playlists") }, onRecent = { nav.navigate("recent") }, onHistory = { nav.navigate("history") },
                 )
+            }
+            composable("history") {
+                val rows by remember { db.play().history() }.collectAsState(emptyList())
+                dev.bandpass.ui.HistoryScreen(rows, System.currentTimeMillis(), onBack = { nav.popBackStack() },
+                    onOpen = { r -> r.bandId?.let { band -> nav.navigate("album/a/${r.key.drop(1)}/$band") } })
             }
             // Spec 027 AC-11: the links to the last Like this lists. Opening one asks the server again, as a press does.
             composable("recent") {

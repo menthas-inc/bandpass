@@ -28,7 +28,7 @@ The design assumes Jetpack Compose. It leans on bottom sheets, predictive back, 
 
 | # | Screen | Notes |
 |---|---|---|
-| 01 | Home | Search field, Feed card (age, three latest arts, Play the feed), Owned / Wishlist / Playlists counts, Artists & labels. |
+| 01 | Home | Superseded 2026-12-05 by direction C (`design/decisions.md`): search and gear; This week (heard, hearted, bought, fourteen weeks with months); Feed and For you with Play on fanned covers; Radio to come; On your shelf (Owned, Wishlist, Playlists, each with a `shelf-*` icon); History, Following, Recent lists. |
 | 02 | Player | Art and title top half; everything pressable in the lower half. Artist and album are links (20 sp, 52 dp tall). Heart 64 dp target. Waveform scrubber. Transport 64 · 84 · 64. "Add to playlist": top three as 56 dp name-only buttons + ••• for the rest. Queue top right. |
 | 03 | Player, added | Tapped playlist fills rose with a check; label reads "Added to Road trip · Undo" for ~4 s. Tap a filled button again to remove. |
 | 04 | Playlist sheet | Half sheet. New playlist (inline name field, adds the song on create), top three, divider, the rest by most recently added-to. Stays open after a tap so a song can go in several. Names only, with song counts. |

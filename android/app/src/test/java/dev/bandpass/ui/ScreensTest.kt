@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -299,17 +300,70 @@ class ScreensTest {
         var opened = 0; var played = 0
         compose.setContent { HomeScreen(HomeState("Updated 12 min ago", 14, emptyList(), owned = 1, wished = 2, forYou = card), {}, {}, {}, onForYou = { opened++ }, onPlayForYou = { played++ }) }
         compose.onNodeWithText("For you").assertIsDisplayed(); compose.onNodeWithText("Last built 12 Nov").assertIsDisplayed(); compose.onNodeWithText("12 unheard").assertIsDisplayed()
-        compose.onNodeWithText("Play For you").performClick(); assertEquals(1, played)
+        compose.onNodeWithContentDescription("Play For you").performClick(); assertEquals(1, played)
         compose.onNodeWithText("For you").performClick(); assertEquals(1, opened)
         card = ForYouCard("47 of 200 albums", null, listOf(null), canPlay = true)
         compose.onNodeWithText("47 of 200 albums").assertIsDisplayed()
         card = ForYouCard("No list yet.", null, emptyList(), canPlay = false)
         compose.onNodeWithText("No list yet.").assertIsDisplayed()
-        assertTrue(compose.onAllNodesWithText("Play For you").fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodesWithContentDescription("Play For you").fetchSemanticsNodes().isEmpty())
         card = null
         compose.waitForIdle()
         assertTrue(compose.onAllNodesWithText("For you").fetchSemanticsNodes().isEmpty())
-        compose.onNodeWithText("Play the feed").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Play the feed").assertIsDisplayed()
+    }
+
+    /** Home, direction C (design/decisions.md 2026-12-05): the week on top, the two lists with Play on their covers, Radio to come, the shelf, then History, Following and Recent lists. */
+    @Test fun homeGroupsTheWeekTheListsTheShelfAndTheLog() {
+        val week = WeekStats(hearted = 7, bought = 3, perWeek = List(13) { it } + 41, months = listOf(0 to "Sep", 13 to "Dec"))
+        var opened = ""
+        compose.setContent {
+            HomeScreen(HomeState("Updated 12 min ago", 312, listOf(null, null, null), owned = 1204, wished = 318, following = 87, playlists = 12, recent = 6, week = week, heardTotal = 1482),
+                onFeed = { opened = "feed" }, onPlayFeed = { opened = "play feed" }, onAdmin = {}, onPlaylists = { opened = "playlists" }, onHistory = { opened = "history" })
+        }
+        compose.onNodeWithText("This week").assertIsDisplayed()
+        compose.onNodeWithText("41").assertIsDisplayed(); compose.onNodeWithText("7").assertIsDisplayed(); compose.onNodeWithText("3").assertIsDisplayed()
+        compose.onNodeWithText("Sep").assertIsDisplayed(); compose.onNodeWithText("Dec").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Play the feed").assertHeightIsAtLeast(48.dp).performClick(); assertEquals("play feed", opened)
+        compose.onNodeWithText("312 unheard").performClick(); assertEquals("feed", opened)
+        // The person, 2026-12-05: the feed's age is not on Home, so the two cards match; the covers span the card, Play on the front one's corner.
+        assertTrue(compose.onAllNodesWithText("12 min ago").fetchSemanticsNodes().isEmpty())
+        val tile = compose.onNode(androidx.compose.ui.test.hasContentDescription("Feed, ", substring = true) and androidx.compose.ui.test.hasClickAction()).fetchSemanticsNode().boundsInRoot
+        val play = compose.onNodeWithContentDescription("Play the feed").fetchSemanticsNode().boundsInRoot
+        with(compose.density) { assertTrue("play ends ${tile.right - play.right} px short of the card", tile.right - play.right <= 13.dp.toPx()) }
+        // Radio is coming: drawn, and nothing to press.
+        compose.onNode(androidx.compose.ui.test.hasText("Radio") and androidx.compose.ui.test.hasClickAction()).assertDoesNotExist()
+        val shelf = compose.onNode(androidx.compose.ui.test.hasText("Playlists") and androidx.compose.ui.test.hasClickAction())
+        shelf.performScrollTo().assertHeightIsAtLeast(48.dp).performClick(); assertEquals("playlists", opened)
+        compose.onNodeWithText("1,204").assertIsDisplayed()
+        // The shelf's three are spread across its row: Wishlist sits on the middle, Owned and Playlists the same distance either side.
+        val mid = compose.onRoot().fetchSemanticsNode().boundsInRoot.center.x
+        fun centre(name: String) = compose.onNode(androidx.compose.ui.test.hasText(name) and androidx.compose.ui.test.hasClickAction()).fetchSemanticsNode().boundsInRoot.center.x
+        assertEquals(mid, centre("Wishlist"), 2f)
+        assertEquals(mid - centre("Owned"), centre("Playlists") - mid, 2f)
+        val history = compose.onNode(androidx.compose.ui.test.hasText("History") and androidx.compose.ui.test.hasClickAction())
+        history.performScrollTo().assertHeightIsAtLeast(48.dp).performClick(); assertEquals("history", opened)
+        compose.onNodeWithText("1,482").assertIsDisplayed()
+        assertTrue(history.fetchSemanticsNode().boundsInRoot.top >= shelf.fetchSemanticsNode().boundsInRoot.bottom)
+    }
+
+    /** History: heard albums newest first in weeks, each week with its whole count; one the phone cannot name is counted, not listed. */
+    @Test fun historyListsHeardAlbumsByWeekAndOpensOne() {
+        // Mid-week, so an hour back is this week and seven days back is last week in any zone the test runs in.
+        val now = Weeks.starts(System.currentTimeMillis()).last() + 2 * 86_400_000L + 12 * 3_600_000L
+        val rows = listOf(
+            dev.bandpass.data.HistoryRow("a1", now - 3_600_000, "Glass fields", "Ouro Blanco", 5, 70),
+            dev.bandpass.data.HistoryRow("a2", now - 3_700_000, null, null, null, null),
+            dev.bandpass.data.HistoryRow("a3", now - 7 * 86_400_000L, "Older", "Band", 6, 80),
+        )
+        var opened: dev.bandpass.data.HistoryRow? = null
+        compose.setContent { HistoryScreen(rows, now, onBack = {}, onOpen = { opened = it }) }
+        compose.onNodeWithText("This week").assertIsDisplayed(); compose.onNodeWithText("2 heard").assertIsDisplayed()
+        compose.onNodeWithText("Last week").assertIsDisplayed()
+        compose.onNodeWithText("Glass fields").performClick(); assertEquals("a1", opened?.key)
+        compose.onNodeWithText("Older").assertIsDisplayed()
+        // Each row says its day: seven days back is the same weekday, last week.
+        compose.onNodeWithText("last week", substring = true).assertIsDisplayed()
     }
 
     /** 021 AC-13: the feed's sheet carries the Hidden line too, last in its Filters, and its Clear asks the same question. */

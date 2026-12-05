@@ -104,6 +104,9 @@ data class ReleaseRow(@PrimaryKey val key: String, val projection: String, val f
 @Entity(tableName = "buyers")
 data class BuyersRow(@PrimaryKey val key: String, val fanIds: String, val complete: Boolean, val fetchedAt: Long)
 
+/** History: a heard album and the words the phone holds for it; null where nothing here names it. */
+data class HistoryRow(val key: String, val at: Long, val title: String?, val artist: String?, val artId: Long?, val bandId: Long?)
+
 @Entity(tableName = "heard")
 data class Heard(@PrimaryKey val key: String, val at: Long)
 
@@ -217,6 +220,18 @@ interface PlayDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun heard(rows: List<Heard>)
     /** 006: what was marked on this phone since a push. */
     @Query("SELECT * FROM heard WHERE at > :after") suspend fun heardSince(after: Long): List<Heard>
+    // shortcut: albums only; a track sold on its own is heard under a `t` key like any album track, so it is not counted. Upgrade if History should hold singles.
+    /** Home's week line: when each album was first heard, from [after] on. */
+    @Query("SELECT at FROM heard WHERE `key` LIKE 'a%' AND at >= :after") fun heardAlbumTimes(after: Long): Flow<List<Long>>
+    @Query("SELECT COUNT(*) FROM heard WHERE `key` LIKE 'a%'") fun heardAlbumCount(): Flow<Int>
+    /** History: every heard album, newest first, named by the feed, the collection or For you, whichever holds it. */
+    @Query("""SELECT h.`key`, h.at, COALESCE(f.title, c.title, r.title) AS title, COALESCE(f.artist, c.artist, r.artist) AS artist,
+        COALESCE(f.artId, c.artId, r.artId) AS artId, COALESCE(f.bandId, c.bandId, r.bandId) AS bandId
+        FROM heard h
+        LEFT JOIN feed_item f ON f.`key` = h.`key`
+        LEFT JOIN (SELECT `key`, title, artist, artId, bandId FROM collection GROUP BY `key`) c ON c.`key` = h.`key`
+        LEFT JOIN rec r ON r.albumId > 0 AND 'a' || r.albumId = h.`key`
+        WHERE h.`key` LIKE 'a%' ORDER BY h.at DESC""") fun history(): Flow<List<HistoryRow>>
     @Query("SELECT * FROM plays WHERE trackId = :trackId") suspend fun plays(trackId: Long): Plays?
     @Query("SELECT * FROM plays WHERE trackId IN (:ids)") fun playsFor(ids: List<Long>): Flow<List<Plays>>
     @Upsert suspend fun putPlays(row: Plays)
@@ -255,6 +270,18 @@ interface CollectionDao {
     @Query("SELECT * FROM collection_read WHERE list = :list") suspend fun read(list: String): CollectionRead?
     @Query("SELECT * FROM collection_read WHERE list = :list") fun readFlow(list: String): Flow<CollectionRead?>
     @Upsert suspend fun putRead(row: CollectionRead)
+    /**
+     * Home's week line: wished since [afterS] by Bandcamp's own date, for what is still wished; and, once the list was read,
+     * what is wished and not in it yet, since that was wished after the read.
+     */
+    // shortcut: a wish made before this week but after an older read counts as this week's; opening Wishlist reads it and fixes it.
+    @Query("""SELECT (SELECT COUNT(*) FROM collection c JOIN mine m ON m.`key` = c.`key` AND m.owned = 0 WHERE c.list = 'wishlist' AND c.added >= :afterS)
+        + (CASE WHEN EXISTS (SELECT 1 FROM collection_read WHERE list = 'wishlist' AND readAt > 0)
+            THEN (SELECT COUNT(*) FROM mine WHERE owned = 0 AND `key` NOT IN (SELECT `key` FROM collection WHERE list = 'wishlist')) ELSE 0 END)""")
+    fun heartedSince(afterS: Long): Flow<Int>
+    /** Bought since [afterS] by Bandcamp's own date, as of the last read of Owned. Hidden and private items are never in the list, so the summary adds nothing. */
+    @Query("SELECT COUNT(*) FROM collection c JOIN mine m ON m.`key` = c.`key` AND m.owned = 1 WHERE c.list = 'owned' AND c.added >= :afterS")
+    fun boughtSince(afterS: Long): Flow<Int>
 }
 
 @Dao
