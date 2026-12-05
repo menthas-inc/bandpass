@@ -69,14 +69,15 @@ class CollectionStore(private val db: Db, private val clock: () -> Long = System
         return null
     }
 
-    private fun row(list: String, i: CollectionItem, position: Long, at: Long) = CollectionRow(
-        list = list, key = i.key, type = i.type, itemId = i.id, bandId = i.bandId, albumId = i.albumId, artId = i.artId,
-        featuredTrackId = i.featuredTrackId, title = i.title, artist = i.artist, supporters = i.supporters, purchasable = i.purchasable,
-        preorder = i.preorder, trackCount = i.trackCount ?: -1, price = i.price ?: 0.0, currency = i.currency.orEmpty(), added = i.added,
-        position = position, fetchedAt = at, kind = i.kind,
-    )
-
     companion object {
+        /** An item as a list holds it; spec 030's fan page holds another fan's this way, in memory only. */
+    fun row(list: String, i: CollectionItem, position: Long, at: Long) = CollectionRow(
+            list = list, key = i.key, type = i.type, itemId = i.id, bandId = i.bandId, albumId = i.albumId, artId = i.artId,
+            featuredTrackId = i.featuredTrackId, title = i.title, artist = i.artist, supporters = i.supporters, purchasable = i.purchasable,
+            preorder = i.preorder, trackCount = i.trackCount ?: -1, price = i.price ?: 0.0, currency = i.currency.orEmpty(), added = i.added,
+            position = position, fetchedAt = at, kind = i.kind,
+        )
+
         const val KEEP_MS = 30 * 86_400_000L
         private const val DAY_MS = 86_400_000L
         /** A list Bandcamp says is 20,000 long is 200 pages; past that the walk is stuck, not long. */

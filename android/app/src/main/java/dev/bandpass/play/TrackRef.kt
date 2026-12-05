@@ -52,6 +52,8 @@ object Origins {
     /** Owned. */
     const val COLLECTION = "collection"
     const val WISHLIST = "wishlist"
+    /** Spec 030: another fan's purchases, opened from Fans to follow. */
+    const val FAN = "fan@030"
 }
 
 /** AC-22: the queue, its source, where it was. Ids and words only. */

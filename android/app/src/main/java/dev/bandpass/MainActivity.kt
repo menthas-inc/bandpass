@@ -688,8 +688,84 @@ private fun App() {
                         else -> "You have gone through every fan on this list. A new one comes with the next night."
                     },
                     onBack = { nav.popBackStack() },
-                    onOpen = { f -> context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://bandcamp.com/${f.username}")).addCategory(Intent.CATEGORY_BROWSABLE)) },
+                    onOpen = { f -> nav.navigate("fan/${f.fanId}") },
                     onRemove = ::hideFan)
+            }
+            // Spec 030 AC-8: a fan from Fans to follow, their purchases read a hundred a press as the person, held for the visit only.
+            composable("fan/{id}", listOf(navArgument("id") { type = NavType.LongType })) { entry ->
+                val id = entry.arguments!!.getLong("id")
+                val pick = allFans.firstOrNull { it.fanId == id }
+                if (pick == null) { LaunchedEffect(Unit) { nav.popBackStack() }; return@composable }
+                var rows by remember { mutableStateOf(emptyList<dev.bandpass.data.CollectionRow>()) }
+                var cursor by remember { mutableStateOf<String?>(null) }
+                var hasMore by remember { mutableStateOf(true) }
+                var status by remember { mutableStateOf<Status>(Status.Loading) }
+                val local = rememberCoroutineScope()
+                var readJob by remember { mutableStateOf<Job?>(null) }
+                fun read() {
+                    if (readJob?.isActive == true) return
+                    readJob = local.launch {
+                        status = Status.Loading
+                        when (val g = Collections.fetch(Bandpass.press(context), Collections.Kind.Owned, id, cursor)) {
+                            is Got.Ok -> {
+                                val at = System.currentTimeMillis(); val seen = rows.mapTo(HashSet()) { it.key }
+                                rows = rows + g.value.items.filter { it.key !in seen }.mapIndexed { i, it -> CollectionStore.row("fan", it, (rows.size + i).toLong(), at) }
+                                cursor = g.value.next; hasMore = g.value.more; status = Status.Ready
+                            }
+                            is Got.Fail -> { if (g.failure == Failure.LoggedOut) Session.lapsed(); status = statusOf(g.failure) }
+                        }
+                    }
+                }
+                LaunchedEffect(id) { read() }
+                val mine by db.mine().flow().collectAsState(emptyList())
+                val heard by db.play().heardFlow().collectAsState(emptyList())
+                val following by settings.following.collectAsState(emptySet())
+                val buyerRows by db.cache().buyersFlow().collectAsState(emptyList())
+                var sel by remember { mutableStateOf(ListSelection()) }
+                val owned = remember(mine) { mine.filter { it.owned }.map { it.key }.toSet() }
+                val tasteKeys = remember(rows) { rows.map { Taste.key(it.key, it.type, it.albumId) }.distinct() }
+                val taste = tasteFor(tasteKeys, sel.order == ListOrder.Taste) { sel = sel.copy(order = ListOrder.Taste, reversed = false) }
+                val origin = if (sel.order == ListOrder.Taste) Origins.taste(Origins.FAN) else Origins.FAN
+                val heardSet = remember(heard) { heard.toSet() }
+                val known = remember(owned, heardSet, following, buyerRows, taste.scores) { Known(owned, heardSet, following, SlowOrder.known(buyerRows), taste.scores) }
+                val ranked = remember(rows, sel, known) { ListRanking.rank(rows, sel, known) }
+                var slowJob by remember { mutableStateOf<Job?>(null) }
+                var slow by remember { mutableStateOf<Reading?>(null) }
+                var moreToRead by remember { mutableStateOf(0) }
+                fun readSlow(order: ListOrder) {
+                    val missing = SlowOrder.missing(rows, order, buyerRows.map { it.key }.toSet())
+                    if (missing.isEmpty()) { moreToRead = 0; return }
+                    val of = minOf(SlowOrder.PER_PRESS, missing.size)
+                    slowJob?.cancel()
+                    slowJob = local.launch {
+                        slow = Reading(0, of)
+                        try { val r = SlowOrder.read(Bandpass.background(context), db, missing) { slow = Reading(it, of) }; moreToRead = r.left; status = statusOf(r.failure) }
+                        finally { slow = null }
+                    }
+                }
+                fun refs(from: List<dev.bandpass.data.CollectionRow>) = from.filter { !it.preorder && it.featuredTrackId > 0 }
+                    .map { TrackRef(it.bandId, it.type, it.itemId, it.featuredTrackId, it.title, it.artist, it.artId, lead = true, albumId = it.albumId, origin = origin) }
+                dev.bandpass.ui.FanPageScreen(
+                    dev.bandpass.ui.FanPageState(pick.name, pick.username, pick.imageId, ranked.items, status, hasMore, rows.size, ranked.counts, sel, taste.note, slow, moreToRead),
+                    playing = player?.ref?.releaseKey, starting = starting, now = System.currentTimeMillis(),
+                    onBack = { nav.popBackStack() },
+                    onFollow = { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://bandcamp.com/${pick.username}")).addCategory(Intent.CATEGORY_BROWSABLE)) },
+                    onOpen = { r -> nav.navigate("album/${r.type}/${r.itemId}/${r.bandId}?track=${r.featuredTrackId}") },
+                    onPlay = { r -> play(refs(ranked.items.dropWhile { it.key != r.key }), "Playing from ${pick.name}", r.key) },
+                    onMore = ::read,
+                    heart = { r -> heartOf(r.key, r.type, r.itemId, r.bandId, r.title)() },
+                    isHeard = { r -> Ranking.heard(r.key, r.albumId, heardSet) },
+                    onSelect = { f ->
+                        val next = f(sel)
+                        if (next.order == ListOrder.Taste && sel.order != ListOrder.Taste) taste.choose()
+                        else { if (next.order != ListOrder.Taste) taste.clear(); val changed = next.order != sel.order; sel = next; if (changed) readSlow(next.order) }
+                    },
+                    onPlayAll = { play(refs(ranked.items), "Playing from ${pick.name}", ranked.items.firstOrNull()?.key ?: "fan") },
+                    onShare = { r -> share(TrackRef(r.bandId, r.type, r.itemId, r.featuredTrackId, r.title, r.artist, lead = true)) },
+                    onMarkHeard = { r -> scope.launch { db.play().heard(listOf(dev.bandpass.data.Heard(r.key, System.currentTimeMillis()))) } },
+                    onLike = likeThis?.let { ask -> { r -> ask(LikeSeed.release(r.type, r.itemId, r.albumId, r.title, r.artist)) } },
+                    onTasteRetry = taste.choose, onStop = { slowJob?.cancel() }, onReadNext = { readSlow(sel.order) },
+                )
             }
             composable("history") {
                 val rows by remember { db.play().history() }.collectAsState(emptyList())
