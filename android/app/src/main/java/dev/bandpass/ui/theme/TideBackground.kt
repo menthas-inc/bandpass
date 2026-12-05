@@ -1,11 +1,20 @@
 package dev.bandpass.ui.theme
 
+import android.provider.Settings
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.ShaderBrush
@@ -13,71 +22,107 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.toArgb
-import kotlin.math.cos
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.layer.CompositingStrategy
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntSize
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Tide's background (design/android/tide/README.md, Background): gradient, three glows with a colour split,
- * a centre darken, scanlines and noise. Seeded per screen so it never changes between visits; nothing animates.
- * [artGlow] puts glow 1 behind the art (player, album).
+ * Tide's background (design/android/tide/README.md, Background), a moving contour map in graphite. [TideMap] works out
+ * the lines, drawn once in white at half the screen's resolution; three tinted copies, each turned,
+ * scaled and moved on its own, make the colour channels; then a tilt-shift (all of it soft, a sharp band drifting up and down),
+ * a horizontal anamorphic streak, grain and a vignette. About 15 frames a second, none while the app is stopped or [running]
+ * is false (a screen covered by another), one still frame when the system's animations are off. [player] lays the map out
+ * around the player's cover.
  */
-fun Modifier.tideBackground(seed: Int, artGlow: Boolean = false): Modifier = drawBehind {
-    // 1. Linear gradient at 170°.
-    val rad = Math.toRadians(Tide.baseAngle.toDouble() - 90)
-    val dx = cos(rad).toFloat() * size.height / 2
-    val dy = sin(rad).toFloat() * size.height / 2
-    val c = center
-    drawRect(Brush.linearGradient(listOf(Tide.baseTop, Tide.baseMid, Tide.baseBottom), Offset(c.x - dx, c.y - dy), Offset(c.x + dx, c.y + dy)))
-
-    // 2 and 3. Glows, alternating blue and yellow, biased to edges and corners, each echoed in the other colour.
-    val rnd = Random(seed)
-    repeat(3) { i ->
-        val colour = if (i % 2 == 0) Tide.glowBlue else Tide.glowYellow
-        val other = if (i % 2 == 0) Tide.glowYellow else Tide.glowBlue
-        val w = size.width * (0.60f + rnd.nextFloat() * 0.70f)
-        val h = size.height * (0.24f + rnd.nextFloat() * 0.36f)
-        val behindArt = artGlow && i == 0
-        val at = if (behindArt) Offset(size.width / 2, size.height * 0.28f)
-        else Offset(size.width * edge(rnd), size.height * edge(rnd))
-        val alpha = if (behindArt) 0.42f else 0.20f + rnd.nextFloat() * 0.16f
-        glow(colour, alpha, at, w, h)
-        val off = (4 + rnd.nextFloat() * 8) * density
-        glow(other, alpha * 0.35f, at + Offset(off, -off), w, h, BlendMode.Screen)
+fun Modifier.tideBackground(player: Boolean = false, running: Boolean = true): Modifier = composed {
+    val map = remember { TideMap() }
+    val soft = rememberGraphicsLayer()
+    val base = rememberGraphicsLayer()
+    val ch0 = rememberGraphicsLayer(); val ch1 = rememberGraphicsLayer(); val ch2 = rememberGraphicsLayer()
+    val split = rememberGraphicsLayer()
+    val sharp = rememberGraphicsLayer()
+    val streak = rememberGraphicsLayer()
+    val context = LocalContext.current
+    val still = remember { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
+    val clock = remember { mutableLongStateOf(0L) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(running, still) {
+        if (!running || still) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            val start = withFrameNanos { it } - clock.longValue // carry on where a pause left it
+            while (true) { withFrameNanos { clock.longValue = it - start }; delay(FRAME_GAP_MS) }
+        }
     }
-
-    // 4. Centre darken, so content sits on the darkest area.
-    glow(Color(0xFF03040A), 0.6f, c, size.width * 1.2f, size.height * 0.8f, plateau = false)
-
-    // 5. Scanlines: 1 dp black at 0.22 every 2 dp. 6. Noise at 0.35, overlay.
-    drawRect(ShaderBrush(ImageShader(scanlines(density), TileMode.Repeated, TileMode.Repeated)))
-    drawRect(ShaderBrush(ImageShader(noise((180 * density).toInt()), TileMode.Repeated, TileMode.Repeated)), alpha = 0.35f, blendMode = BlendMode.Overlay)
-}
-
-private fun edge(rnd: Random) = if (rnd.nextBoolean()) rnd.nextFloat() * 0.3f else 0.7f + rnd.nextFloat() * 0.3f
-
-/** A radial glow scaled into an ellipse: full alpha at the centre, 35 % at 40 % radius, 0 at the edge. */
-private fun DrawScope.glow(colour: Color, alpha: Float, at: Offset, w: Float, h: Float, blend: BlendMode = BlendMode.SrcOver, plateau: Boolean = true) {
-    val r = w / 2
-    val stops = if (plateau) arrayOf(0f to colour.copy(alpha = alpha), 0.4f to colour.copy(alpha = alpha * 0.35f), 1f to Color.Transparent)
-    else arrayOf(0f to colour.copy(alpha = alpha), 1f to Color.Transparent)
-    scale(1f, h / w, pivot = at) {
-        drawCircle(Brush.radialGradient(*stops, center = at, radius = r), radius = r, center = at, blendMode = blend)
+    val paint = remember { android.graphics.Paint().apply { isAntiAlias = true; style = android.graphics.Paint.Style.STROKE; strokeWidth = 0f } }
+    drawBehind {
+        if (size.width <= 0f || size.height <= 0f) return@drawBehind
+        map.frame(size.width, size.height, player, clock.longValue / 1e9)
+        val u = size.width / 150f
+        // Half resolution and scaled up: it is soft anyway, and at full size the Pixel 9's RenderThread took two thirds of a core.
+        // The lines are 1 px hairlines (no tessellation), drawn once: the channels are copies of [base], not three drawings.
+        val half = IntSize((size.width / 2).toInt(), (size.height / 2).toInt())
+        base.compositingStrategy = CompositingStrategy.Offscreen
+        base.record(half) {
+            drawContext.canvas.nativeCanvas.let { canvas ->
+                canvas.scale(0.5f, 0.5f)
+                paint.color = android.graphics.Color.argb(0.12f, 1f, 1f, 1f)
+                canvas.drawLines(map.lines.a, 0, map.lines.n, paint)
+                paint.color = android.graphics.Color.argb(0.24f, 1f, 1f, 1f)
+                canvas.drawLines(map.index.a, 0, map.index.n, paint)
+            }
+        }
+        listOf(ch0, ch1, ch2).forEachIndexed { c, ch ->
+            ch.colorFilter = ColorFilter.tint(Tide.mapLines[c], BlendMode.Modulate)
+            ch.blendMode = BlendMode.Plus
+            ch.pivotOffset = Offset(half.width / 2f, half.height / 2f)
+            ch.rotationZ = map.turn[c]; ch.scaleX = map.scale[c]; ch.scaleY = map.scale[c]
+            ch.translationX = map.driftX[c] / 2; ch.translationY = map.driftY[c] / 2
+            ch.record(half) { drawLayer(base) }
+        }
+        split.compositingStrategy = CompositingStrategy.Offscreen
+        split.record(half) { drawLayer(ch0); drawLayer(ch1); drawLayer(ch2) }
+        // Tilt-shift: all of it soft, then a sharp band travelling slowly up and down.
+        soft.renderEffect = BlurEffect(3 * u, 3 * u)
+        soft.record(half) { drawLayer(split) }
+        val fy = half.height * (0.5f + 0.28f * sin(map.t * 0.05f)); val band = half.height * 0.12f
+        sharp.compositingStrategy = CompositingStrategy.Offscreen
+        sharp.record(half) {
+            drawLayer(split)
+            drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.3f to Color.Black, 0.7f to Color.Black, 1f to Color.Transparent, startY = fy - 2 * band, endY = fy + 2 * band), blendMode = BlendMode.DstIn)
+        }
+        // Anamorphic: the same smeared sideways, added on top.
+        streak.renderEffect = BlurEffect(6 * u, 0f)
+        streak.alpha = 0.7f; streak.blendMode = BlendMode.Plus
+        streak.record(half) { drawLayer(split) }
+        drawRect(Tide.mapBase)
+        scale(2f, 2f, pivot = Offset.Zero) { drawLayer(soft); drawLayer(sharp); drawLayer(streak) }
+        // Grain, moved each frame, and the vignette, so the content sits on the darkest part.
+        val tile = noise((180 * density).toInt())
+        translate(-Random.nextInt(tile.width).toFloat(), -Random.nextInt(tile.height).toFloat()) { grain(tile, Size(size.width + tile.width, size.height + tile.height), 0.16f) }
+        scale(1f, 1.9f, pivot = center) {
+            drawRect(Brush.radialGradient(0.316f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.85f), center = center, radius = size.width * 0.633f),
+                topLeft = Offset(-size.width, -size.height), size = Size(size.width * 3, size.height * 3))
+        }
     }
 }
 
-private var scanCache: Pair<Float, ImageBitmap>? = null
-private fun scanlines(density: Float): ImageBitmap = scanCache?.takeIf { it.first == density }?.second ?: run {
-    val period = (2 * density).toInt().coerceAtLeast(2)
-    val line = density.toInt().coerceAtLeast(1)
-    val bmp = android.graphics.Bitmap.createBitmap(1, period, android.graphics.Bitmap.Config.ARGB_8888)
-    for (y in 0 until line) bmp.setPixel(0, y, Color.Black.copy(alpha = 0.22f).toArgb())
-    bmp.asImageBitmap().also { scanCache = density to it }
-}
+private fun DrawScope.grain(tile: ImageBitmap, area: Size, alpha: Float) =
+    drawRect(ShaderBrush(ImageShader(tile, TileMode.Repeated, TileMode.Repeated)), size = area, alpha = alpha, blendMode = BlendMode.Overlay)
+
+private const val FRAME_GAP_MS = 55L
 
 private var noiseCache: Pair<Int, ImageBitmap>? = null
-// shortcut: white noise, not fractal; upgrade if the live pass reads it as flat next to the mock.
+// shortcut: white noise, not fractal; upgrade if the live pass reads it as flat.
 private fun noise(px: Int): ImageBitmap = noiseCache?.takeIf { it.first == px }?.second ?: run {
     val rnd = Random(180)
     val pixels = IntArray(px * px) { val v = rnd.nextInt(256); android.graphics.Color.argb(255, v, v, v) }

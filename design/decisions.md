@@ -13,6 +13,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-12-05 · The phone's background moves: a graphite contour map
+**Surface:** Android app (every screen's background, the player and the queue)
+**Was:** Tide's still background: a 170° gradient, three blue and yellow glows with a colour split, a centre darken, scanlines and noise, seeded per screen.
+**Is:** A moving contour map in graphite: three three-body systems push hills over a height field, its contours drawn as hairlines through a fisheye, three tinted channel copies drifting apart, a tilt-shift with a travelling sharp band, an anamorphic streak, grain and a vignette; about 15 frames a second at half resolution, still when animations are off, paused when covered or stopped. Cards keep their surfaces.
+**Why:** The person, 2026-12-05: the background was "so boring"; asked for something animated, cheap, dark and cool. In previews: sharp shapes first, then echo and reverb, then three-body motion, then "more natural looking contours, like topological maps", the channel-drift version (T2) three times slower, a lens stack in the order tilt-shift, fisheye, anamorphic, and the graphite palette ("a bit neon/christmas" before). Glass cards with grain were tried and taken back ("I liked the cards the way they were before"). The first phone build cost two thirds of a core on the RenderThread; drawing at half size, the lines once and 15 frames a second brought it to about a quarter, and scrolling to smooth by the person's eye.
+**Design system impact:** `design/android/tide/` Background section rewritten; tokens: `color.map` (`base`, `lines`) replaces `color.glow`, and the `background` block is the new recipe.
+
 ### 2026-12-05 · The phone: Fans to follow beside Radio, and its list
 **Surface:** Android app (Home; a new Fans to follow screen)
 **Was:** Home's second row was Radio alone, full width with its dashed wave.

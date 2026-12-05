@@ -610,7 +610,7 @@ private fun App() {
         }
     }
 
-    Box(Modifier.fillMaxSize().tideBackground(seed = route?.destination?.route.hashCode(), artGlow = expanded)) {
+    Box(Modifier.fillMaxSize().tideBackground(running = !expanded && !queueOpen)) {
         var loginOpened by rememberSaveable { mutableStateOf(false) }
         LaunchedEffect(session) {
             if (!loginOpened && LoginRules.openAtOnce(session == Session.State.Lapsed, settings.prefs.first().refreshedAt > 0)) {
@@ -1280,7 +1280,7 @@ private fun App() {
             }
             val back = read?.takeIf { it.first == turnedOn }?.second
             val behind = back?.release
-            Box(Modifier.fillMaxSize().tideBackground(seed = 2, artGlow = true).blockTouches()) {
+            Box(Modifier.fillMaxSize().tideBackground(player = true, running = !queueOpen).blockTouches()) {
                 PlayerScreen(player, heart = heartOf("t${player.ref.trackId}", "t", player.ref.trackId, player.ref.bandId, player.ref.title),
                     onCollapse = { expanded = false }, onQueue = { queueOpen = true },
                     onPrevious = { controller?.seekToPrevious() }, onPlayPause = { controller?.run { if (isPlaying) pause() else play() } },
@@ -1304,7 +1304,7 @@ private fun App() {
             val c = controller!!
             tick.let { } // read the ticker so position and state recompose twice a second
             val refs = (0 until c.mediaItemCount).mapNotNull { PlaybackService.refOf(c.getMediaItemAt(it)) }
-            Box(Modifier.fillMaxSize().tideBackground(seed = 3).blockTouches()) {
+            Box(Modifier.fillMaxSize().tideBackground().blockTouches()) {
                 QueueSheet(player?.source ?: "", refs, c.currentMediaItemIndex,
                     onMove = { from, to -> c.moveMediaItem(from, to) }, onRemove = { c.removeMediaItem(it) },
                     onClear = { val i = c.currentMediaItemIndex; c.removeMediaItems(i + 1, c.mediaItemCount); if (i > 0) c.removeMediaItems(0, i) },

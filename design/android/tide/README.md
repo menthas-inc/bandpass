@@ -62,16 +62,16 @@ Bandcamp has no playlists. They are Bandpass's own, stored on the phone (Room): 
 
 ## Background
 
-Every screen draws the same recipe, seeded by screen so it never changes between visits. Layers, bottom to top:
+Every screen draws a moving contour map in graphite (`map.base`, lines in `map.lines`), the numbers in `tokens.json` `background`; u is a 150th of the screen's width. Layers, bottom to top:
 
-1. Linear gradient 170°, `base.top → base.mid → base.bottom`.
-2. Three soft elliptical glows, alternating blue and yellow. Size 60–130 % × 24–60 % of the screen, biased to edges and corners, alpha 0.20–0.36, fading to 35 % at 40 % radius and to 0 at the edge. On the player and album, glow 1 sits behind the art at 0.42.
-3. Colour split: each glow repeated in the other colour at 35 % of its alpha, offset 4–12 dp, blended `screen`.
-4. Centre darken: `#03040A` at 0.6, ellipse 120 % × 80 %, so content sits on the darkest area.
-5. Scanlines: 1 dp black at 0.22 every 2 dp.
-6. Noise: 180 dp tile of fractal noise, alpha 0.35, `overlay`.
+1. **The map.** Three three-body systems (gravity, softened, with a weak pull to the centre so none leaves) move hills over a height field with a slow separable noise; the field's contours at 16 levels are the lines, every fifth (the index contours) brighter. Main screens and the player lay the systems out differently (the player's largest sits behind the cover). It moves slowly: the bodies at 0.13 of real time, the drift and noise at a third.
+2. **Lens.** A fisheye (barrel, k 0.27, breathing ±3.5 %) is applied to the lines' points.
+3. **Channels.** The lines are drawn once, in white hairlines at half resolution; three copies tinted with `map.lines`, each turned, scaled and moved on its own slow cycle and scaled 0.97 / 1 / 1.03 for the lens's colour fringe, are added together.
+4. **Tilt-shift.** All of it blurred, then a sharp band (12 % of the height) that drifts slowly up and down.
+5. **Anamorphic.** The same blurred sideways only, added at 0.7.
+6. **Grain** (180 dp noise tile at 0.16, overlay, moved each frame) and an **elliptical vignette** to black at 0.85.
 
-In Compose: one `Modifier.drawBehind` with `Brush.radialGradient` per glow (scale the canvas for ellipses), a `BlendMode.Screen` pass for the split, a cached scanline `ImageBitmap` tiled with `ImageShader`, and a noise PNG tiled the same way. Draw once per screen; nothing animates.
+In Compose: `Modifier.tideBackground(player, running)`; `TideMap` (pure Kotlin, tested) works out the lines and the channels' transforms; the drawing is `GraphicsLayer`s at half size, scaled up. About 15 frames a second; nothing runs while the app is stopped or the screen is covered (`running`), and one still frame when the system's animations are off. Cards keep their own surfaces (`surface1`, `surface2`). Cost measured on the Pixel 9 (2026-12-05): main thread about 9 % and RenderThread about 19 % of a core while Home is idle.
 
 ## States the mock doesn't draw
 

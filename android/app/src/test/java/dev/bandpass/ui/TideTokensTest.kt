@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import dev.bandpass.ui.theme.Tide
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.double
@@ -43,10 +44,12 @@ class TideTokensTest {
         for ((k, v) in expected) assertEquals(k, parse(c[k]!!.jsonPrimitive.content), v.toArgb())
         val nested = mapOf(
             listOf("base", "top") to Tide.baseTop, listOf("base", "mid") to Tide.baseMid, listOf("base", "bottom") to Tide.baseBottom,
-            listOf("glow", "blue") to Tide.glowBlue, listOf("glow", "yellow") to Tide.glowYellow,
+            listOf("map", "base") to Tide.mapBase,
             listOf("sheet", "top") to Tide.sheetTop, listOf("sheet", "bottom") to Tide.sheetBottom, listOf("sheet", "flat") to Tide.sheetFlat,
         )
         for ((k, v) in nested) assertEquals(k.joinToString("."), parse(c[k[0]]!!.jsonObject[k[1]]!!.jsonPrimitive.content), v.toArgb())
+        val lines = c["map"]!!.jsonObject["lines"]!!.jsonArray.map { parse(it.jsonPrimitive.content) }
+        assertEquals("map.lines", lines, Tide.mapLines.map { it.toArgb() })
     }
 
     @Test fun sizesAndRadii() {

@@ -21,8 +21,9 @@ object Tide {
     val baseMid = Color(0xFF05060C)
     val baseBottom = Color(0xFF040509)
     const val baseAngle = 170f
-    val glowBlue = Color(0xFF2850FF)
-    val glowYellow = Color(0xFFFFB914)
+    /** The background's map: its ground and the three colour channels its contours are drawn in (README, Background). */
+    val mapBase = Color(0xFF08090C)
+    val mapLines = listOf(Color(0xFF697387), Color(0xFF4B5569), Color(0xFF7D8C9B))
     val text = Color(0xFFECEAF2)
     val textMuted = Color(0xFF9EA3BA)
     val textDisabled = Color(0xFF5F6480)
