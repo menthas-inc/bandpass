@@ -66,4 +66,10 @@ nxt = arm.next_gamma([(0.0, 602), (2.0, 6790)], 1000)
 assert abs(nxt - math.log10(2.62)) < 0.05, nxt
 assert arm.next_gamma([(0.0, 602)], 1000) == 2.0 and arm.next_gamma([(0.0, 5000)], 1000) == -2.0   # one point: a step of 100 toward it
 assert 2.0 < arm.next_gamma([(0.0, 10), (2.0, 20)], 1000) <= 4.0                                    # both below: on past the higher, within one step
+# 8. An arm runs as its own process (Modal's heartbeat cannot get through while Leiden holds the interpreter: the first
+#    real arm was killed for it, 2026-12-05), leaving the same result on disk for the parent to read.
+import subprocess  # noqa: E402
+out3 = tempfile.mkdtemp()
+subprocess.run([sys.executable, arm.__file__, json.dumps(cfg), d, out3, "a", json.dumps(RULES)], check=True, capture_output=True)
+assert json.load(open(os.path.join(out3, arm.key(cfg, "a"), "result.json")))["lift"] == r["lift"]
 print("arm: all passed")

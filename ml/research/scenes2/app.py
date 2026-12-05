@@ -74,11 +74,15 @@ def look_at(build: str):
 # every set of leaves of a round is made side by side.
 @app.function(image=image, volumes={VOL: vol}, cpu=1, memory=(16_384, 65_536), timeout=3 * 3600, retries=2, max_containers=15)
 def arm(cfg: dict, build: str, sample: str) -> dict:
-    import sys
+    import subprocess, sys
     sys.path.insert(0, "/app/scenes2")
     import arm as a
     vol.reload()
-    try: return a.run(cfg, f"{VOL}/scenes2/data/{build}", f"{VOL}/scenes2/runs/{build}", sample=sample)
+    data, out = f"{VOL}/scenes2/data/{build}", f"{VOL}/scenes2/runs/{build}"
+    try:
+        # In a child process: Leiden holds the interpreter for minutes and Modal's heartbeat, in this one, must get through.
+        subprocess.run([sys.executable, "/app/scenes2/arm.py", json.dumps(cfg), data, out, sample], check=True)
+        return a.run(cfg, data, out, sample=sample)          # the result the child left
     finally: vol.commit()
 
 

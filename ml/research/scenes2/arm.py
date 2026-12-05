@@ -150,3 +150,10 @@ def run(cfg, data, out, sample="a", rules=None) -> dict:
     kill = [why for why, bad in (("too few leaves", stats["leaves"] < rules["min_leaves"]), ("largest leaf", stats["largest"] > rules["largest"]),
                                  ("band blobs", stats["blobs"] > rules["blobs"])) if bad]
     return {**stats, "kill": kill}
+
+
+if __name__ == "__main__":
+    # python arm.py '<cfg json>' <data> <out> <sample> ['<rules json>']: one arm in its own process (app.py's `arm`).
+    import sys
+    a = sys.argv[1:]
+    run(json.loads(a[0]), a[1], a[2], sample=a[3], rules=json.loads(a[4]) if len(a) > 4 else None)
