@@ -118,9 +118,8 @@ Plan C: the named tree as a training target for the candidate model, judged on t
 ## The review page (built in phase 0)
 
 The person's ask: "a list of items I play and tell you feedback on directly ... optimize for quick human feedback in
-the loop." Proposed home: **the operator's page on the server (`/ops/review`)**, not the extension, because it needs
-no extension build or reload between rounds, works on the phone's browser too, and the server already holds every
-album's title, artist and art (the Like this index's cards). Playback is **Bandcamp's own embedded player** for the
+the loop." Home, the person's call (2026-12-05): **a local page served from the Mac** (`review/server.mjs`), no deploy
+and no extension build between sets; `/ops/review` later. Playback is **Bandcamp's own embedded player** for the
 album in focus (one at a time, so the page stays light). The extension's player stays the place for real listening.
 
 - A job writes a **review set** to the work bucket: the arm, the task (recognise, intrusion, pick, names), the nodes
