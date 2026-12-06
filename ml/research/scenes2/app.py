@@ -351,3 +351,33 @@ def dump_atlas(build: str, graph: str, k: int, leaves: int, tree: str, release: 
     p = HERE / "review" / "sets" / f"atlas-{r['key']}.dump.json"; p.write_text(json.dumps(r["nodes"]))
     lv = [v["level"] for v in r["nodes"].values()]
     print(p, len(lv), {x: lv.count(x) for x in set(lv)})
+
+
+# Spec 031 task 1: the frozen atlas into the work bucket, where the night's _scenes2() brings it from (never a volume
+# mount in production). Again only when the names file is replaced, under a new version. The pointer goes last.
+pub = modal.Image.debian_slim(python_version="3.12").pip_install("boto3")
+WORK = modal.Secret.from_name("bandpass-work", required_keys=["BANDPASS_R2_ENDPOINT", "BANDPASS_WORK_ID", "BANDPASS_WORK_PASS"])
+
+
+@app.function(image=pub, volumes={VOL: vol}, secrets=[WORK], timeout=900)
+def publish(build: str, key: str, version: str) -> dict:
+    import hashlib, os, time
+    import boto3
+    e = os.environ
+    s3 = boto3.client("s3", endpoint_url=e["BANDPASS_R2_ENDPOINT"], aws_access_key_id=e["BANDPASS_WORK_ID"], aws_secret_access_key=e["BANDPASS_WORK_PASS"], region_name="auto")
+    src = {"tree.npz": f"{VOL}/scenes2/runs/{build}/{key}/tree.npz", "albums.npz": f"{VOL}/scenes2/data/{build}/albums.npz", "names.json": f"{VOL}/scenes2/names/{key}.json"}
+    files = []
+    for name, path in src.items():
+        body = open(path, "rb").read(); sha = hashlib.sha256(body).hexdigest()
+        s3.put_object(Bucket="bandpass-work", Key=f"models/scenes2/{version}/{name}", Body=body)
+        back = s3.get_object(Bucket="bandpass-work", Key=f"models/scenes2/{version}/{name}")["Body"].read()
+        assert hashlib.sha256(back).hexdigest() == sha, f"{name} read back differs"
+        files.append({"name": name, "size": len(body), "sha256": sha})
+    pointer = {"version": version, "built_at": int(time.time() * 1000), "files": files}
+    s3.put_object(Bucket="bandpass-work", Key="models/scenes2.json", Body=json.dumps(pointer).encode())
+    return json.loads(s3.get_object(Bucket="bandpass-work", Key="models/scenes2.json")["Body"].read())
+
+
+@app.local_entrypoint()
+def publish_atlas(build: str = "v23", key: str = "ee592b54f0f0"):
+    print(json.dumps(publish.remote(build, key, f"{build}-{key}"), indent=1))
