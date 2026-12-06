@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -33,10 +34,12 @@ import dev.bandpass.ui.theme.Tide
 /** Spec 030 AC-8: a fan's page, their purchases as far as this visit has read them (memory only), ranked by the lists' own controls. */
 data class FanPageState(val name: String, val username: String, val imageId: Long, val rows: List<CollectionRow>, val status: Status, val more: Boolean,
     val held: Int = rows.size, val counts: ListCounts = ListCounts(0, 0, 0, 0), val selection: ListSelection = ListSelection(),
-    val taste: dev.bandpass.feed.TasteNote = dev.bandpass.feed.TasteNote(), val slow: Reading? = null, val moreToRead: Int = 0)
+    val taste: dev.bandpass.feed.TasteNote = dev.bandpass.feed.TasteNote(), val slow: Reading? = null, val moreToRead: Int = 0,
+    /** Read all: how many read so far, while it runs. */
+    val reading: Int? = null)
 
 /**
- * A fan from Fans to follow: who they are, Follow on Bandcamp (Bandpass never follows for the person), and their purchases newest first
+ * A fan from Fans to follow: who they are, Follow on Bandcamp (Bandpass never follows for the person), and their purchases newest first (the first hundred, all of them on Read all)
  * as the feed draws a story (heart, play, More like this, the heard mark, Share on the long press) under the band page's orders and chips.
  */
 @Composable
@@ -69,6 +72,13 @@ fun FanPageScreen(s: FanPageState, playing: String?, starting: String?, now: Lon
                 ListChip("Not owned", s.counts.notOwned, s.selection.notOwned) { onSelect { it.copy(notOwned = !it.notOwned) } }
             }
             TasteLine(s.taste, onTasteRetry)
+            s.reading?.let { n ->
+                Row(pad.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Reading %,d so far".format(n), style = t("secondary"), color = Tide.textMuted, modifier = Modifier.weight(1f))
+                    Text("Stop", style = t("secondary"), color = Tide.accent,
+                        modifier = Modifier.defaultMinSize(minWidth = sz("minTouch"), minHeight = sz("minTouch")).clickable(role = Role.Button, onClick = onStop).padding(horizontal = 8.dp, vertical = 14.dp))
+                }
+            }
             s.slow?.let { ProgressLine(it, onStop) }
             if (s.slow == null && s.moreToRead > 0) Text("Read the next 800", style = t("secondary"), color = Tide.accent,
                 modifier = pad.defaultMinSize(minHeight = sz("minTouch")).clickable(role = Role.Button, onClick = onReadNext).padding(vertical = 14.dp))
@@ -86,8 +96,8 @@ fun FanPageScreen(s: FanPageState, playing: String?, starting: String?, now: Lon
             ListRow(RowView(r.key, r.title, r.artist, r.artId, line, heard = isHeard(r)), { heart(r) }, playing == r.key, starting == r.key,
                 { onOpen(r) }, { onPlay(r) }, { onShare(r) }, { onMarkHeard(r) }, onLike = onLike?.let { { it(r) } })
         }
-        if (s.more && s.status != Status.Loading) item {
-            Text("Read the next 100", style = t("secondary"), color = Tide.accent,
+        if (s.more && s.reading == null && s.status != Status.Loading) item {
+            Text("Read all", style = t("secondary"), color = Tide.accent,
                 modifier = pad.defaultMinSize(minHeight = sz("minTouch")).clickable(role = Role.Button, onClick = onMore).padding(vertical = 14.dp))
         }
     }

@@ -270,6 +270,9 @@ interface CollectionDao {
     @Query("SELECT * FROM collection_read WHERE list = :list") suspend fun read(list: String): CollectionRead?
     @Query("SELECT * FROM collection_read WHERE list = :list") fun readFlow(list: String): Flow<CollectionRead?>
     @Upsert suspend fun putRead(row: CollectionRead)
+    /** Spec 030: other fans' lists last read before [before]; the person's own lists are never named so. */
+    @Query("DELETE FROM collection WHERE list LIKE 'fan:%' AND list IN (SELECT list FROM collection_read WHERE list LIKE 'fan:%' AND readAt < :before)") suspend fun dropFans(before: Long)
+    @Query("DELETE FROM collection_read WHERE list LIKE 'fan:%' AND readAt < :before") suspend fun dropFanReads(before: Long)
     /**
      * Home's week line: wished since [afterS] by Bandcamp's own date, for what is still wished; and, once the list was read,
      * what is wished and not in it yet, since that was wished after the read.

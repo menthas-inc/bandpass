@@ -16,8 +16,7 @@ class CollectionStore(private val db: Db, private val clock: () -> Long = System
 
     /** Null once the list is current; otherwise the failure that stopped the read, with the list kept as it was. */
     /** [listed]: how many the summary counts; when the held list differs, it is read whole, at most once a day. */
-    suspend fun read(call: Call, kind: Collections.Kind, fanId: Long, listed: Int? = null, progress: (read: Int) -> Unit = {}): Failure? {
-        val list = listOf(kind)
+    suspend fun read(call: Call, kind: Collections.Kind, fanId: Long, listed: Int? = null, list: String = listOf(kind), progress: (read: Int) -> Unit = {}): Failure? {
         val start = clock()
         val state = dao.read(list)
         // Something left the list elsewhere (bought, or taken off on the web): only a whole read drops it (live pass, 2026-12-03).
@@ -69,7 +68,28 @@ class CollectionStore(private val db: Db, private val clock: () -> Long = System
         return null
     }
 
+    /**
+     * Spec 030 AC-8: another fan's purchases, kept on the device under [fanList] so a visit to an album and back, or a later open,
+     * starts from what was read. Complete and under thirty days old, newest back; otherwise their first hundred only, and the
+     * whole list on Read all ([read] with the fan's list).
+     */
+    suspend fun openFan(call: Call, fanId: Long): Failure? {
+        val list = fanList(fanId)
+        val start = clock()
+        val state = dao.read(list)
+        if (state?.complete == true && start - state.readAt < KEEP_MS) return newest(call, Collections.Kind.Owned, fanId, list, start, state.wholeAt) {}
+        val page = when (val p = Collections.fetch(call, Collections.Kind.Owned, fanId, null, start)) { is Got.Fail -> return p.failure; is Got.Ok -> p.value }
+        dao.upsert(page.items.mapIndexed { i, it -> row(list, it, i.toLong(), start) })
+        val whole = !page.more
+        if (whole) dao.dropOlder(list, start)
+        dao.putRead(CollectionRead(list, complete = whole, readAt = start, wholeAt = if (whole) start else state?.wholeAt ?: 0))
+        return null
+    }
+    /** Other fans' lists go thirty days after their last read, so the ones looked at once do not pile up. */
+    suspend fun sweepFans() { val before = clock() - KEEP_MS; dao.dropFans(before); dao.dropFanReads(before) }
+
     companion object {
+        fun fanList(fanId: Long) = "fan:$fanId"
         /** An item as a list holds it; spec 030's fan page holds another fan's this way, in memory only. */
     fun row(list: String, i: CollectionItem, position: Long, at: Long) = CollectionRow(
             list = list, key = i.key, type = i.type, itemId = i.id, bandId = i.bandId, albumId = i.albumId, artId = i.artId,

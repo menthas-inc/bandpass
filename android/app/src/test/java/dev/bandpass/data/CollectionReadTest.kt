@@ -149,4 +149,30 @@ class CollectionReadTest {
         assertEquals("a29999", keys().first())
         assertEquals(350, keys().size)
     }
+
+    // ---- spec 030 AC-8: a fan's purchases, kept on the device under their own list ----
+    @Test fun aFansListOpensOnItsFirstPageAndIsReadWholeOnlyWhenAsked() = runTest {
+        val list = CollectionStore.fanList(5)
+        assertEquals(null, store.openFan(call, 5))
+        assertEquals(1, cursors.size)
+        assertEquals(server.take(100).map { "a$it" }, db.collection().list(list).map { it.key })
+        assertEquals(false, db.collection().read(list)!!.complete)
+        assertEquals(emptyList<String>(), keys())                                           // never the person's own lists
+        assertEquals(null, store.read(call, Collections.Kind.Owned, fanId = 5, list = list))
+        assertEquals(server.map { "a$it" }, db.collection().list(list).map { it.key })
+        assertTrue(db.collection().read(list)!!.complete)
+        cursors.clear(); now += 60_000
+        assertEquals(null, store.openFan(call, 5))                                          // complete and fresh: newest back, one call
+        assertEquals(1, cursors.size); assertEquals(250, db.collection().list(list).size)
+    }
+
+    @Test fun fansListsOlderThanThirtyDaysGo() = runTest {
+        store.openFan(call, 5)
+        store.read(call, Collections.Kind.Wishlist, fanId = 1)
+        now += CollectionStore.KEEP_MS + 1
+        store.sweepFans()
+        assertEquals(0, db.collection().list(CollectionStore.fanList(5)).size)
+        assertEquals(null, db.collection().read(CollectionStore.fanList(5)))
+        assertEquals(250, keys().size)                                                       // the person's own lists stay
+    }
 }

@@ -45,13 +45,30 @@ class FanPageScreenTest {
         assertEquals(2, compose.onAllNodesWithText("Album · Bought 3 d ago", useUnmergedTree = true).fetchSemanticsNodes().size)
         compose.onNodeWithText("Unheard", substring = true).performClick(); assertTrue(sel.unheardOnly)
         compose.onNodeWithText("2 bought so far").assertIsDisplayed()
-        compose.onNodeWithText("Read the next 100").performClick(); assertEquals(1, more)
+        compose.onNodeWithText("Read all").performClick(); assertEquals(1, more)
+    }
+
+    @Test fun readingAllSaysHowFarWithStop() {
+        var stopped = 0
+        compose.setContent { FanPageScreen(FanPageState("Ann B", "ann-1", 0, listOf(row(1)), Status.Ready, more = true, reading = 300), playing = null, starting = null, now = now,
+            onBack = {}, onFollow = {}, onOpen = {}, onPlay = {}, onMore = {}, onStop = { stopped++ }) }
+        compose.onNodeWithText("Reading 300 so far").assertIsDisplayed()
+        compose.onNodeWithText("Read all").assertDoesNotExist()
+        compose.onNodeWithText("Stop").performClick(); assertEquals(1, stopped)
+    }
+
+    /** The sort survives going into an album and back: the selection is saved with the screen's state. */
+    @Test fun theSortIsSaveable() {
+        val sel = ListSelection(dev.bandpass.feed.ListOrder.Random, reversed = true, albumsOnly = true, unheardOnly = true, seed = 42)
+        val scope = object : androidx.compose.runtime.saveable.SaverScope { override fun canBeSaved(value: Any) = true }
+        val saved = with(ListSelectionSaver) { scope.save(sel) }!!
+        assertEquals(sel, ListSelectionSaver.restore(saved))
     }
 
     @Test fun readingAndTheEnd() {
         compose.setContent { FanPageScreen(FanPageState("Ann B", "ann-1", 0, emptyList(), Status.Loading, more = false), playing = null, starting = null, now = now,
             onBack = {}, onFollow = {}, onOpen = {}, onPlay = {}, onMore = {}) }
         compose.onNodeWithText("Reading their purchases…").assertIsDisplayed()
-        compose.onNodeWithText("Read the next 100").assertDoesNotExist()
+        compose.onNodeWithText("Read all").assertDoesNotExist()
     }
 }

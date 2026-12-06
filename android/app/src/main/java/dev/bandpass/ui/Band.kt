@@ -166,11 +166,11 @@ internal fun ListControls(sel: ListSelection, position: String, onSelect: ((List
         Box {
             OrderButton(sel.orderLabel(position), sel.reversed) { menu = true }
             DropdownMenu(menu, onDismissRequest = { menu = false }) {
-                listOf(ListOrder.Position to position, ListOrder.Supporters to "Supporters", ListOrder.Following to "Bought by fans you follow", ListOrder.Taste to dev.bandpass.feed.Order.Taste.label).forEach { (o, name) ->
+                listOf(ListOrder.Position to position, ListOrder.Supporters to "Supporters", ListOrder.Following to "Bought by fans you follow", ListOrder.Taste to dev.bandpass.feed.Order.Taste.label, ListOrder.Random to "Random").forEach { (o, name) ->
                     DropdownMenuItem(
                         text = { Text(name, style = t("body"), color = if (sel.order == o) Tide.accent else Tide.text) },
-                        onClick = { menu = false; onSelect { if (it.order == o) it.copy(reversed = !it.reversed) else it.copy(order = o, reversed = false) } },
-                        modifier = Modifier.semantics { if (sel.order == o) stateDescription = "Chosen, tap to reverse" },
+                        onClick = { menu = false; onSelect { if (o == ListOrder.Random) it.copy(order = o, reversed = false, seed = System.nanoTime()) else if (it.order == o) it.copy(reversed = !it.reversed) else it.copy(order = o, reversed = false) } },
+                        modifier = Modifier.semantics { if (sel.order == o) stateDescription = if (o == ListOrder.Random) "Chosen, tap to shuffle again" else "Chosen, tap to reverse" },
                     )
                 }
             }

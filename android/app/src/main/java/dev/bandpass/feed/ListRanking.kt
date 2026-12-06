@@ -3,10 +3,12 @@ package dev.bandpass.feed
 /** What the list ranking reads of an item. [supporters] is -1 when the list itself does not say. */
 interface Rankable { val key: String; val type: String; val albumId: Long; val supporters: Int; val purchasable: Boolean }
 
-enum class ListOrder { Position, Supporters, Following, /** Spec 026: the fan's own score. */ Taste }
+enum class ListOrder { Position, Supporters, Following, /** Spec 026: the fan's own score. */ Taste, /** One shuffle a [ListSelection.seed]. */ Random }
 data class ListSelection(
     val order: ListOrder = ListOrder.Position, val reversed: Boolean = false,
     val albumsOnly: Boolean = false, val purchasable: Boolean = false, val notOwned: Boolean = false, val unheardOnly: Boolean = false,
+    /** Which shuffle Random shows. */
+    val seed: Long = 0,
 )
 data class Known(val owned: Set<String> = emptySet(), val heard: Set<String> = emptySet(), val followedFans: Set<Long> = emptySet(), val buyers: Map<String, List<Long>> = emptyMap(),
     /** Spec 026: the fan's scores by taste key, as held in memory. */
@@ -29,6 +31,8 @@ object ListRanking {
             ListOrder.Supporters -> i.supporters.takeIf { it >= 0 } ?: known.buyers[i.key]?.size
             ListOrder.Following -> following[i.key]
             ListOrder.Taste -> known.taste[Taste.key(i.key, i.type, i.albumId)]
+            // A stable mix of the item and the seed: the same shuffle until Random is chosen again.
+            ListOrder.Random -> java.util.SplittableRandom(i.key.hashCode().toLong() xor sel.seed).nextInt()
         }
         val dir = if (sel.reversed) -1 else 1
         val kept = items.withIndex().filter { (_, i) ->

@@ -20,7 +20,7 @@ object SlowOrder {
 
     /** The items this order cannot place yet; none for an order that needs no call. */
     fun missing(items: List<Rankable>, order: ListOrder, known: Set<String>): List<Rankable> = when (order) {
-        ListOrder.Position -> emptyList()
+        ListOrder.Position, ListOrder.Random -> emptyList()
         ListOrder.Supporters -> items.filter { it.supporters < 0 && it.key !in known }
         ListOrder.Following -> items.filter { it.key !in known }
         // Spec 026: the scores are the Bandpass server's; nothing of Bandcamp's is read for them.

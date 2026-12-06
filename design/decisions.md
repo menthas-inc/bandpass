@@ -20,6 +20,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Why:** The person, 2026-12-05: the background was "so boring"; asked for something animated, cheap, dark and cool. In previews: sharp shapes first, then echo and reverb, then three-body motion, then "more natural looking contours, like topological maps", the channel-drift version (T2) three times slower, a lens stack in the order tilt-shift, fisheye, anamorphic, and the graphite palette ("a bit neon/christmas" before). Glass cards with grain were tried and taken back ("I liked the cards the way they were before"). The first phone build cost two thirds of a core on the RenderThread; drawing at half size, the lines once and 15 frames a second brought it to about a quarter, and scrolling to smooth by the person's eye.
 **Design system impact:** `design/android/tide/` Background section rewritten; tokens: `color.map` (`base`, `lines`) replaces `color.glow`, and the `background` block is the new recipe.
 
+### 2026-12-05 · The phone's lists get Random, and keep their order across an album and back
+**Surface:** Android app (Owned, Wishlist, a band's or label's page, a fan's page)
+**Was:** The order menu had the list's own order, Supporters, Bought by fans you follow and Your taste; opening an album and pressing Back reset the order and the chips.
+**Is:** Random is the menu's last order, as on the feed: one shuffle, chosen again a new one. The order and chips are kept with the screen's saved state, so they are as left after an album and back. A fan's page reads their first hundred purchases and offers Read all ("Reading 300 so far", Stop), and keeps what was read on the device.
+**Why:** The person, 2026-12-05: "first fan has 100 items in the fan. add an option to load it all. also keep it on device, tapping into an album and back currently loses loaded pages and the sort settings. add random sort to all feed as well."
+**Design system impact:** none.
+
 ### 2026-12-05 · The phone: Fans to follow beside Radio, and its list
 **Surface:** Android app (Home; a new Fans to follow screen)
 **Was:** Home's second row was Radio alone, full width with its dashed wave.

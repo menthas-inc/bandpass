@@ -43,6 +43,16 @@ class ListRankingTest {
         assertEquals(1, ListRanking.rank(items, ListSelection(ListOrder.Taste), k).unknown)
     }
 
+    /** The person, 2026-12-05: "add random sort to all feed as well". One shuffle a seed, every item kept; a new seed, a new shuffle. */
+    @Test fun randomShufflesBySeedAndKeepsEveryItem() {
+        val many = (1..30).map { I("a$it") }
+        val one = keys(ListRanking.rank(many, ListSelection(ListOrder.Random, seed = 7), none))
+        assertEquals(one, keys(ListRanking.rank(many, ListSelection(ListOrder.Random, seed = 7), none)))
+        assertEquals(many.map { it.key }.sorted(), one.sorted())
+        assert(one != many.map { it.key }) { one }
+        assert(one != keys(ListRanking.rank(many, ListSelection(ListOrder.Random, seed = 8), none))) { one }
+    }
+
     @Test fun filtersCombineAndCountAlone() {
         val k = Known(owned = setOf("a1"), heard = setOf("a3"))
         assertEquals(listOf("a1", "a3", "a4"), keys(ListRanking.rank(items, ListSelection(albumsOnly = true), k)))
