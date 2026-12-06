@@ -168,7 +168,7 @@ def round_b(build: str, line: float, sample: str = "b"):
 
 
 @app.function(image=image, volumes={VOL: vol, "/keep": keep}, cpu=2, memory=(16_384, 49_152), timeout=3600)
-def review(build: str, cfg: dict, sample: str, name: str, intrusion: bool = True) -> tuple:
+def review(build: str, cfg: dict, sample: str, name: str, intrusion: bool = True, size: int = 12) -> tuple:
     """Task 8: a review set of one arm's kept tree, named from the dataset's words and singles parts (the Like index's own reader)."""
     import sys
     import numpy as np
@@ -187,7 +187,7 @@ def review(build: str, cfg: dict, sample: str, name: str, intrusion: bool = True
                  "track": int(x.track_id) if k[0] == "a" and x.track_id == x.track_id and x.track_id else 0}
              for k, x in names.items() if isinstance(x.title, str) and isinstance(x.artist, str)}
     print(f"named {len(names):,} of {len(ids):,}", flush=True)
-    return make(name, t["parent"], t["leaf"], person, res["person"]["nodes"], al["buyers"], ids, names, np.random.default_rng(0), intrusion=intrusion)
+    return make(name, t["parent"], t["leaf"], person, res["person"]["nodes"], al["buyers"], ids, names, np.random.default_rng(0), intrusion=intrusion, size=size)
 
 
 @app.function(image=image, volumes={VOL: vol, "/keep": keep}, cpu=2, memory=(16_384, 49_152), timeout=3600)
@@ -237,11 +237,11 @@ def describe_set(build: str, graph: str, k: int, leaves: int, tree: str, release
 
 
 @app.local_entrypoint()
-def review_set(build: str, graph: str, k: int, leaves: int, tree: str, sample: str = "a", name: str = "", intrusion: bool = True, cut: int = 10):
+def review_set(build: str, graph: str, k: int, leaves: int, tree: str, sample: str = "a", name: str = "", intrusion: bool = True, cut: int = 10, size: int = 12):
     """With <name>.names (node -> label, desc) and <name>.describe beside the set, each screen carries its name, its
     sentence and its tags over their base rate, to be judged by recognition."""
     cfg = arm_cfg(graph, k, leaves, tree, cut); name = name or set_name(cfg)
-    S, answer = review.remote(build, cfg, sample, name, intrusion)
+    S, answer = review.remote(build, cfg, sample, name, intrusion, size)
     out = HERE / "review" / "sets"; out.mkdir(parents=True, exist_ok=True)
     about = json.loads((out / f"{name}.names").read_text()) if (out / f"{name}.names").exists() else {}
     tags = {str(c["node"]): c["tags"] for c in json.loads((out / f"{name}.describe").read_text())} if (out / f"{name}.describe").exists() else {}

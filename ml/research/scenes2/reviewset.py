@@ -30,7 +30,8 @@ def make(name, parent, leaf, person, nodes, buyers, ids, names, rng, own=8, size
         shown += [r for r in rows[i] if r not in mine][:size - len(shown)]
         score = {}
         for r in rows[i]: score[names[key_of(r)]["artist"]] = score.get(names[key_of(r)]["artist"], 0) + int(buyers[r])
-        rec.append({"id": f"r{x}", "ask": "recognise", "names": sorted(score, key=lambda a: -score[a])[:3], "items": [item(r) for r in shown]})
+        rec.append({"id": f"r{x}", "ask": "recognise", "names": sorted(score, key=lambda a: -score[a])[:3], "items": [item(r) for r in shown],
+                    "mine": int(np.isin(np.flatnonzero(node_of_ == i), list(mine)).sum()), "size": int((node_of_ == i).sum())})
         left = [r for r in rows[i] if r not in mine and r not in shown][:pool]
         others = [j for j in range(len(nodes)) if j != i and rows[j]]
         if not intrusion or len(left) < odd or not others: continue

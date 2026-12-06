@@ -21,6 +21,8 @@ assert [n["ask"] for n in S["nodes"]] == ["recognise", "recognise", "intrusion",
 # 2. Recognise: up to `own` of the person's albums in the node (most bought first), then the node's most bought, `size` in all.
 assert [i["key"] for i in rec[0]["items"]] == ["a1", "a2", "a4", "a5", "a6", "a7"], rec[0]["items"]
 assert [i["key"] for i in rec[1]["items"]][:2] == ["a21", "a22"] and len(rec[1]["items"]) == 6
+# 2b. Each recognise screen says how many of the node's albums are the person's, and how many it holds.
+assert (rec[0]["mine"], rec[0]["size"], rec[1]["mine"], rec[1]["size"]) == (3, 20, 2, 20), rec[0]
 # 3. Names: the node's top artists by buyers.
 assert rec[0]["names"][0] == "B1", rec[0]["names"]
 # 4. Intrusion: `odd` from the node, not the person's, and one from the person's other node; the key says which.
