@@ -31,6 +31,13 @@ for n in intr:
     assert not {f"a{p + 1}" for p in person} & (set(ks) - {odd}), ks
 # 5. A track bought on its own is a "t" key, and the answer key never reaches the set.
 assert [i["key"] for i in rec[1]["items"]][2] == "t77", rec[1]["items"]
-assert "odd" not in str(S) and all(set(i) == {"key", "title", "artist", "art", "url"} for n in S["nodes"] for i in n["items"])
+assert "odd" not in str(S) and all(set(i) - {"lead"} == {"key", "title", "artist", "art", "url"} for n in S["nodes"] for i in n["items"])
+# 6. An album whose lead track is known starts there; one without has no lead. Recognise alone: no intrusion screens.
+names["a1"]["track"] = 501
+S2, key2 = make("demo", parent, leaf, person, [4, 5], buyers, ids, names, np.random.default_rng(0), own=2, size=6, odd=5, intrusion=False)
+first = S2["nodes"][0]["items"]
+assert first[0]["lead"] == 501 and "lead" not in first[1], first[:2]
+assert [n["ask"] for n in S2["nodes"]] == ["recognise", "recognise"] and key2 == {}, S2["nodes"]
+assert [i["key"] for i in first] == [i["key"] for i in rec[0]["items"]]      # the same screens, so answers given stay valid
 assert S["name"] == "demo" and S["minutes"] >= 1
 print("review: all passed")

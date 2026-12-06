@@ -65,3 +65,29 @@ Bar for Round A (written before it runs): rank the 30 arms by mean lift on sampl
 (fewer than 300 leaves, a largest leaf over 5% of albums, over 10% of albums in one-band leaves); the top quarter
 (8) go on to Round B. The round is dead if no arm passes the kill rules, or if the best lift is under 0.1 (a cut that
 predicts the next purchases barely better than everyone's spread).
+
+## 2026-12-05 · Round A read early, and the person's first review of the leader
+
+Round A (sample a). The 13 linkage arms whose leaves were kept ran beside the driver; the driver was stopped at the
+person's word once the leader was clear, with some Leiden-tree arms at 3,000 and 10,000 leaves unrun (no linkage arm
+above 1,000 leaves passed). Lift by graph at 1,000 leaves, linkage tree: both 50 **1.378** (cut 9.1, passes), near-a 25
+1.30, co 25 0.29, co 50 0.29; near-a 25 with the Leiden tree 1.20. Every arm at 3,000 or 10,000 leaves either fell
+under 0.13 or was killed by the band-blob rule (both 50 at 3,000: 1.218, killed). Finding: the tree builder matters as
+much as the graph; co-purchase alone never passes 0.3. Not yet known: stability (Round B), the unplaced-album bias of
+near-a (57k albums it never knew), a second sample.
+
+The person's review of the leader (both 50, 1,000 leaves, linkage), their ten nodes, judged by recognition with a
+name, a sentence and tags on each screen (names by an agent from top artists, albums and tags; checked against the
+dump). The first page took no answers (screen ids with a letter were refused; fixed, test red then green, and every
+real target shape posted through a copy). Then judged together in chat, the person's words kept verbatim beside the
+keypresses (`review/sets/<set>.notes.jsonl`, not in git):
+- 8 of 10 are scenes the person has, names right or close: UK bass and UK electronic (renamed), groovy tech and
+  minimal house, the prog and trance revival, newer rominimal, hypnotic deep house and techno ("makes a lot of sense"),
+  older rominimal, UK minimal deep tech, the lo-fi house label family.
+- 2 are partly: the 33k catch-all is "housy deep house" with a dark techno record in it; the ghettotech node is "really
+  two separate clusters, booty and ghettotech, then electro".
+- 12 of the 120 shown were marked out. The pattern: house and deep-house records sitting in minimal or techno nodes
+  (three), and one artist on the border of two neighbouring house nodes, which the person would move.
+Reading: at 1,000 leaves the person's cut is about right in eight places and too coarse in two; a cut that may go one
+level deeper where a node holds two styles is worth testing before more leaves. Next: Round B's stability, then the
+same review on the runner-up for a side-by-side.

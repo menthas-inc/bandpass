@@ -168,7 +168,7 @@ def round_b(build: str, line: float, sample: str = "b"):
 
 
 @app.function(image=image, volumes={VOL: vol, "/keep": keep}, cpu=2, memory=(16_384, 49_152), timeout=3600)
-def review(build: str, cfg: dict, sample: str, name: str) -> tuple:
+def review(build: str, cfg: dict, sample: str, name: str, intrusion: bool = True) -> tuple:
     """Task 8: a review set of one arm's kept tree, named from the dataset's words and singles parts (the Like index's own reader)."""
     import sys
     import numpy as np
@@ -180,13 +180,14 @@ def review(build: str, cfg: dict, sample: str, name: str) -> tuple:
     d, r = f"{VOL}/scenes2/data/{build}", f"{VOL}/scenes2/runs/{build}/{key(cfg, sample)}"
     t, res, al = np.load(f"{r}/tree.npz"), json.load(open(f"{r}/result.json")), np.load(f"{d}/albums.npz")
     person = np.load(f"{d}/fans-{sample}.npz")["person"]; ids = al["id"]
-    W = named("/keep", "words", "album_id", ids[ids > 0])
+    W = named("/keep", "words", "album_id", ids[ids > 0], ("track_id",))
     S = named("/keep", "singles", "track_id", -ids[ids < 0])
     names = {f"a{int(x.album_id)}": x for x in W.itertuples()} | {f"t{int(x.track_id)}": x for x in S.itertuples()}
-    names = {k: {"title": x.title, "artist": x.artist, "art": int(x.art_id) if x.art_id == x.art_id and x.art_id else 0}
+    names = {k: {"title": x.title, "artist": x.artist, "art": int(x.art_id) if x.art_id == x.art_id and x.art_id else 0,
+                 "track": int(x.track_id) if k[0] == "a" and x.track_id == x.track_id and x.track_id else 0}
              for k, x in names.items() if isinstance(x.title, str) and isinstance(x.artist, str)}
     print(f"named {len(names):,} of {len(ids):,}", flush=True)
-    return make(name, t["parent"], t["leaf"], person, res["person"]["nodes"], al["buyers"], ids, names, np.random.default_rng(0))
+    return make(name, t["parent"], t["leaf"], person, res["person"]["nodes"], al["buyers"], ids, names, np.random.default_rng(0), intrusion=intrusion)
 
 
 @app.function(image=image, volumes={VOL: vol, "/keep": keep}, cpu=2, memory=(16_384, 49_152), timeout=3600)
@@ -236,10 +237,18 @@ def describe_set(build: str, graph: str, k: int, leaves: int, tree: str, release
 
 
 @app.local_entrypoint()
-def review_set(build: str, graph: str, k: int, leaves: int, tree: str, sample: str = "a", name: str = ""):
+def review_set(build: str, graph: str, k: int, leaves: int, tree: str, sample: str = "a", name: str = "", intrusion: bool = True):
+    """With <name>.names (node -> label, desc) and <name>.describe beside the set, each screen carries its name, its
+    sentence and its tags over their base rate, to be judged by recognition."""
     name = name or f"{graph}{k}-{leaves}-{tree}"
-    S, answer = review.remote(build, {"graph": graph, "k": k, "leaves": leaves, "tree": tree}, sample, name)
+    S, answer = review.remote(build, {"graph": graph, "k": k, "leaves": leaves, "tree": tree}, sample, name, intrusion)
     out = HERE / "review" / "sets"; out.mkdir(parents=True, exist_ok=True)
+    about = json.loads((out / f"{name}.names").read_text()) if (out / f"{name}.names").exists() else {}
+    tags = {str(c["node"]): c["tags"] for c in json.loads((out / f"{name}.describe").read_text())} if (out / f"{name}.describe").exists() else {}
+    for n in S["nodes"]:
+        x = n["id"][1:]
+        if x in about: n["label"], n["desc"] = about[x]["label"], about[x]["desc"]
+        if x in tags: n["tags"] = [f"{t} {v[1]:g}x" for t, v in list(tags[x].items())[:6]]
     (out / f"{name}.json").write_text(json.dumps(S, indent=1)); (out / f"{name}.key").write_text(json.dumps(answer, indent=1))
     print(name, len(S["nodes"]), "screens,", sum(len(n["items"]) for n in S["nodes"]), "albums; about", S["minutes"], "minutes")
 

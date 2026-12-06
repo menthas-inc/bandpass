@@ -15,12 +15,13 @@ def node_of(parent, leaf, nodes) -> np.ndarray:
     return np.where(leaf >= 0, at[np.maximum(leaf, 0)], -1)
 
 
-def make(name, parent, leaf, person, nodes, buyers, ids, names, rng, own=8, size=12, odd=5, pool=50):
+def make(name, parent, leaf, person, nodes, buyers, ids, names, rng, own=8, size=12, odd=5, pool=50, intrusion=True):
     buyers = np.asarray(buyers); node_of_ = node_of(parent, leaf, nodes)
     key_of = lambda r: f"a{ids[r]}" if ids[r] > 0 else f"t{-ids[r]}"
     mine = set(int(r) for r in person)
     by_buyers = lambda rows: [int(r) for r in sorted(rows, key=lambda r: (-buyers[r], r)) if key_of(r) in names]
     item = lambda r: {"key": key_of(r), **{k: names[key_of(r)][k] for k in ("title", "artist", "art")},
+                      **({"lead": int(names[key_of(r)]["track"])} if names[key_of(r)].get("track") else {}),
                       "url": names[key_of(r)].get("url") or "https://bandcamp.com/search?q=" + quote(f"{names[key_of(r)]['artist']} {names[key_of(r)]['title']}")}
     rows = [by_buyers(np.flatnonzero(node_of_ == i)) for i in range(len(nodes))]
     rec, intr, answer = [], [], {}
@@ -32,7 +33,7 @@ def make(name, parent, leaf, person, nodes, buyers, ids, names, rng, own=8, size
         rec.append({"id": f"r{x}", "ask": "recognise", "names": sorted(score, key=lambda a: -score[a])[:3], "items": [item(r) for r in shown]})
         left = [r for r in rows[i] if r not in mine and r not in shown][:pool]
         others = [j for j in range(len(nodes)) if j != i and rows[j]]
-        if len(left) < odd or not others: continue
+        if not intrusion or len(left) < odd or not others: continue
         stray = [r for r in rows[int(rng.choice(others))] if r not in mine][:pool]
         if not stray: continue
         pick = [left[k] for k in rng.choice(len(left), odd, replace=False)] + [stray[int(rng.integers(len(stray)))]]
