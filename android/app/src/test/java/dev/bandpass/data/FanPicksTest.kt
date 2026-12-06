@@ -11,7 +11,7 @@ import org.junit.Test
 class FanPicksTest {
     private val dir = Files.createTempDirectory("fans").toFile()
     private val file = File(dir, "fans.json")
-    private val two = listOf(FanPick(10, "ann-1", "Ann B", 12, 30, 3920), FanPick(14, "cy", "cy", 0, 0))
+    private val two = listOf(FanPick(10, "ann-1", "Ann B", 12, 30, 3920, 1248), FanPick(14, "cy", "cy", 0, 0))
 
     @Test fun keptAcrossARestartAndAnEmptyListForgetsThem() = runTest {
         assertEquals(emptyList<FanPick>(), FanPicks(file).list.value)

@@ -12,6 +12,8 @@ data class CollectionItem(
     val price: Double?, val currency: String?, val added: Long, val labelId: Long,
     /** What the row is, as a person would say it: Album, Track, Subscription, Package. */
     val kind: String = "",
+    /** Private or hidden on the fan's page; shown, flagged (the person, 2026-12-05). */
+    val hidden: Boolean = false,
 )
 
 data class CollectionPage(val items: List<CollectionItem>, val more: Boolean, val next: String?, val dropped: Int)
@@ -40,11 +42,11 @@ object Collections {
         return decode(body, Envelope.serializer()).then { e ->
             val raws = e.items.mapNotNull { runCatching { lenient.decodeFromJsonElement(Raw.serializer(), it) }.getOrNull() }.filter { it.tralbum_type == "a" || it.tralbum_type == "t" }
             if (e.items.isNotEmpty() && raws.isEmpty()) return@then Got.Fail(Failure.Shape)
-            // Default-deny, as 013: only what Bandcamp marks not private, never hidden or subscriber-only.
-            val kept = raws.filter { it.is_private == false && it.hidden != true && it.is_subscriber_only != true }
+            // Private and hidden are shown with their flag (the person, 2026-12-05; BP-3 as amended for 024); subscriber-only never.
+            val kept = raws.filter { it.is_subscriber_only != true }
             // Bandcamp's last_token points at the twentieth item whatever the count, so the cursor is the last row's own token (013).
             val next = raws.lastOrNull()?.token?.takeIf(CURSOR::matches) ?: e.last_token?.takeIf(CURSOR::matches)
-            // Private rows still advance the walk; more with no cursor we know is a moved shape, not the end of the list.
+            // Dropped rows still advance the walk; more with no cursor we know is a moved shape, not the end of the list.
             val more = e.more_available == true && raws.isNotEmpty()
             if (more && next == null) Got.Fail(Failure.Shape)
             else Got.Ok(CollectionPage(kept.map(::project), more, next, raws.size - kept.size))
@@ -57,7 +59,7 @@ object Collections {
         title = r.item_title.orEmpty().take(400), artist = r.band_name.orEmpty().take(400), supporters = r.also_collected_count ?: -1,
         purchasable = r.is_purchasable != false && (r.item_type == null || r.item_type == "album" || r.item_type == "track"),
         preorder = r.is_preorder == true, trackCount = r.num_streamable_tracks, price = r.price, currency = r.currency?.take(3),
-        added = bandcampSeconds(r.added), labelId = r.label_id ?: 0,
+        added = bandcampSeconds(r.added), labelId = r.label_id ?: 0, hidden = r.is_private == true || r.hidden == true,
         kind = when {
             r.is_subscription_item == true || r.item_type == "subscription" -> "Subscription"
             r.item_type == "package" -> "Package"

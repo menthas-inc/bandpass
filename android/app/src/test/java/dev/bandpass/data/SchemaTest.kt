@@ -108,6 +108,18 @@ class SchemaTest {
                 assertTrue(c.moveToFirst()); assertEquals(1, c.getInt(0)); assertEquals(42L, c.getLong(1)); assertEquals(0L, c.getLong(2))
             }
         }
-        assertEquals(9, Db.VERSION)
+    }
+
+    /** 2026-12-05: rows come through unflagged and every list is read whole again on its next open, so its private and hidden items arrive. */
+    @Test fun v9RowsSurviveIntoV10AndEveryListReadsWholeAgain() {
+        helper.createDatabase("p", 9).use {
+            it.execSQL("INSERT INTO collection_read (list, complete, readAt, wholeAt) VALUES ('fan:5', 1, 42, 42)")
+            it.execSQL("INSERT INTO collection (list, `key`, type, itemId, bandId, albumId, artId, featuredTrackId, title, artist, supporters, purchasable, preorder, trackCount, price, currency, added, position, fetchedAt, kind) VALUES ('fan:5', 'a1', 'a', 1, 7, 1, 0, 9, 'Record', 'Band', 3, 1, 0, 8, 0.0, '', 1, 0, 42, 'Album')")
+        }
+        helper.runMigrationsAndValidate("p", 10, true).use { db ->
+            db.query("SELECT complete, wholeAt FROM collection_read WHERE list = 'fan:5'").use { c -> assertTrue(c.moveToFirst()); assertEquals(0, c.getInt(0)); assertEquals(42L, c.getLong(1)) }
+            db.query("SELECT title, hidden FROM collection WHERE `key` = 'a1'").use { c -> assertTrue(c.moveToFirst()); assertEquals("Record", c.getString(0)); assertEquals(0, c.getInt(1)) }
+        }
+        assertEquals(10, Db.VERSION)
     }
 }

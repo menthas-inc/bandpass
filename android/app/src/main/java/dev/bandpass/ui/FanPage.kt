@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -35,11 +36,11 @@ import dev.bandpass.ui.theme.Tide
 data class FanPageState(val name: String, val username: String, val imageId: Long, val rows: List<CollectionRow>, val status: Status, val more: Boolean,
     val held: Int = rows.size, val counts: ListCounts = ListCounts(0, 0, 0, 0), val selection: ListSelection = ListSelection(),
     val taste: dev.bandpass.feed.TasteNote = dev.bandpass.feed.TasteNote(), val slow: Reading? = null, val moreToRead: Int = 0,
-    /** Read all: how many read so far, while it runs. */
-    val reading: Int? = null)
+    /** The download: how many have landed, while it runs; [total] how many the night counted public (0 when it did not say). */
+    val reading: Int? = null, val total: Int = 0)
 
 /**
- * A fan from Fans to follow: who they are, Follow on Bandcamp (Bandpass never follows for the person), and their purchases newest first (the first hundred, all of them on Read all)
+ * A fan from Fans to follow: who they are, Follow on Bandcamp (Bandpass never follows for the person), and their purchases newest first (downloaded whole on the first open, a loading page meanwhile)
  * as the feed draws a story (heart, play, More like this, the heard mark, Share on the long press) under the band page's orders and chips.
  */
 @Composable
@@ -57,6 +58,16 @@ fun FanPageScreen(s: FanPageState, playing: String?, starting: String?, now: Lon
                     Text("@${s.username}", style = t("secondary"), color = Tide.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
+            // The first open is a loading page: who they are and how far the download is, nothing to sort yet (the person, 2026-12-05).
+            s.reading?.let { n ->
+                val of = maxOf(s.total, n)
+                Text(if (s.total > 0) "%,d/%,d downloaded".format(n, of) else "%,d downloaded".format(n), style = t("body"), modifier = pad.padding(top = 32.dp))
+                LinearProgressIndicator(progress = { if (of > 0) n.toFloat() / of else 0f }, color = Tide.accent, trackColor = Tide.surface1,
+                    modifier = pad.padding(top = 12.dp).fillMaxWidth())
+                Text("Stop", style = t("secondary"), color = Tide.accent,
+                    modifier = pad.defaultMinSize(minHeight = sz("minTouch")).clickable(role = Role.Button, onClick = onStop).padding(vertical = 14.dp))
+                return@item
+            }
             Row(pad.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (s.rows.isNotEmpty()) Row(Modifier.defaultMinSize(minHeight = sz("minTouch")).clip(rad("pill")).background(Tide.accent)
                     .clickable(role = Role.Button, onClick = onPlayAll).padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -70,34 +81,30 @@ fun FanPageScreen(s: FanPageState, playing: String?, starting: String?, now: Lon
                 ListChip("Unheard", s.counts.unheard, s.selection.unheardOnly) { onSelect { it.copy(unheardOnly = !it.unheardOnly) } }
                 ListChip("Albums only", s.counts.albums, s.selection.albumsOnly) { onSelect { it.copy(albumsOnly = !it.albumsOnly) } }
                 ListChip("Not owned", s.counts.notOwned, s.selection.notOwned) { onSelect { it.copy(notOwned = !it.notOwned) } }
+                if (s.counts.hidden > 0 || s.selection.hiddenOnly) ListChip("Private", s.counts.hidden, s.selection.hiddenOnly) { onSelect { it.copy(hiddenOnly = !it.hiddenOnly) } }
             }
             TasteLine(s.taste, onTasteRetry)
-            s.reading?.let { n ->
-                Row(pad.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Reading %,d so far".format(n), style = t("secondary"), color = Tide.textMuted, modifier = Modifier.weight(1f))
-                    Text("Stop", style = t("secondary"), color = Tide.accent,
-                        modifier = Modifier.defaultMinSize(minWidth = sz("minTouch"), minHeight = sz("minTouch")).clickable(role = Role.Button, onClick = onStop).padding(horizontal = 8.dp, vertical = 14.dp))
-                }
-            }
             s.slow?.let { ProgressLine(it, onStop) }
             if (s.slow == null && s.moreToRead > 0) Text("Read the next 800", style = t("secondary"), color = Tide.accent,
                 modifier = pad.defaultMinSize(minHeight = sz("minTouch")).clickable(role = Role.Button, onClick = onReadNext).padding(vertical = 14.dp))
-            if (s.held > 0) Text(if (s.rows.size == s.held) "%,d bought so far".format(s.held) else "%,d of %,d bought so far".format(s.rows.size, s.held),
-                style = t("caption"), color = Tide.textMuted, modifier = pad.padding(top = 4.dp, bottom = 8.dp))
+            if (s.held > 0) Text(when {
+                s.more -> if (s.total > 0) "%,d of %,d bought, downloaded so far".format(s.held, maxOf(s.total, s.held)) else "%,d bought, downloaded so far".format(s.held)
+                s.rows.size == s.held -> "%,d bought".format(s.held)
+                else -> "%,d of %,d bought".format(s.rows.size, s.held)
+            }, style = t("caption"), color = Tide.textMuted, modifier = pad.padding(top = 4.dp, bottom = 8.dp))
             StatusLine(s.status, onMore)
             when {
-                s.held == 0 && s.status == Status.Loading -> Placeholder("Reading their purchases…")
                 s.held == 0 && s.status == Status.Ready && !s.more -> Placeholder("Nothing they bought is public")
-                s.held > 0 && s.rows.isEmpty() -> Placeholder("Nothing left under these filters", "Clear filters") { onSelect { it.copy(albumsOnly = false, notOwned = false, unheardOnly = false) } }
+                s.held > 0 && s.rows.isEmpty() -> Placeholder("Nothing left under these filters", "Clear filters") { onSelect { it.copy(albumsOnly = false, notOwned = false, unheardOnly = false, hiddenOnly = false) } }
             }
         }
-        items(s.rows, key = { it.key }) { r ->
-            val line = (if (r.type == "a") "Album" else "Track") + " · " + FeedModel.age(r.added * 1000, now).replace("Updated", "Bought")
+        if (s.reading == null) items(s.rows, key = { it.key }) { r ->
+            val line = (if (r.type == "a") "Album" else "Track") + (if (r.hidden) " · Private" else "") + " · " + FeedModel.age(r.added * 1000, now).replace("Updated", "Bought")
             ListRow(RowView(r.key, r.title, r.artist, r.artId, line, heard = isHeard(r)), { heart(r) }, playing == r.key, starting == r.key,
                 { onOpen(r) }, { onPlay(r) }, { onShare(r) }, { onMarkHeard(r) }, onLike = onLike?.let { { it(r) } })
         }
         if (s.more && s.reading == null && s.status != Status.Loading) item {
-            Text("Read all", style = t("secondary"), color = Tide.accent,
+            Text("Download the rest", style = t("secondary"), color = Tide.accent,
                 modifier = pad.defaultMinSize(minHeight = sz("minTouch")).clickable(role = Role.Button, onClick = onMore).padding(vertical = 14.dp))
         }
     }

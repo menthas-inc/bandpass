@@ -5,7 +5,7 @@ import org.junit.Test
 
 /** Owned, Wishlist, artist and label lists (feature spec items 7 and 10), ported from src/collection/rank.ts's cases. */
 class ListRankingTest {
-    private data class I(override val key: String, override val albumId: Long = 0, override val supporters: Int = -1, override val purchasable: Boolean = true) : Rankable {
+    private data class I(override val key: String, override val albumId: Long = 0, override val supporters: Int = -1, override val purchasable: Boolean = true, override val hidden: Boolean = false) : Rankable {
         override val type get() = key.take(1)
     }
     // In the list's own order (purchase, date added, newest release).
@@ -61,6 +61,12 @@ class ListRankingTest {
         assertEquals(listOf("a1", "t2", "a4"), keys(ListRanking.rank(items, ListSelection(unheardOnly = true), k)))
         assertEquals(listOf("a4"), keys(ListRanking.rank(items, ListSelection(albumsOnly = true, notOwned = true, unheardOnly = true), k)))
         assertEquals(ListCounts(albums = 3, purchasable = 3, notOwned = 3, unheard = 3), ListRanking.rank(items, ListSelection(), k).counts)
+    }
+
+    @Test fun privateOnlyKeepsWhatTheFanKeepsPrivateOrHidden() {
+        val mixed = items + I("a5", hidden = true)
+        assertEquals(listOf("a5"), keys(ListRanking.rank(mixed, ListSelection(hiddenOnly = true), none)))
+        assertEquals(1, ListRanking.rank(mixed, ListSelection(), none).counts.hidden)
     }
 
     /** The shared contract: a track whose album was heard reads heard. */

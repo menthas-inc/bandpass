@@ -52,6 +52,8 @@ data class CollectionRow(
     val trackCount: Int, val price: Double, val currency: String, val added: Long, val position: Long, val fetchedAt: Long,
     /** v4: Album, Track, Subscription, Package; empty until the list is read again. */
     @ColumnInfo(defaultValue = "") val kind: String = "",
+    /** v10: private or hidden on the fan's page (the person, 2026-12-05); false until the list is read again. */
+    @ColumnInfo(defaultValue = "0") override val hidden: Boolean = false,
 ) : dev.bandpass.feed.Rankable
 
 /** v2: how far a list has been read: [complete] once a first read reached the end; a Stop leaves it false. v9: [wholeAt], when a read last took the whole list. */
@@ -270,9 +272,9 @@ interface CollectionDao {
     @Query("SELECT * FROM collection_read WHERE list = :list") suspend fun read(list: String): CollectionRead?
     @Query("SELECT * FROM collection_read WHERE list = :list") fun readFlow(list: String): Flow<CollectionRead?>
     @Upsert suspend fun putRead(row: CollectionRead)
-    /** Spec 030: other fans' lists last read before [before]; the person's own lists are never named so. */
-    @Query("DELETE FROM collection WHERE list LIKE 'fan:%' AND list IN (SELECT list FROM collection_read WHERE list LIKE 'fan:%' AND readAt < :before)") suspend fun dropFans(before: Long)
-    @Query("DELETE FROM collection_read WHERE list LIKE 'fan:%' AND readAt < :before") suspend fun dropFanReads(before: Long)
+    /** Spec 030: other fans' lists downloaded before [before] (a list never downloaded whole, by its last read); the person's own lists are never named so. */
+    @Query("DELETE FROM collection WHERE list LIKE 'fan:%' AND list IN (SELECT list FROM collection_read WHERE list LIKE 'fan:%' AND CASE WHEN wholeAt > 0 THEN wholeAt ELSE readAt END < :before)") suspend fun dropFans(before: Long)
+    @Query("DELETE FROM collection_read WHERE list LIKE 'fan:%' AND CASE WHEN wholeAt > 0 THEN wholeAt ELSE readAt END < :before") suspend fun dropFanReads(before: Long)
     /**
      * Home's week line: wished since [afterS] by Bandcamp's own date, for what is still wished; and, once the list was read,
      * what is wished and not in it yet, since that was wished after the read.
@@ -367,6 +369,11 @@ interface PacingDao {
 }
 
 /** v4 adds a row's kind: Owned and Wishlist read whole on their next open to fill it. */
+/** v10: every list is read whole again on its next open, so the private and hidden items it never kept arrive. */
+class ReadAllListsAgain : androidx.room.migration.AutoMigrationSpec {
+    override fun onPostMigrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { db.execSQL("UPDATE collection_read SET complete = 0") }
+}
+
 class ReadListsAgain : androidx.room.migration.AutoMigrationSpec {
     override fun onPostMigrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { db.execSQL("UPDATE collection_read SET complete = 0 WHERE list IN ('owned', 'wishlist')") }
 }
@@ -380,7 +387,7 @@ class ReadListsAgain : androidx.room.migration.AutoMigrationSpec {
     ],
     version = Db.VERSION,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4, spec = ReadListsAgain::class), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4, spec = ReadListsAgain::class), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9), AutoMigration(from = 9, to = 10, spec = ReadAllListsAgain::class)],
 )
 abstract class Db : RoomDatabase() {
     abstract fun feed(): FeedDao
@@ -396,7 +403,7 @@ abstract class Db : RoomDatabase() {
     abstract fun likes(): LikeLinkDao
 
     companion object {
-        const val VERSION = 9
+        const val VERSION = 10
         @Volatile private var instance: Db? = null
         fun get(context: Context): Db = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, Db::class.java, "bandpass.db").build().also { instance = it }

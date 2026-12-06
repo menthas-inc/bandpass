@@ -20,10 +20,17 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Why:** The person, 2026-12-05: the background was "so boring"; asked for something animated, cheap, dark and cool. In previews: sharp shapes first, then echo and reverb, then three-body motion, then "more natural looking contours, like topological maps", the channel-drift version (T2) three times slower, a lens stack in the order tilt-shift, fisheye, anamorphic, and the graphite palette ("a bit neon/christmas" before). Glass cards with grain were tried and taken back ("I liked the cards the way they were before"). The first phone build cost two thirds of a core on the RenderThread; drawing at half size, the lines once and 15 frames a second brought it to about a quarter, and scrolling to smooth by the person's eye.
 **Design system impact:** `design/android/tide/` Background section rewritten; tokens: `color.map` (`base`, `lines`) replaces `color.glow`, and the `background` block is the new recipe.
 
+### 2026-12-05 · A fan's page downloads their purchases whole, private ones included
+**Surface:** Android app (a fan's page; Owned and Wishlist keep private items too)
+**Was:** A fan's page showed their first hundred purchases with Read all below; private and hidden items were never shown on any list.
+**Is:** The first open is a loading page: the fan's photo, name and `@username`, "100/1,248 downloaded" with a bar, and Stop. Then the list, "1,248 bought" below the chips; a stopped download shows what landed ("300 of 1,248 bought, downloaded so far") and Download the rest. Private and hidden items are in every list, the row saying so ("Album · Private · Bought 3 d ago"), and a fan's page has a Private chip, shown when there are any, that keeps only those.
+**Why:** The person, 2026-12-05: "get all of them for the people you're recommending ... load it and keep it on device ... (ideally say 100/1248 downloaded). you can have a loading page first. remove them from device 1 week after download." Then: "show private and hidden items and in fact show a pill to filter to it only."
+**Design system impact:** none.
+
 ### 2026-12-05 · The phone's lists get Random, and keep their order across an album and back
 **Surface:** Android app (Owned, Wishlist, a band's or label's page, a fan's page)
 **Was:** The order menu had the list's own order, Supporters, Bought by fans you follow and Your taste; opening an album and pressing Back reset the order and the chips.
-**Is:** Random is the menu's last order, as on the feed: one shuffle, chosen again a new one. The order and chips are kept with the screen's saved state, so they are as left after an album and back. A fan's page reads their first hundred purchases and offers Read all ("Reading 300 so far", Stop), and keeps what was read on the device.
+**Is:** Random is the menu's last order, as on the feed: one shuffle, chosen again a new one. The order and chips are kept with the screen's saved state, so they are as left after an album and back. A fan's page keeps what was read on the device (its download: the entry above).
 **Why:** The person, 2026-12-05: "first fan has 100 items in the fan. add an option to load it all. also keep it on device, tapping into an album and back currently loses loaded pages and the sort settings. add random sort to all feed as well."
 **Design system impact:** none.
 

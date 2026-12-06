@@ -30,6 +30,8 @@ def load(c, tables):
     """The release's tables as the scorer reads them: one row per fan and album (a track with no album is its own), its first time."""
     t = lambda name: f"'{os.path.join(tables, name + '.parquet')}'"
     c.sql(f"create table fb as select fan_id, coalesce(album, -item_id)::bigint k, min(band_id) band, min(coalesce(purchased, added))::bigint t from {t('collection')} where coalesce(purchased, added) is not null group by all")
+    # Spec 030: how many purchases the phone will download for a fan: Bandcamp lists albums and tracks that are neither private nor hidden.
+    c.sql(f"create table bought as select fan_id, count(*) n from {t('collection')} where item_type in ('a', 't') group by fan_id")
     c.sql(f"create table wl as select fan_id, coalesce(album, -item_id)::bigint k, min(added)::bigint t from {t('wishlist')} where added is not null group by all")
     c.sql(f"create table fans as select fan_id, complete, last_fetched, is_person, bucket from {t('fans')}")
     c.sql(f"create table follows as select fan_id, other_id from {t('follows')} where relation = 'following_fans'")
@@ -181,7 +183,8 @@ def run(data, fans, now=None, say=print):
     for p in have:
         g = d[(d.p == p) & ~d.F.isin(c.sql(f"select other_id from follows where fan_id = {p}").fetchnumpy()["other_id"])].nlargest(TOP * 2, "score")
         known = names(c, os.path.join(data, "archive.db"), g.F.astype(int).tolist())
-        entries = [{"fan_id": int(r.F), "username": known[int(r.F)][0], "name": known[int(r.F)][1], "score": round(float(r.score), 5), "before": int(r.h3), "per_year": int(r.yr), "image_id": known[int(r.F)][2]}
+        n = dict(c.sql(f"select fan_id, n from bought where fan_id in ({','.join(map(str, g.F.astype(int).tolist()) or ['0'])})").fetchall())
+        entries = [{"fan_id": int(r.F), "username": known[int(r.F)][0], "name": known[int(r.F)][1], "score": round(float(r.score), 5), "before": int(r.h3), "per_year": int(r.yr), "image_id": known[int(r.F)][2], "bought": int(n.get(int(r.F), 0))}
                    for r in g.itertuples() if int(r.F) in known][:TOP]
         path = os.path.join(data, "recs", f"{p}.json")
         with open(path) as f: j = json.load(f)

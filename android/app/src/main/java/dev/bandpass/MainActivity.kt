@@ -714,9 +714,10 @@ private fun App() {
                         status = statusOf(f)
                     }
                 }
-                LaunchedEffect(id) { CollectionStore(db).sweepFans(); run { CollectionStore(db).openFan(Bandpass.press(context), id) } }
-                // Read all: the Owned list's whole read, a hundred a call at the press pace, Stop keeping what landed.
-                fun readAll() = run { reading = 0; CollectionStore(db).read(Bandpass.press(context), Collections.Kind.Owned, id, list = list) { reading = it } }
+                // Downloaded whole on the first open, a hundred a call at the press pace, the count on a loading page; Stop keeps what landed and
+                // Download the rest runs it again (the person, 2026-12-05). Inside the week a later open reads newest back.
+                fun download() = run { CollectionStore(db).openFan(Bandpass.press(context), id) { reading = it } }
+                LaunchedEffect(id) { CollectionStore(db).sweepFans(); download() }
                 val mine by db.mine().flow().collectAsState(emptyList())
                 val heard by db.play().heardFlow().collectAsState(emptyList())
                 val following by settings.following.collectAsState(emptySet())
@@ -746,13 +747,13 @@ private fun App() {
                 fun refs(from: List<dev.bandpass.data.CollectionRow>) = from.filter { !it.preorder && it.featuredTrackId > 0 }
                     .map { TrackRef(it.bandId, it.type, it.itemId, it.featuredTrackId, it.title, it.artist, it.artId, lead = true, albumId = it.albumId, origin = origin) }
                 dev.bandpass.ui.FanPageScreen(
-                    dev.bandpass.ui.FanPageState(pick.name, pick.username, pick.imageId, ranked.items, status, readState?.complete == false, rows.size, ranked.counts, sel, taste.note, slow, moreToRead, reading),
+                    dev.bandpass.ui.FanPageState(pick.name, pick.username, pick.imageId, ranked.items, status, readState?.complete == false, rows.size, ranked.counts, sel, taste.note, slow, moreToRead, reading, pick.bought),
                     playing = player?.ref?.releaseKey, starting = starting, now = System.currentTimeMillis(),
                     onBack = { nav.popBackStack() },
                     onFollow = { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://bandcamp.com/${pick.username}")).addCategory(Intent.CATEGORY_BROWSABLE)) },
                     onOpen = { r -> nav.navigate("album/${r.type}/${r.itemId}/${r.bandId}?track=${r.featuredTrackId}") },
                     onPlay = { r -> play(refs(ranked.items.dropWhile { it.key != r.key }), "Playing from ${pick.name}", r.key) },
-                    onMore = ::readAll,
+                    onMore = ::download,
                     heart = { r -> heartOf(r.key, r.type, r.itemId, r.bandId, r.title)() },
                     isHeard = { r -> Ranking.heard(r.key, r.albumId, heardSet) },
                     onSelect = { f ->

@@ -69,36 +69,33 @@ class CollectionStore(private val db: Db, private val clock: () -> Long = System
     }
 
     /**
-     * Spec 030 AC-8: another fan's purchases, kept on the device under [fanList] so a visit to an album and back, or a later open,
-     * starts from what was read. Complete and under thirty days old, newest back; otherwise their first hundred only, and the
-     * whole list on Read all ([read] with the fan's list).
+     * Spec 030 AC-8: another fan's purchases, downloaded whole on the first open and kept on the device under [fanList] for a
+     * week from that download, so an album and back, or a later open, starts from them; inside the week an open reads newest
+     * back. A Stop or a failure keeps what landed and leaves the list incomplete; the next open downloads it whole again.
      */
-    suspend fun openFan(call: Call, fanId: Long): Failure? {
+    suspend fun openFan(call: Call, fanId: Long, progress: (read: Int) -> Unit = {}): Failure? {
         val list = fanList(fanId)
         val start = clock()
         val state = dao.read(list)
-        if (state?.complete == true && start - state.readAt < KEEP_MS) return newest(call, Collections.Kind.Owned, fanId, list, start, state.wholeAt) {}
-        val page = when (val p = Collections.fetch(call, Collections.Kind.Owned, fanId, null, start)) { is Got.Fail -> return p.failure; is Got.Ok -> p.value }
-        dao.upsert(page.items.mapIndexed { i, it -> row(list, it, i.toLong(), start) })
-        val whole = !page.more
-        if (whole) dao.dropOlder(list, start)
-        dao.putRead(CollectionRead(list, complete = whole, readAt = start, wholeAt = if (whole) start else state?.wholeAt ?: 0))
-        return null
+        return if (state?.complete == true && start - state.wholeAt < FAN_KEEP_MS) newest(call, Collections.Kind.Owned, fanId, list, start, state.wholeAt) {}
+        else { progress(0); whole(call, Collections.Kind.Owned, fanId, list, start, progress) }
     }
-    /** Other fans' lists go thirty days after their last read, so the ones looked at once do not pile up. */
-    suspend fun sweepFans() { val before = clock() - KEEP_MS; dao.dropFans(before); dao.dropFanReads(before) }
+
+    /** Other fans' lists go a week after their download (the person, 2026-12-05), so the ones looked at once do not pile up. */
+    suspend fun sweepFans() { val before = clock() - FAN_KEEP_MS; dao.dropFans(before); dao.dropFanReads(before) }
 
     companion object {
         fun fanList(fanId: Long) = "fan:$fanId"
-        /** An item as a list holds it; spec 030's fan page holds another fan's this way, in memory only. */
-    fun row(list: String, i: CollectionItem, position: Long, at: Long) = CollectionRow(
+        /** An item as a list holds it. */
+        fun row(list: String, i: CollectionItem, position: Long, at: Long) = CollectionRow(
             list = list, key = i.key, type = i.type, itemId = i.id, bandId = i.bandId, albumId = i.albumId, artId = i.artId,
             featuredTrackId = i.featuredTrackId, title = i.title, artist = i.artist, supporters = i.supporters, purchasable = i.purchasable,
             preorder = i.preorder, trackCount = i.trackCount ?: -1, price = i.price ?: 0.0, currency = i.currency.orEmpty(), added = i.added,
-            position = position, fetchedAt = at, kind = i.kind,
+            position = position, fetchedAt = at, kind = i.kind, hidden = i.hidden,
         )
 
         const val KEEP_MS = 30 * 86_400_000L
+        const val FAN_KEEP_MS = 7 * 86_400_000L
         private const val DAY_MS = 86_400_000L
         /** A list Bandcamp says is 20,000 long is 200 pages; past that the walk is stuck, not long. */
         private const val MAX_PAGES = 250

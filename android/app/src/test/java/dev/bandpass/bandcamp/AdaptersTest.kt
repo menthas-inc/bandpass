@@ -134,9 +134,10 @@ class AdaptersTest {
 
     @Test fun ownedAndWishlistPagesKeepOnlyWhatMayShowAndPageFromTheLastItemsOwnToken() {
         val page = ok(Collections.parse(json("fan-collection-100.json")["ok"].toString()))
-        // Private, hidden and subscriber-only are dropped (013 AC-6); the hostile row keeps catalogue fields only.
-        assertEquals(7, page.items.size)
-        assertEquals(3, page.dropped)
+        // Private and hidden are kept with their flag (the person, 2026-12-05); subscriber-only is dropped; the hostile row keeps catalogue fields only.
+        assertEquals(9, page.items.size)
+        assertEquals(1, page.dropped)
+        assertEquals(listOf("a9999999901", "a9999999902"), page.items.filter { it.hidden }.map { it.key })
         assertTrue(page.more)
         // Bandcamp's last_token points at the twentieth item; the next page starts from the last row's own (013).
         assertEquals("1758999991:9999999904:a::", page.next)
@@ -157,10 +158,10 @@ class AdaptersTest {
         assertEquals(Got.Fail(Failure.Shape), Collections.parse("""{"items":"nope"}"""))
     }
 
-    @Test fun aPageOfOnlyPrivateItemsStillAdvancesAndAMoreWithNoCursorIsShape() {
+    @Test fun aPrivateItemIsKeptFlaggedAndAMoreWithNoCursorIsShape() {
         val priv = """{"items":[{"tralbum_id":1,"tralbum_type":"a","band_id":7,"is_private":true,"token":"1700000000:1:a::"}],"more_available":true,"last_token":null}"""
         val page = ok(Collections.parse(priv))
-        assertTrue(page.more && page.items.isEmpty() && page.next == "1700000000:1:a::")
+        assertTrue(page.more && page.items.single().hidden && page.next == "1700000000:1:a::")
         val lost = """{"items":[{"tralbum_id":1,"tralbum_type":"a","band_id":7,"is_private":false,"token":"opaque"}],"more_available":true,"last_token":"opaque"}"""
         assertEquals(Got.Fail(Failure.Shape), Collections.parse(lost))
         assertEquals(Got.Fail(Failure.Shape), Following.parse("""{"followeers":[{"band_id":1,"token":"x y"}],"more_available":true,"last_token":"x y"}"""))

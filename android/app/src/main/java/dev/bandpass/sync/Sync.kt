@@ -208,7 +208,7 @@ object Wire {
         val user = (o["username"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf(USERNAME::matches) ?: return@mapNotNull null
         val name = (o["name"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.let { words(it, NAME) }.orEmpty().ifEmpty { user }
         val count = { k: String -> number(o[k])?.takeIf { it in 0..1_000_000 }?.toInt() ?: 0 }
-        FanPick(id, user, name, count("before"), count("per_year"), number(o["image_id"])?.takeIf { it > 0 } ?: 0)
+        FanPick(id, user, name, count("before"), count("per_year"), number(o["image_id"])?.takeIf { it > 0 } ?: 0, count("bought"))
     }?.distinctBy { it.fanId }?.take(MAX_FANS).orEmpty()
 
     /**
@@ -320,7 +320,7 @@ data class PlaylistPage(val seq: Long, val playlists: List<Playlist>, val tracks
 /** The nightly list as read: when it was built (0 when it does not say), its albums in order, and the fans to follow beside it (spec 030). */
 data class RecsPage(val builtAt: Long, val rows: List<RecRow>, val fans: List<FanPick> = emptyList())
 /** A fan to follow (spec 030 AC-3): who, and why in two numbers: how many of the person's albums they bought first, and how many a year they buy. */
-data class FanPick(val fanId: Long, val username: String, val name: String, val before: Int, val perYear: Int, val imageId: Long = 0)
+data class FanPick(val fanId: Long, val username: String, val name: String, val before: Int, val perYear: Int, val imageId: Long = 0, val bought: Int = 0)
 /** What the server said about the list: a new one with its tag, the one the phone holds, or none for this fan. */
 sealed interface RecsAnswer {
     data class Fresh(val tag: String, val page: RecsPage) : RecsAnswer

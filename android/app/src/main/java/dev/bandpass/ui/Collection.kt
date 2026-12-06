@@ -75,8 +75,8 @@ internal fun ListSelection.orderLabel(position: String): String = when (order) {
 
 /** A list's order and chips, kept with the screen's saved state, so opening an album and coming back keeps them. */
 val ListSelectionSaver: androidx.compose.runtime.saveable.Saver<ListSelection, Any> = androidx.compose.runtime.saveable.listSaver(
-    save = { listOf(it.order.name, it.reversed, it.albumsOnly, it.purchasable, it.notOwned, it.unheardOnly, it.seed) },
-    restore = { v -> ListSelection(ListOrder.valueOf(v[0] as String), v[1] as Boolean, v[2] as Boolean, v[3] as Boolean, v[4] as Boolean, v[5] as Boolean, v[6] as Long) },
+    save = { listOf(it.order.name, it.reversed, it.albumsOnly, it.purchasable, it.notOwned, it.unheardOnly, it.seed, it.hiddenOnly) },
+    restore = { v -> ListSelection(ListOrder.valueOf(v[0] as String), v[1] as Boolean, v[2] as Boolean, v[3] as Boolean, v[4] as Boolean, v[5] as Boolean, seed = v[6] as Long, hiddenOnly = v.getOrNull(7) as? Boolean ?: false) },
 )
 
 /** What the row is; a row read before kinds were kept falls back on its type. */
