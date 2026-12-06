@@ -217,6 +217,8 @@ def place() -> dict:
         db.close()
     out = {"placed": placed, "waiting": waiting}
     out_dir = os.path.join(data_dir(), "scenes2"); os.makedirs(out_dir, exist_ok=True)
+    # The night's publish reads the atlas from $DATA, not /keep.
+    tmp = os.path.join(out_dir, "atlas.db.tmp"); shutil.copy2(path, tmp); os.replace(tmp, os.path.join(out_dir, "atlas.db"))
     with open(os.path.join(out_dir, "place.json.tmp"), "w") as f: json.dump(out, f)
     os.replace(os.path.join(out_dir, "place.json.tmp"), os.path.join(out_dir, "place.json"))
     return out

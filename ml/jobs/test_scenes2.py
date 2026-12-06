@@ -72,6 +72,13 @@ class Place(Base):
         self.assertEqual(self.s2.place(), {"placed": 0, "waiting": 0})
         self.assertEqual(self.atlas().execute("select count(*) from album").fetchone()[0], 0, "nothing to bootstrap from yet")
 
+    def test_place_leaves_the_atlas_where_the_publish_reads_it(self):
+        # 2026-12-06: the night's publish reads $DATA/scenes2/atlas.db; placement wrote only the kept one, and the put failed.
+        self.seed_source(); self.s2.place()
+        here = os.path.join(self.s2.data_dir(), "scenes2", "atlas.db")
+        self.assertTrue(os.path.exists(here))
+        with open(here, "rb") as a, open(self.s2.atlas_path(), "rb") as b: self.assertEqual(a.read(), b.read())
+
     def test_bootstrap_places_every_album_the_frozen_build_itself_placed(self):
         self.seed_source()
         out = self.s2.place()

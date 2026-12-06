@@ -101,6 +101,12 @@ test("the vectors are last, published only when they were made, and their failur
   assert.equal(r.code, 0); assert.deepEqual(r.steps, [BUILD, PREDICT, FOLLOW, LIKE, CUTS]); assert.ok(r.lines.includes("publish now like")); assert.ok(!r.lines.includes("publish now vectors")); assert.equal(r.lines.at(-1), "finish");
 });
 
+test("an atlas that fails to publish does not stop the cuts (031, 2026-12-06)", (t) => {
+  const r = night(t, { env: { PUBLISH: "publish now" }, day: 7, fail: "atlas" });
+  assert.equal(r.code, 0, r.err); assert.ok(r.lines.includes("publish now atlas"));
+  assert.ok(r.steps.includes(CUTS), "the cuts ran"); assert.ok(r.lines.includes("publish now scenes")); assert.equal(r.lines.at(-1), "finish");
+});
+
 test("the scenes atlas's placement is weekly and soft; its cuts run every night regardless (031)", (t) => {
   const env = { PUBLISH: "publish now" };
   assert.ok(!night(t, { env }).lines.some((l) => l.includes("atlas")), "no placement on a weekday: nothing of it published");

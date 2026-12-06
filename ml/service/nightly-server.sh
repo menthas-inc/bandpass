@@ -59,7 +59,7 @@ fi
 # With no atlas kept yet (a first night), it places whatever the day: the cuts read the kept atlas.
 if [ "${PLACE:-}" = 1 ] || { [ -z "${PLACE:-}" ] && { [ "$(date -u +%u)" = 7 ] || [ ! -f "${BANDPASS_KEEP:-/keep}/scenes2/atlas.db" ]; }; }; then
   if step scenes2_place python ml/jobs/scenes2.py place; then
-    after atlas
+    after atlas || echo "the atlas was not published: the server keeps the last one"
   else
     echo "the weekly placement failed: the atlas stands"
   fi
