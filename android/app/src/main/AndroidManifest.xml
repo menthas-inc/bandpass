@@ -36,6 +36,22 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
+            <!-- A tapped Bandcamp link opens in Bandpass (the person, 2026-12-05). Only *.bandcamp.com can be declared: an artist's own
+                 domain cannot be listed ahead, so those links still come in by Share. Not verifiable, so Android 12+ asks the person
+                 to turn it on under the app's Open by default. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:scheme="http" />
+                <data android:host="*.bandcamp.com" />
+                <data android:pathPrefix="/album/" />
+                <data android:pathPrefix="/track/" />
+                <data android:path="/" />
+                <data android:path="/music" />
+                <data android:path="/releases" />
+            </intent-filter>
         </activity>
         <activity android:name=".session.LoginActivity" android:exported="false" />
         <!-- Exported for the system's media controls and Android Auto; onConnect admits only those (ControllerGate, AC-31). -->

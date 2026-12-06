@@ -194,11 +194,14 @@ class MainActivity : ComponentActivity() {
  */
 internal object Shared {
     val text = MutableStateFlow<String?>(null)
+    /** A tapped Bandcamp link (the VIEW filter): opened in the app, not asked for more like it. */
+    val opened = MutableStateFlow<String?>(null)
     private const val GAP_MS = 30_000L
     private var lastAt = 0L
     fun take(intent: Intent?) {
         // Reopened from recents, the activity is handed its last intent again: a share already acted on is not replayed (security review).
         if (intent == null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        if (intent.action == Intent.ACTION_VIEW) { opened.value = intent.dataString; return }
         if (intent.action != Intent.ACTION_SEND || intent.type != "text/plain") return
         // Another app's extras may hold a class this app does not have, which throws when unparcelled: such a share is no share.
         text.value = runCatching { intent.getStringExtra(Intent.EXTRA_TEXT) }.getOrNull().orEmpty()
@@ -608,6 +611,18 @@ private fun App() {
             val link = Search.shared(text)
             val said = Shared.answer(lapsed = Session.current.value == Session.State.Lapsed, connected = settings.sync.first() != null, isLink = link != null)
             if (said != null) scope.launch { snackbar.brief(said) } else likeLink(link!!)
+        }
+    }
+
+    // A tapped link: found by Bandcamp's search (the share's lookup) and opened on its screen; what cannot be found opens in the browser.
+    LaunchedEffect(Unit) {
+        Shared.opened.collect { url ->
+            if (url == null) return@collect
+            Shared.opened.value = null
+            val hit = Search.link(url)?.let { (Search.lookup(Bandpass.press(app), it) as? Got.Ok)?.value }
+            if (hit != null) nav.navigate(when (hit.kind) { Search.Kind.Album -> "album/a/${hit.id}/${hit.bandId}"; Search.Kind.Track -> "album/t/${hit.id}/${hit.bandId}"; else -> "band/${hit.bandId}" })
+            // The browser by name, or Android would hand the link straight back here.
+            else runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).apply { selector = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER) }) }
         }
     }
 

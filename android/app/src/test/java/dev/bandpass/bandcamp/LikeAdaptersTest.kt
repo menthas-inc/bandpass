@@ -116,16 +116,18 @@ class LikeAdaptersTest {
         assertEquals(2, sent.size)
     }
 
-    /** AC-23: shared text only. The app never becomes a handler for Bandcamp's own links (S6's must-not). */
-    @Test fun theManifestTakesSharedTextAndNoViewFilter() {
+    /** AC-23: shared text, and (amended 2026-12-05) one View filter for *.bandcamp.com's release and artist pages, unverified. */
+    @Test fun theManifestTakesSharedTextAndBandcampsOwnLinksOnly() {
         val xml = File("src/main/AndroidManifest.xml").readText()
         val main = Regex("<activity android:name=\"\\.MainActivity\"[\\s\\S]*?</activity>").find(xml)!!.value
         val filters = Regex("<intent-filter[\\s\\S]*?</intent-filter>").findAll(main).map { it.value }.toList()
         val send = filters.single { "android.intent.action.SEND\"" in it }
         assertTrue("android.intent.category.DEFAULT" in send); assertTrue("android:mimeType=\"text/plain\"" in send)
         assertFalse("android:scheme" in send); assertFalse("android:host" in send)
-        assertFalse("android.intent.action.VIEW" in xml); assertFalse("android.intent.category.BROWSABLE" in xml)
-        assertFalse("bandcamp" in xml.replace(Regex("<!--[\\s\\S]*?-->"), "").lowercase())
+        val view = filters.single { "android.intent.action.VIEW\"" in it }
+        assertEquals(listOf("*.bandcamp.com"), Regex("android:host=\"([^\"]*)\"").findAll(xml).map { it.groupValues[1] }.toList())
+        assertTrue("android.intent.category.BROWSABLE" in view); assertFalse("autoVerify" in xml); assertFalse("android:pathPattern" in view)
+        assertEquals(listOf("/album/", "/track/"), Regex("android:pathPrefix=\"([^\"]*)\"").findAll(view).map { it.groupValues[1] }.toList())
         assertFalse("SEND_MULTIPLE" in xml)
     }
 }
