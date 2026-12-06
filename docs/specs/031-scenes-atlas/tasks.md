@@ -10,6 +10,7 @@ test-first (QUAL-3): write the named test, watch it fail for the right reason, t
    (CLAUDE.md): run the four commands under "Getting the frozen files in" in `impl-spec.md`, after the person's
    go-ahead or handed to them to run. Not a code task, no test; it is the input every later Background task needs
    to exercise against something real (or a local fixture pointer/files standing in for it in tests).
+   **Done 2026-12-06:** `uvx modal run ml/research/scenes2/app.py::publish_atlas` (v23-ee592b54f0f0), each file read back before the pointer.
 
 2. **`ml/dataset/night_report.py`: `SOFT` and the `scenes2()` report.** Starting test: a new
    `test_night_report.py` (or extend whatever covers this file today — grep first) asserting `SOFT` contains
@@ -137,6 +138,7 @@ test-first (QUAL-3): write the named test, watch it fail for the right reason, t
     files elsewhere (the task's explicit constraint) — handed to the person or confirmed first (CLAUDE.md:
     production-server commands). Watch Modal spend against the $300/December line (≈$182 before this work) and
     stop to ask before crossing it.
+    **Done 2026-12-06:** deployed from main 47257f5 after the night of 12-06 ended (the first try failed: `.dockerignore` left `cut.py` out; fixed with a test).
 19. **Deploy the server** (`server/`, to Railway). *Added: tasks 18 and 19 (old numbering) covered only the jobs
     and the first night's verify — the three new routes and `GET /scenes`'s new `v: 2` shape live in
     `server/main.mjs`/`take.mjs`/`serve.mjs`, which only exist in production once the Railway service itself
@@ -145,11 +147,13 @@ test-first (QUAL-3): write the named test, watch it fail for the right reason, t
     how this project deploys the server (push to the branch Railway tracks, or `railway up`; not yet written down
     anywhere in this repo) before running anything. In order: task 1 (the bucket upload), task 18 (the jobs), this
     task (the server), then task 20 below (the first night).
+    **Done 2026-12-06:** `railway up` from main 47257f5; the three routes answer 401 without a token, an unknown path 404.
 20. **Verify the first night's rows**, read back from the live server: `GET /night` (or `/ops`) shows a
     `scenes2_place`/`scenes2_cuts` step and the new `pairs()` row with real numbers; a real fan's token against
     `GET /scenes` returns `v: 2` content; the three new routes answer for a real key/word/node id. This is the
     task's own stated "done" criterion — do not report the feature done without this step having actually run
     against the live service, not just local tests.
+    **Open:** the night of 2026-12-07 places (with no atlas kept yet it places whatever the day, 47257f5), then this check.
 21. **Write the short API note** for the later radio (Android) and scene-filter (feed/fan pages/Like this) specs
     to build on: the three routes' request/response shapes (already fully specified in `impl-spec.md`'s
     "Interfaces"), the token/auth model, and the one thing a client must handle that no test above exercises for
