@@ -54,12 +54,12 @@ class AtlasNight {
       }
       this.names = names;
       // The search index: every *named* node not flagged "not-a-scene" (the task description: an unnamed node has nothing to match).
-      const size = new Map(this.db.prepare("select id, size from node").all().map((r) => [r.id, r.size ?? 0]));
+      const node = new Map(this.db.prepare("select id, level, size from node").all().map((r) => [r.id, r]));
       this.index = [];
       for (const [id, nm] of names) {
         if (nm.flags.includes("not-a-scene")) continue;
         const words = new Set(`${nm.name} ${nm.sentence} ${nm.aliases.join(" ")}`.toLowerCase().match(WORD) ?? []);
-        this.index.push({ id, name: nm.name, sentence: nm.sentence, words, tier: nm.flags.includes("blob") || nm.flags.includes("catchall") ? 1 : 0, size: size.get(id) ?? 0 });
+        this.index.push({ id, name: nm.name, sentence: nm.sentence, level: node.get(id)?.level ?? 0, words, tier: nm.flags.includes("blob") || nm.flags.includes("catchall") ? 1 : 0, size: node.get(id)?.size ?? 0 });
       }
     } catch (e) { this.db.close(); throw e; }
   }
@@ -147,7 +147,7 @@ export class Atlas {
     const n = this.open();
     const hits = n.index.filter((e) => words.every((w) => e.words.has(w)));
     hits.sort((a, b) => a.tier - b.tier || b.size - a.size || a.id - b.id);
-    return { built_at: n.builtAt, matches: hits.slice(0, RADIO_MAX).map((e) => ({ id: e.id, name: e.name, sentence: e.sentence })) };
+    return { built_at: n.builtAt, matches: hits.slice(0, RADIO_MAX).map((e) => ({ id: e.id, name: e.name, sentence: e.sentence, level: e.level })) };
   }
 
   /** `nodeId`'s top 200 by buyers, each looked up live against `like/index.db`'s own `ent` table; a row with no card there is

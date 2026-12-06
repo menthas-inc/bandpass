@@ -86,7 +86,7 @@ test("search(): a plain match ranks before a blob/catchall match sharing a word;
   });
   const atlas = new Atlas(fileIn(dir), likeIn(dir));
   assert.deepEqual(atlas.search(["chill"]).matches.map((m) => m.id), [10, 11], "plain before blob; not-a-scene excluded although it shares the word");
-  assert.deepEqual(atlas.search(["textures", "dreamy"]).matches.map((m) => m.id), [10], "the alias's own two words, asked in reverse order, still match");
+  assert.deepEqual(atlas.search(["textures", "dreamy"]).matches, [{ id: 10, name: "Ambient Dreams", sentence: "", level: 1 }], "the alias's own two words, asked in reverse order, still match, with the node's own level");
 });
 
 test("radio(): each album's card is looked up live against like/index.db, not cached from the atlas; a row with no card is dropped and counted; an unknown node answers empty", (t) => {
