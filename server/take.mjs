@@ -12,10 +12,12 @@ const ROOM = 5 * 1024 * MB;
 const JSON_MAX = 64 * 1024, REPORT_MAX = 256 * 1024;
 const FAN_FILE = /^\d{1,15}\.json$/;
 /** Each kind's names and the size of one file at most: about twice today's (2026-11-24). `fans`: a file a listed fan, named by the fan.
- *  `vectors` (spec 025): the candidate model's vectors for every album and listed fan, one SQLite file. */
+ *  `vectors` (spec 025): the candidate model's vectors for every album and listed fan, one SQLite file.
+ *  `atlas` (spec 031): the scenes atlas, one SQLite file, weekly, not fan-keyed. */
 const KINDS = { lists: { name: FAN_FILE, max: 4 * MB, fans: true }, scenes: { name: FAN_FILE, max: 16 * MB, fans: true }, like: { name: /^index\.db$/, max: 3 * 1024 * MB },
-  vectors: { name: /^vectors\.db$/, max: 2 * 1024 * MB } };
+  vectors: { name: /^vectors\.db$/, max: 2 * 1024 * MB }, atlas: { name: /^atlas\.db$/, max: 100 * MB } };
 const VECTOR_TABLES = ["album", "fan", "near", "meta"], DIM = 64;
+const ATLAS_TABLES = ["meta", "node", "album", "name", "radio"];
 const RUN = /^[nt]-\d{8}-[0-9a-f]{8}$/;
 const KEPT_DAYS = 60, LOG_DAYS = 30;
 // Spec 025: a candidate model named by its day is the ranker's training's until that day's table is made (about 13 weeks after
@@ -171,8 +173,10 @@ export class Take {
     const not = () => new No(`${name} is not usable`);
     if (kind === "like") return this.#index(file, not);
     if (kind === "vectors") return this.#vectors(file, not);
+    if (kind === "atlas") return this.#atlas(file, not);
     let j; try { j = JSON.parse(fs.readFileSync(file, "utf8")); } catch { throw not(); }
-    if (kind === "lists" ? !(Array.isArray(j?.items) && j.items.length) : !(Array.isArray(j?.ids) && j.ids.length && Array.isArray(j.pct) && j.pct.length === j.ids.length)) throw not();
+    // Spec 031: the fan's cut, v: 2, replaces the old {ids, pct} shape (nothing reads that shape any more).
+    if (kind === "lists" ? !(Array.isArray(j?.items) && j.items.length) : !(j?.v === 2 && Array.isArray(j?.nodes))) throw not();
   }
   /** Opens read-only, holds its tables and nothing that runs, answers the best known entity, and is not a tenth smaller than the one in service. */
   async #index(file, not) {
@@ -211,6 +215,25 @@ export class Take {
     let n; try { n = read(file, true); } catch { throw not(); }
     if (!n) throw not();
     const ours = path.join(this.dataDir, "vectors", "vectors.db"); let count = 0;
+    if (fs.existsSync(ours)) try { count = read(ours, false); } catch { /* the one in service does not open: any sound one is better */ }
+    if (n < count * 0.9) throw new No(`${n} albums, ${count} in service`);
+  }
+  /** The scenes atlas (spec 031), read as data: its own tables and nothing that runs, `meta.arm` named, and not a tenth fewer
+   *  albums than the one in service. */
+  #atlas(file, not) {
+    const read = (f, strict) => { const db = new DatabaseSync(f, { readOnly: true }); try {
+      db.exec("pragma trusted_schema = off");
+      const master = db.prepare("select type, name from sqlite_master").all();
+      if (master.some((x) => !["table", "index"].includes(x.type) || (x.type === "table" && !ATLAS_TABLES.includes(x.name)))) throw new Error("a schema that is not the atlas's");
+      if (strict) {
+        const meta = Object.fromEntries(db.prepare("select k, v from meta").all().map((r) => [r.k, r.v]));
+        if (typeof meta.arm !== "string" || !meta.arm) throw new Error("its meta");
+      }
+      return db.prepare("select count(*) n from album").get().n;   // a missing table fails here or above: no check of its own
+    } finally { db.close(); } };
+    let n; try { n = read(file, true); } catch { throw not(); }
+    if (!n) throw not();
+    const ours = path.join(this.dataDir, "scenes2", "atlas.db"); let count = 0;
     if (fs.existsSync(ours)) try { count = read(ours, false); } catch { /* the one in service does not open: any sound one is better */ }
     if (n < count * 0.9) throw new No(`${n} albums, ${count} in service`);
   }

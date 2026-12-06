@@ -84,6 +84,22 @@ def test() -> None:
     # A part that cannot be read is left out, and the report is still written.
     os.remove(os.path.join(DATA, "archive.db")); nr.start(); nr.finish()
     assert json.load(open(nr.LATEST))["archive"] == {}
+    # Spec 031: the scenes atlas's own weekly placement and nightly cuts are soft, and their numbers are reported.
+    nr.start(); assert nr.run("scenes2_place", [sys.executable, "-c", "import sys; sys.exit(1)"]) == 1
+    assert nr.run("scenes2_cuts", [sys.executable, "-c", "import sys; sys.exit(1)"]) == 1
+    nr.finish(); s6 = json.load(open(nr.LATEST))
+    assert s6["outcome"] == "ok" and set(s6["soft_failed"]) == {"scenes2_place", "scenes2_cuts"}, s6
+    assert s6["scenes2"] == {}, "no atlas or place.json yet: left out, not an error"
+    os.makedirs(os.path.join(DATA, "scenes2"))
+    json.dump({"placed": 4821, "waiting": 37}, open(os.path.join(DATA, "scenes2", "place.json"), "w"))
+    adb = sqlite3.connect(os.path.join(DATA, "scenes2", "atlas.db"))
+    adb.execute("create table meta(k text primary key, v)")
+    names_at = NOW - 86_400_000
+    adb.executemany("insert into meta values (?, ?)", [("built_at", NOW), ("release", "v23"), ("arm", "ee592b54f0f0"), ("names_at", names_at)])
+    adb.commit(); adb.close()
+    nr.start(); nr.finish(); s7 = json.load(open(nr.LATEST))
+    assert s7["scenes2"] == {"built_at": NOW, "release": "v23", "arm": "ee592b54f0f0", "names_at": names_at, "placed": 4821, "waiting": 37}, s7["scenes2"]
+    assert s7["sizes"]["scenes2_mb"] >= 0
     print("night report ok")
 
 

@@ -18,7 +18,7 @@ KEEP = 200          # nights of history
 DAY = 86_400_000
 
 
-SOFT = ("vectors", "follow")
+SOFT = ("vectors", "follow", "scenes2_place", "scenes2_cuts")
 
 
 def start() -> None:
@@ -161,6 +161,23 @@ def models() -> dict:
     return out
 
 
+def scenes2() -> dict:
+    """Spec 031 AC-10: the atlas in service and this week's placement, by version and count. No key, title or name."""
+    out = {}
+    p = os.path.join(DATA, "scenes2", "place.json")
+    if os.path.exists(p):
+        d = json.load(open(p)); out["placed"] = d.get("placed"); out["waiting"] = d.get("waiting")
+    db_path = os.path.join(DATA, "scenes2", "atlas.db")
+    if os.path.exists(db_path):
+        db = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+        try:
+            meta = dict(db.execute("select k, v from meta").fetchall())
+            out.update({k: meta.get(k) for k in ("built_at", "release", "arm", "names_at")})
+        finally:
+            db.close()
+    return out
+
+
 def finish() -> None:
     os.makedirs(NIGHT, exist_ok=True)
     rows = [json.loads(l) for l in open(STEPS)] if os.path.exists(STEPS) else []
@@ -179,8 +196,8 @@ def finish() -> None:
             "dataset_mb": size_mb(os.path.join(DATA, "dataset")), "parts_mb": size_mb(os.path.join(DATA, "dataset", "parts")),
             "words_mb": size_mb(os.path.join(DATA, "dataset", "parts", "words")), "recs_mb": size_mb(os.path.join(DATA, "recs")),
             "scenes_mb": size_mb(os.path.join(DATA, "scenes")), "like_mb": size_mb(os.path.join(DATA, "like")), "logs_mb": size_mb(os.path.join(DATA, "logs")),
-            "free_mb": free}.items() if v is not None},
-        "archive": part(archive, {}), "release": part(release, {}), "lists": part(lists, {}), "accuracy": part(accuracy, {}), "models": part(models, {}),
+            "scenes2_mb": size_mb(os.path.join(DATA, "scenes2")), "free_mb": free}.items() if v is not None},
+        "archive": part(archive, {}), "release": part(release, {}), "lists": part(lists, {}), "accuracy": part(accuracy, {}), "models": part(models, {}), "scenes2": part(scenes2, {}),
     }
     tmp = LATEST + ".tmp"
     with open(tmp, "w") as f:

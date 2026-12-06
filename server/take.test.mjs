@@ -52,7 +52,7 @@ function world(t, { mode = "serve", fans = [5, 900], own = 20 } = {}) {
   return w;
 }
 const LISTS = { "5.json": list(5), "900.json": list(900) };
-const SCENES = { "5.json": JSON.stringify({ ids: [1, 2], pct: [0.1, 0.2] }), "900.json": JSON.stringify({ ids: [1], pct: [1] }) };
+const SCENES = { "5.json": JSON.stringify({ v: 2, built_at: T0, nodes: [{ id: 11, name: "Scene", sentence: "", level: 0, count: 2 }] }), "900.json": JSON.stringify({ v: 2, built_at: T0, nodes: [] }) };
 
 test("each kind is taken when it is there, whole, by itself, and once", async (t) => {
   const w = world(t); w.run(); await w.take.tick(); assert.deepEqual(w.kept("lists"), []);
@@ -85,7 +85,8 @@ const refusals = {
   "a list with no items": [(w) => w.publish(R1, "lists", { ...LISTS, "5.json": JSON.stringify({ items: [] }) }), "5.json is not usable"],
   "a fan without a list": [(w) => w.publish(R1, "lists", { "5.json": list(5) }), "fan 900 has none"],
   "a fan nobody asked for": [(w) => w.publish(R1, "lists", { ...LISTS, "77.json": list(77) }), "fan 77 was not asked for"],
-  "scenes that do not match": [(w) => w.publish(R1, "scenes", { ...SCENES, "5.json": JSON.stringify({ ids: [1], pct: [] }) }), "5.json is not usable", "scenes"],
+  "scenes of the old shape": [(w) => w.publish(R1, "scenes", { ...SCENES, "5.json": JSON.stringify({ ids: [1], pct: [] }) }), "5.json is not usable", "scenes"],
+  "scenes with no v": [(w) => w.publish(R1, "scenes", { ...SCENES, "5.json": JSON.stringify({ built_at: T0, nodes: [] }) }), "5.json is not usable", "scenes"],
   "an index that is not one": [(w) => w.publish(R1, "like", { "index.db": "not a database" }), "index.db is not usable", "like"],
   "an index with something that runs": [(w) => { const f = index(w.dir, 20); const d = new DatabaseSync(f); d.exec("create view v as select 1"); d.close(); w.publish(R1, "like", { "index.db": fs.readFileSync(f) }); }, "index.db is not usable", "like"],
   "an index that answers nothing": [(w) => { const f = path.join(w.dir, "i.db"); likeIndex(f, { ents: ents(20), buys: [] }); w.publish(R1, "like", { "index.db": fs.readFileSync(f) }); }, "index.db is not usable", "like"],
@@ -191,6 +192,43 @@ test("vectors a tenth under the ones in service are refused; the two newest are 
   w.clock.now += HOUR; w.run(R3); w.publish(R3, "vectors", { "vectors.db": vectors(w.dir, { albums: 19 }) }); await w.take.tick();
   assert.equal(w.links.current("vectors"), R3); assert.deepEqual(w.kept("vectors"), [R1, R3].sort());
   assert.equal(w.links.back("vectors", w.take.order("vectors")), R1); assert.equal(rows(path.join(w.data, "vectors/vectors.db"), "album").length, 20);
+});
+
+// Spec 031: the scenes atlas, one SQLite file, not fan-keyed.
+function atlas(dir, { albums = 20, arm = "ee592b54f0f0", name = "atlas.db", edit = null } = {}) {
+  const f = path.join(dir, name); fs.rmSync(f, { force: true }); const d = new DatabaseSync(f);
+  d.exec("create table meta(k text primary key, v); create table node(id integer primary key, parent integer, level integer, size integer); create table album(id integer primary key, node integer, buyers integer, frozen integer); create table name(node integer primary key, name text, sentence text, aliases text, flags text); create table radio(node integer, rank integer, album integer, buyers integer, primary key (node, rank))");
+  const m = d.prepare("insert into meta values (?, ?)"); m.run("built_at", 1_796_000_000); m.run("release", "v23"); m.run("arm", arm);
+  d.prepare("insert into node values (0, -1, 0, 1)").run();
+  const a = d.prepare("insert into album values (?, 0, 1, 1)"); for (let i = 1; i <= albums; i++) a.run(i);
+  edit?.(d); d.close(); return fs.readFileSync(f);
+}
+
+test("the scenes atlas is taken as one file, checked as data, and goes into service", async (t) => {
+  const w = world(t); w.run(); w.publish(R1, "atlas", { "atlas.db": atlas(w.dir) }); await w.take.tick();
+  assert.deepEqual(w.kept("atlas"), [R1], w.said.join()); assert.equal(w.why("atlas"), null); assert.equal(w.links.current("atlas"), R1);
+  assert.equal(rows(path.join(w.data, "scenes2/atlas.db"), "album").length, 20);
+  assert.deepEqual(w.kept("lists"), [], "the night's other kinds do not wait for it");
+});
+
+const atlasRefusals = {
+  "not a database": [() => "not a database", "atlas.db is not usable"],
+  "a table that is not its own": [(w) => atlas(w.dir, { edit: (d) => d.exec("create table extra(x)") }), "atlas.db is not usable"],
+  "something that runs": [(w) => atlas(w.dir, { edit: (d) => d.exec("create view v as select 1") }), "atlas.db is not usable"],
+  "no meta.arm": [(w) => atlas(w.dir, { edit: (d) => d.exec("delete from meta where k = 'arm'") }), "atlas.db is not usable"],
+  "no albums": [(w) => atlas(w.dir, { albums: 0 }), "atlas.db is not usable"],
+};
+for (const [name, [make, why]] of Object.entries(atlasRefusals)) {
+  test(`the scenes atlas is refused whole, with the reason: ${name}`, async (t) => {
+    const w = world(t); w.run(); w.publish(R1, "atlas", { "atlas.db": make(w) }); await w.take.tick();
+    assert.equal(w.why("atlas"), why); assert.deepEqual(w.kept("atlas"), []); assert.equal(w.links.current("atlas"), "own");
+  });
+}
+
+test("an atlas a tenth under the one in service is refused", async (t) => {
+  const w = world(t); w.run(); w.publish(R1, "atlas", { "atlas.db": atlas(w.dir, { albums: 20 }) }); await w.take.tick();
+  w.clock.now += HOUR; w.run(R2); w.publish(R2, "atlas", { "atlas.db": atlas(w.dir, { albums: 17 }) }); await w.take.tick();
+  assert.equal(w.why("atlas"), "17 albums, 20 in service"); assert.equal(w.links.current("atlas"), R1);
 });
 
 test("a file of a fan no longer listed is dropped, at the take and after it", async (t) => {

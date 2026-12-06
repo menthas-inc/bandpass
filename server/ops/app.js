@@ -79,7 +79,7 @@ function line(rows, { caption, key, fmt = n, table, w: W = 560 }) {
 }
 
 // ---- the sections ----
-const STEP = { build: "Build", predict: "Predict", scenes: "Scenes", like: "Like index", parity: "Parity", train: "Train" };
+const STEP = { build: "Build", predict: "Predict", scenes: "Scenes", like: "Like index", parity: "Parity", train: "Train", scenes2_place: "Scenes, placement", scenes2_cuts: "Scenes, cuts" };
 const VARIANT = { model: "Ranker", cg: "Ranker with the candidate model", served: "Last week's ranker", base: "Base", blend: "Blend", rp3: "RP3 walk", pop7: "Popular" };
 const EVENT = {
   trouble: (e) => `Trouble (${e.reason}): paused, then a call every ${(e.intervalMs / 1000).toFixed(2)} s`, ramp: (e) => `Faster: a call every ${(e.intervalMs / 1000).toFixed(2)} s`,
@@ -140,6 +140,10 @@ function data(s) {
   const z = l.sizes ?? {};
   out.push(el("h3", { text: "On the volume and in the release" }), pairs([["Release", `${r.release}, built ${date(built)} ${clock(built)}`], ["Dataset", mb(z.dataset_mb)], ["Parsed parts", mb(z.parts_mb)], ["Words", mb(z.words_mb)], ["Like this index", mb(z.like_mb)], ["Scenes", mb(z.scenes_mb)], ["Lists", mb(z.recs_mb)],
     r.stats ? ["Buyer lists held", n(r.stats.buyer_lists)] : null, r.stats ? ["Fans whose whole page is read", `${Math.round(r.stats.page_fans_complete_share * 100)}%`] : null, r.stats ? ["Albums with a release date", `${Math.round(r.stats.album_release_date_share * 100)}%`] : null]));
+  // Spec 031: the scenes atlas, placed weekly and cut nightly.
+  const s2 = l.scenes2;
+  if (s2 && Object.keys(s2).length) out.push(el("h3", { text: "The scenes atlas" }), pairs([s2.release ? ["Release, arm", `${s2.release}, ${s2.arm}`] : null, s2.built_at ? ["Placed", `${date(s2.built_at)} ${clock(s2.built_at)}, ${ago(s2.built_at, s.now)}`] : null,
+    Number.isFinite(s2.placed) ? ["Albums placed", n(s2.placed)] : null, Number.isFinite(s2.waiting) ? ["Waiting for a vote", n(s2.waiting)] : null, s2.names_at ? ["Names applied", `${date(s2.names_at)}, ${ago(s2.names_at, s.now)}`] : null, Number.isFinite(z.scenes2_mb) ? ["Atlas on the volume", mb(z.scenes2_mb)] : null]));
   return out;
 }
 

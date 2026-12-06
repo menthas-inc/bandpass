@@ -29,26 +29,38 @@ function night(t, { env = {}, args = [], day = 3, model = true, fans = "11,22", 
   return { code: r.status, err: r.stderr, lines, threads: [...new Set(lines.map((l) => / \| threads (.*?) \| cpu/.exec(l)?.[1]).filter(Boolean))], cpus: [...new Set(lines.map((l) => / \| cpu (.*)/.exec(l)?.[1]).filter(Boolean))], steps: lines.filter((l) => / \| threads/.test(l)).map((l) => l.replace(/ \| threads.*/, "")), left: releases.length ? fs.readdirSync(path.join(data, "dataset")).sort() : [] };
 }
 const BUILD = "ml/dataset/build.py --snapshot /data/archive.db --out /data/dataset --person 11 --no-designs --workers 4";
-const PREDICT = "ml/local/recs.py predict --fans 11,22", SCENES = "ml/research/lead/scenes/scenes.py person --fans 11,22", LIKE = "ml/dataset/like_index.py index", TRAIN = "ml/local/recs.py train";
+const PREDICT = "ml/local/recs.py predict --fans 11,22", LIKE = "ml/dataset/like_index.py index", TRAIN = "ml/local/recs.py train";
 const VECTORS = "ml/jobs/cg.py vectors --fans 11,22";   // spec 025: last of all
 const FOLLOW = "ml/local/follow.py --fans 11,22";      // spec 030: into the list files, before they are published
+const PLACE = "ml/jobs/scenes2.py place", CUTS = "ml/jobs/scenes2.py cuts --fans 11,22";   // spec 031: after vectors, which placement reads
 
 test("with nothing set, a night is what it was", (t) => {
   const r = night(t, { releases: ["v1", "v2", "v10"] });
   assert.equal(r.code, 0, r.err);
-  assert.deepEqual(r.steps, [BUILD, PREDICT, FOLLOW, SCENES, LIKE, VECTORS]);
+  assert.deepEqual(r.steps, [BUILD, PREDICT, FOLLOW, LIKE, VECTORS, CUTS]);
   assert.deepEqual([r.lines[0], r.lines[1], r.lines.at(-1)], ["start", "node server/admin.mjs fans", "finish"]);
   assert.deepEqual(r.left, ["v10", "v2"]);
   assert.deepEqual(r.threads, ["8 8 8"]);
 });
 
 test("Sunday, --train and a missing model each train, after the build", (t) => {
-  for (const o of [{ day: 7 }, { args: ["--train"] }, { model: false }]) assert.deepEqual(night(t, o).steps, [BUILD, TRAIN, PREDICT, FOLLOW, SCENES, LIKE, VECTORS], JSON.stringify(o));
+  for (const o of [{ day: 7 }, { args: ["--train"] }, { model: false }]) {
+    const place = o.day === 7 ? [PLACE] : [];
+    assert.deepEqual(night(t, o).steps, [BUILD, TRAIN, PREDICT, FOLLOW, LIKE, VECTORS, ...place, CUTS], JSON.stringify(o));
+  }
 });
 
 test("TRAIN=0 holds all three back; TRAIN=1 is the default", (t) => {
-  for (const o of [{ day: 7 }, { args: ["--train"] }, { model: false }]) assert.deepEqual(night(t, { ...o, env: { TRAIN: "0" } }).steps, [BUILD, PREDICT, FOLLOW, SCENES, LIKE, VECTORS], JSON.stringify(o));
+  for (const o of [{ day: 7 }, { args: ["--train"] }, { model: false }]) {
+    const place = o.day === 7 ? [PLACE] : [];
+    assert.deepEqual(night(t, { ...o, env: { TRAIN: "0" } }).steps, [BUILD, PREDICT, FOLLOW, LIKE, VECTORS, ...place, CUTS], JSON.stringify(o));
+  }
   assert.deepEqual(night(t, { day: 7, env: { TRAIN: "1" } }).steps[1], TRAIN);
+});
+
+test("PLACE=0/1 override the real day, the same way TRAIN=0 overrides it for training", (t) => {
+  assert.ok(!night(t, { day: 7, env: { PLACE: "0" } }).steps.includes(PLACE), "a Sunday with PLACE=0 does not place");
+  assert.ok(night(t, { day: 3, env: { PLACE: "1" } }).steps.includes(PLACE), "a weekday with PLACE=1 does");
 });
 
 test("FANS replaces the question to the state, which the job has not got", (t) => {
@@ -63,13 +75,13 @@ test("no fan listed: nothing is built, as before", (t) => {
 
 test("UPTO and VERSION reach the build and nothing else", (t) => {
   const r = night(t, { env: { UPTO: "637999", VERSION: "42" } });
-  assert.deepEqual(r.steps, [`${BUILD} --upto 637999 --version v42`, PREDICT, FOLLOW, SCENES, LIKE, VECTORS]);
+  assert.deepEqual(r.steps, [`${BUILD} --upto 637999 --version v42`, PREDICT, FOLLOW, LIKE, VECTORS, CUTS]);
 });
 
 test("PUBLISH runs after each kind is made, in order, and its failure ends the run", (t) => {
   const env = { PUBLISH: "publish now" };
   assert.deepEqual(night(t, { env, day: 7 }).lines.filter((l) => !/^(start|finish|node)/.test(l)).map((l) => l.replace(/ \| .*/, "")),
-    [BUILD, "publish now build", TRAIN, PREDICT, FOLLOW, "publish now lists", SCENES, "publish now scenes", LIKE, "publish now like", VECTORS]);
+    [BUILD, "publish now build", TRAIN, PREDICT, FOLLOW, "publish now lists", LIKE, "publish now like", VECTORS, PLACE, "publish now atlas", CUTS, "publish now scenes"]);
   const r = night(t, { env, fail: "lists" });
   assert.notEqual(r.code, 0); assert.deepEqual(r.steps, [BUILD, PREDICT, FOLLOW]); assert.equal(r.lines.at(-1), "finish");
 });
@@ -77,27 +89,38 @@ test("PUBLISH runs after each kind is made, in order, and its failure ends the r
 test("the vectors are last, published only when they were made, and their failure costs the night nothing (025)", (t) => {
   const env = { PUBLISH: "publish now" };
   const made = night(t, { env, vectors: true }).lines.filter((l) => /publish/.test(l));
-  assert.deepEqual(made, ["publish now build", "publish now lists", "publish now scenes", "publish now like", "publish now vectors"]);
+  assert.deepEqual(made, ["publish now build", "publish now lists", "publish now like", "publish now vectors", "publish now scenes"]);
   assert.ok(!night(t, { env }).lines.includes("publish now vectors"), "no file, nothing published");
   const r = night(t, { env, fail: "vectors", vectors: true });
-  assert.equal(r.code, 0); assert.deepEqual(r.steps, [BUILD, PREDICT, FOLLOW, SCENES, LIKE]); assert.ok(r.lines.includes("publish now like")); assert.ok(!r.lines.includes("publish now vectors")); assert.equal(r.lines.at(-1), "finish");
+  assert.equal(r.code, 0); assert.deepEqual(r.steps, [BUILD, PREDICT, FOLLOW, LIKE, CUTS]); assert.ok(r.lines.includes("publish now like")); assert.ok(!r.lines.includes("publish now vectors")); assert.equal(r.lines.at(-1), "finish");
+});
+
+test("the scenes atlas's placement is weekly and soft; its cuts run every night regardless (031)", (t) => {
+  const env = { PUBLISH: "publish now" };
+  assert.ok(!night(t, { env }).lines.some((l) => l.includes("atlas")), "no placement on a weekday: nothing of it published");
+  const r = night(t, { env, day: 7, fail: "scenes2_place" });
+  assert.equal(r.code, 0, r.err); assert.ok(r.lines.includes("scenes2_place failed")); assert.deepEqual(r.steps, [BUILD, TRAIN, PREDICT, FOLLOW, LIKE, VECTORS, CUTS]);
+  assert.ok(!r.lines.includes("publish now atlas")); assert.ok(r.lines.includes("publish now scenes"), "the cuts still ran and published"); assert.equal(r.lines.at(-1), "finish");
+  const c = night(t, { env, fail: "scenes2_cuts" });
+  assert.equal(c.code, 0, c.err); assert.ok(c.lines.includes("scenes2_cuts failed")); assert.deepEqual(c.steps, [BUILD, PREDICT, FOLLOW, LIKE, VECTORS]);
+  assert.equal(c.lines.at(-1), "finish");
 });
 
 test("fans to follow write into the lists before they go, and their failure costs the night nothing (030)", (t) => {
   const r = night(t, { env: { PUBLISH: "publish now" }, fail: "follow" });
-  assert.equal(r.code, 0, r.err); assert.ok(r.lines.includes("follow failed")); assert.deepEqual(r.steps, [BUILD, PREDICT, SCENES, LIKE, VECTORS]);
+  assert.equal(r.code, 0, r.err); assert.ok(r.lines.includes("follow failed")); assert.deepEqual(r.steps, [BUILD, PREDICT, LIKE, VECTORS, CUTS]);
   assert.ok(r.lines.includes("publish now lists") && r.lines.includes("publish now like")); assert.equal(r.lines.at(-1), "finish");
 });
 
 test("a step that fails ends the night, is not published, and is still accounted for", (t) => {
-  const r = night(t, { env: { PUBLISH: "publish now" }, fail: "scenes" });
+  const r = night(t, { env: { PUBLISH: "publish now" }, fail: "like" });
   assert.equal(r.code, 3); assert.deepEqual(r.steps, [BUILD, PREDICT, FOLLOW]);
-  assert.ok(!r.lines.includes("publish now scenes")); assert.equal(r.lines.at(-1), "finish");
+  assert.ok(!r.lines.includes("publish now like")); assert.equal(r.lines.at(-1), "finish");
 });
 
 test("a night makes no digest, PARITY or not, and a Sunday trains once and predicts once; the threads can be set (022 D2)", (t) => {
-  assert.deepEqual(night(t, { env: { PARITY: "1" } }).steps, [BUILD, PREDICT, FOLLOW, SCENES, LIKE, VECTORS]);
-  assert.deepEqual(night(t, { day: 7, env: { PARITY: "1" } }).steps, [BUILD, TRAIN, PREDICT, FOLLOW, SCENES, LIKE, VECTORS]);
+  assert.deepEqual(night(t, { env: { PARITY: "1" } }).steps, [BUILD, PREDICT, FOLLOW, LIKE, VECTORS, CUTS]);
+  assert.deepEqual(night(t, { day: 7, env: { PARITY: "1" } }).steps, [BUILD, TRAIN, PREDICT, FOLLOW, LIKE, VECTORS, PLACE, CUTS]);
   assert.deepEqual(night(t, { env: { OMP_NUM_THREADS: "2" } }).threads, ["2 8 8"]);
 });
 

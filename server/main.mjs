@@ -19,6 +19,7 @@ import { Seal } from "./seal.mjs";
 import { Refused } from "./wire.mjs";
 import { Like, likeBody } from "./like.mjs";
 import { Taste, tasteBody } from "./taste.mjs";
+import { Atlas } from "./scenes.mjs";
 import { MAX_RESULT, openCrawl } from "./crawl.mjs";
 import { HEADERS as OPS_HEADERS, Ops, file as opsFile } from "./ops.mjs";
 
@@ -29,6 +30,7 @@ const SUPPLIED_A_DAY = 100;       // per fan, of requests that supply buyers
 const LIKE_MS = 4_000;            // the server's own deadline, a second inside the device's five
 const TASTE_KEYS_A_DAY = 200_000; // per fan (026 AC-11): a 20,000-item collection is ten asks of 2,000
 const TASTE_A_FAN = 2;            // in flight a fan: each device asks one run at a time, and the reads are on the one thread the syncs are answered on
+const SCENES_A_FAN = 2;           // in flight a fan, shared across /scenes/album, /scenes/search and /scenes/radio (spec 031, matching /taste's)
 const LIKE_A_FAN = 3;             // in flight a fan (027 AC-9; 020 allowed one)
 const LIKE_WALKS = 4;             // at once, whoever asks: each walk holds its own arrays (about 18 MB at 1.75 M entities)
 const DAY = 86_400_000;
@@ -101,6 +103,24 @@ function readJson(req, limit) {
 /** The crawl (spec 024), or a 409: with it off, its routes say so and do nothing (AC-17). */
 const crawlOf = (ctx) => { if (!ctx.crawl) throw new HttpError(409, "the crawl is off"); return ctx.crawl; };
 const query = (req) => Object.fromEntries(new URL(req.url, "http://server").searchParams);
+
+// ---- spec 031: the scenes atlas ----
+/** The fan's own cut (the same file GET /scenes serves), as a Set of node ids; no file yet is an empty cut, not a 404. */
+function fanCutSet(dataDir, fanId) {
+  if (!dataDir) return new Set();
+  try {
+    const j = JSON.parse(fs.readFileSync(path.join(dataDir, "scenes", `${fanId}.json`), "utf8"));
+    return new Set(Array.isArray(j?.nodes) ? j.nodes.map((n) => n?.id).filter(Number.isInteger) : []);
+  } catch { return new Set(); }
+}
+const SEARCH_WORD = /[a-z0-9]+/g;
+/** `q`, split and bounded (1-8 words of 1-32 characters): `400 "q"` outside those bounds, the value never echoed. */
+function searchWords(q) {
+  if (typeof q !== "string" || q.length < 1 || q.length > 200) throw new HttpError(400, "q");
+  const words = q.toLowerCase().match(SEARCH_WORD) ?? [];
+  if (words.length < 1 || words.length > 8 || words.some((w) => w.length > 32)) throw new HttpError(400, "q");
+  return words;
+}
 
 // ---- the operator's page, hosted (spec 028) ----
 /**
@@ -272,6 +292,46 @@ export const ROUTES = [
       return out;
     } finally { const left = tasting.get(fanId) - 1; if (left > 0) tasting.set(fanId, left); else tasting.delete(fanId); }
   } },
+  // Spec 031: the fan's cut of the scenes atlas (GET /scenes, unchanged above) plus membership for list filters, search over
+  // names and aliases, and a scene's radio list. A POST so every key, word or id travels in the body (AC-11); nothing of an
+  // ask is stored, and the log holds counts only (BP-6). The three share one in-flight cap, as /taste's.
+  { method: "POST", path: "/scenes/album", auth: "fan", limit: MAX_LIKE, run: async ({ atlas, scenesAsking, dataDir }, body, note, fanId, req) => {
+    const { keys } = tasteBody(body);
+    if (!atlas) throw new HttpError(404, "none");
+    const mine = scenesAsking.get(fanId) ?? 0;
+    if (mine >= SCENES_A_FAN) throw new HttpError(409, "two requests are already running");
+    scenesAsking.set(fanId, mine + 1);
+    try {
+      const out = await atlas.membership(keys, fanCutSet(dataDir, fanId), { deadline: Date.now() + LIKE_MS, closed: () => req.socket.destroyed });
+      note(`keys=${keys.length} placed=${out.keys.filter((k) => k.status === "placed").length}`);
+      return out;
+    } finally { const left = scenesAsking.get(fanId) - 1; if (left > 0) scenesAsking.set(fanId, left); else scenesAsking.delete(fanId); }
+  } },
+  { method: "POST", path: "/scenes/search", auth: "fan", limit: MAX_LIKE, run: ({ atlas, scenesAsking }, body, note, fanId) => {
+    const words = searchWords(body && typeof body === "object" ? body.q : undefined);
+    if (!atlas) throw new HttpError(404, "none");
+    const mine = scenesAsking.get(fanId) ?? 0;
+    if (mine >= SCENES_A_FAN) throw new HttpError(409, "two requests are already running");
+    scenesAsking.set(fanId, mine + 1);
+    try {
+      const out = atlas.search(words);
+      note(`words=${words.length} matches=${out.matches.length}`);
+      return out;
+    } finally { const left = scenesAsking.get(fanId) - 1; if (left > 0) scenesAsking.set(fanId, left); else scenesAsking.delete(fanId); }
+  } },
+  { method: "POST", path: "/scenes/radio", auth: "fan", limit: MAX_LIKE, run: ({ atlas, scenesAsking }, body, note, fanId) => {
+    const id = body && typeof body === "object" ? body.id : undefined;
+    if (!Number.isInteger(id)) throw new HttpError(400, "id");
+    if (!atlas) throw new HttpError(404, "none");
+    const mine = scenesAsking.get(fanId) ?? 0;
+    if (mine >= SCENES_A_FAN) throw new HttpError(409, "two requests are already running");
+    scenesAsking.set(fanId, mine + 1);
+    try {
+      const out = atlas.radio(id);
+      note(`albums=${out.albums.length} dropped=${out.dropped}`);
+      return out;
+    } finally { const left = scenesAsking.get(fanId) - 1; if (left > 0) scenesAsking.set(fanId, left); else scenesAsking.delete(fanId); }
+  } },
 ];
 
 /** Counts inside a rolling minute, per key. shortcut: in memory, so a deploy forgets them; move to state.db when a second person is listed. */
@@ -287,11 +347,11 @@ export class Minute {
 }
 
 /** The request handler. Its log lines hold the route, the status, the time, a fan id and counts: never a body, a key or a name (BP-6). */
-export function createApp({ archive, state, uploadKey, workerKey = null, crawl = null, ops = null, log = console.log, now = Date.now, dataDir = null, seal = null, take = null, scrub = null, mode = "off", like = dataDir ? new Like(path.join(dataDir, "like", "index.db")) : null, taste = dataDir ? new Taste(path.join(dataDir, "vectors", "vectors.db")) : null }) {
+export function createApp({ archive, state, uploadKey, workerKey = null, crawl = null, ops = null, log = console.log, now = Date.now, dataDir = null, seal = null, take = null, scrub = null, mode = "off", like = dataDir ? new Like(path.join(dataDir, "like", "index.db")) : null, taste = dataDir ? new Taste(path.join(dataDir, "vectors", "vectors.db")) : null, atlas = dataDir ? new Atlas(path.join(dataDir, "scenes2", "atlas.db"), path.join(dataDir, "like", "index.db")) : null }) {
   if (typeof uploadKey !== "string" || uploadKey.length < 32) throw new Error("the upload key is missing or shorter than 32 characters");
   // No worker's key, or one that is the operator's own: nothing opens the worker's routes.
   const keys = { upload: uploadKey, worker: typeof workerKey === "string" && workerKey.length >= 32 && workerKey !== uploadKey ? workerKey : null };
-  const ctx = { archive, state, crawl, ops, dataDir, seal, take, scrub, mode, like, now, likes: new Minute(), results: new Minute(), asking: new Map(), supplied: new Map(), taste, tasted: new Map(), tasting: new Map() };
+  const ctx = { archive, state, crawl, ops, dataDir, seal, take, scrub, mode, like, now, likes: new Minute(), results: new Minute(), asking: new Map(), supplied: new Map(), taste, tasted: new Map(), tasting: new Map(), atlas, scenesAsking: new Map() };
   const wrong = new Minute(); const writes = new Minute(); const reads = new Minute(); const closed = new Map();
   return async (req, res) => {
     const t0 = Date.now(); const notes = [];
