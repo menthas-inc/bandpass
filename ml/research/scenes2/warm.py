@@ -1,9 +1,11 @@
 """Warm-started Leiden (experiment 2, the stability round: a warm start is the direct fix for a fragile partition,
 LOG.md "Round B"). The same bisection as `arm.leiden`, but each try starts from a given initial membership (another
-week's leaves, by album row) instead of from scratch."""
+week's leaves, by album row) instead of from scratch. `two_stage` rebuilds a two-stage tree (arm.run's own pieces,
+unchanged) on top of a warm-started leaves step, since arm.run itself only knows the cold one."""
 from __future__ import annotations
 import numpy as np
 import leidenalg as la
+import arm
 from arm import TINY, next_gamma
 
 
@@ -22,3 +24,19 @@ def leiden_warm(g, target: int, initial, tries: int = 24, quiet: bool = False):
         points.append((x, n)); x = next_gamma(points, target)
         if x is None: break
     return best[1]
+
+
+def two_stage(cfg, data, initial_leaf):
+    """`cfg["graph"]`'s two-stage tree (leaves, then sub-leaves of about `cfg["sub"]`, then the linkage tree over
+    them), with the leaves step warm-started from `initial_leaf` (another atlas's leaves, by album row) instead of
+    cold Leiden. Everything below the leaves step is `arm.run`'s own, unchanged. Returns (parent, leaf, unplaced)."""
+    g = arm.album_graph(data, cfg["graph"], cfg["k"])
+    raw = leiden_warm(g, cfg["leaves"], initial_leaf)
+    placed = np.asarray(g.degree()) > 0
+    coarse = np.full(len(raw), -1, np.int64); coarse[placed] = np.unique(raw[placed], return_inverse=True)[1]
+    h = arm.contract(g.induced_subgraph(np.flatnonzero(placed)), coarse[placed])
+    parent = arm.tree_linkage(h, cfg.get("flat", 2.0))
+    fine, up = arm.subleaves(g, coarse, cfg["sub"])
+    F = len(up)
+    parent = np.concatenate([F + up, np.where(np.asarray(parent) >= 0, np.asarray(parent) + F, -1)])
+    return parent, fine, int((~placed).sum())
