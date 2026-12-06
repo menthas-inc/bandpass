@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const NAME = /^[a-z0-9-]{1,80}$/;
-const TARGET = /^(node|item):\d{1,12}(:[at]\d{1,12})?$/;
+const TARGET = /^(node|item):[a-z]?\d{1,12}(:[at]\d{1,12})?$/;
 const short = (s) => typeof s === "string" && s.length >= 1 && s.length <= 200;
 
 function readSet(dir, name) {

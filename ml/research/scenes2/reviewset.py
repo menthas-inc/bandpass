@@ -7,17 +7,22 @@ import numpy as np
 from cut import Tree, assign
 
 
-def make(name, parent, leaf, person, nodes, buyers, ids, names, rng, own=8, size=12, odd=5, pool=50):
-    leaf = np.asarray(leaf); buyers = np.asarray(buyers)
+def node_of(parent, leaf, nodes) -> np.ndarray:
+    """Each album's place in `nodes` (a cut of the tree), -1 for none."""
+    leaf = np.asarray(leaf); nodes = list(nodes)
     t = Tree(parent, np.bincount(leaf[leaf >= 0], minlength=int(leaf.max()) + 1))
     at = np.array([nodes.index(x) if (x := assign(t, nodes, l)) is not None else -1 for l in range(t.L)])
-    node_of = np.where(leaf >= 0, at[np.maximum(leaf, 0)], -1)
+    return np.where(leaf >= 0, at[np.maximum(leaf, 0)], -1)
+
+
+def make(name, parent, leaf, person, nodes, buyers, ids, names, rng, own=8, size=12, odd=5, pool=50):
+    buyers = np.asarray(buyers); node_of_ = node_of(parent, leaf, nodes)
     key_of = lambda r: f"a{ids[r]}" if ids[r] > 0 else f"t{-ids[r]}"
     mine = set(int(r) for r in person)
     by_buyers = lambda rows: [int(r) for r in sorted(rows, key=lambda r: (-buyers[r], r)) if key_of(r) in names]
     item = lambda r: {"key": key_of(r), **{k: names[key_of(r)][k] for k in ("title", "artist", "art")},
                       "url": names[key_of(r)].get("url") or "https://bandcamp.com/search?q=" + quote(f"{names[key_of(r)]['artist']} {names[key_of(r)]['title']}")}
-    rows = [by_buyers(np.flatnonzero(node_of == i)) for i in range(len(nodes))]
+    rows = [by_buyers(np.flatnonzero(node_of_ == i)) for i in range(len(nodes))]
     rec, intr, answer = [], [], {}
     for i, x in enumerate(nodes):
         shown = [r for r in rows[i] if r in mine][:own]

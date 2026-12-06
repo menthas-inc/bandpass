@@ -63,6 +63,14 @@ test("refused: another site's page, an unknown set, a target or an answer out of
   assert.equal(fs.existsSync(path.join(dir, `${SET.name}.answers.jsonl`)), false);
 });
 
+test("a node seen twice (a recognise and an intrusion screen) has a letter before its number", async (t) => {
+  const { post } = await serve(t);
+  const p = `/review/api/sets/${SET.name}/answers`;
+  assert.equal((await post(p, { target: "node:i1187", answer: "a63124430" })).status, 200);
+  assert.equal((await post(p, { target: "item:r1187:a63124430", answer: "yes" })).status, 200);
+  assert.equal((await post(p, { target: "node:ri1187", answer: "yes" })).status, 400);
+});
+
 test("the page itself is served", async (t) => {
   const { base } = await serve(t);
   const r = await fetch(`${base}/review/`);

@@ -189,6 +189,52 @@ def review(build: str, cfg: dict, sample: str, name: str) -> tuple:
     return make(name, t["parent"], t["leaf"], person, res["person"]["nodes"], al["buyers"], ids, names, np.random.default_rng(0))
 
 
+@app.function(image=image, volumes={VOL: vol, "/keep": keep}, cpu=2, memory=(16_384, 49_152), timeout=3600)
+def describe(build: str, cfg: dict, sample: str, release: str) -> list:
+    """The person's nodes of one arm, for naming: size, the person's count, top artists and albums by buyers, and the tags
+    and places most over their share of all albums."""
+    import sys
+    import numpy as np, pandas as pd
+    sys.path[:0] = ["/app/scenes2", "/app/dataset"]
+    from keys import key
+    from like_index import named
+    from reviewset import node_of
+    vol.reload()
+    d, r = f"{VOL}/scenes2/data/{build}", f"{VOL}/scenes2/runs/{build}/{key(cfg, sample)}"
+    t, res, al = np.load(f"{r}/tree.npz"), json.load(open(f"{r}/result.json")), np.load(f"{d}/albums.npz")
+    person = np.load(f"{d}/fans-{sample}.npz")["person"]; ids = al["id"]; nodes = res["person"]["nodes"]
+    at = node_of(t["parent"], t["leaf"], nodes)
+    W = named("/keep", "words", "album_id", ids[(ids > 0) & (at >= 0)]).set_index("album_id")
+    G = pd.read_parquet(f"/keep/dataset/{release}/tables/tags.parquet", columns=["item_type", "item_id", "tag", "is_loc"])
+    G = G[(G.item_type == "a") & G.item_id.notna()].drop_duplicates(["item_id", "tag"]).astype({"item_id": "int64", "is_loc": bool})
+    row = pd.Series(np.arange(len(ids)), index=ids); G = G[G.item_id.isin(row.index)]; G["node"] = at[row[G.item_id].to_numpy()]
+    tagged = G.item_id.nunique(); base = G.groupby("tag").item_id.nunique() / tagged
+    out = []
+    for i, x in enumerate(nodes):
+        rows = np.flatnonzero(at == i); top = rows[np.argsort(-al["buyers"][rows], kind="stable")]
+        alb = [(W.title.get(ids[r]), W.artist.get(ids[r])) for r in top[:400] if ids[r] in W.index]
+        art = pd.Series([a for _, a in alb], dtype=object).value_counts().head(15).index.tolist()
+        g = G[G.node == i]; n = g.item_id.nunique()
+        share = g.groupby("tag").item_id.nunique() / max(n, 1)
+        tab = pd.DataFrame({"share": share, "over": share / base[share.index], "loc": g.groupby("tag").is_loc.max()})
+        tags = tab[(~tab["loc"]) & (tab.share >= 0.03)].sort_values("over", ascending=False).head(15)
+        locs = tab[tab["loc"]].sort_values("share", ascending=False).head(6)
+        out.append({"node": int(x), "albums": int(len(rows)), "person": int(np.isin(person, rows).sum()), "artists": art,
+                    "albums_top": [f"{a} - {b}" for b, a in alb[:25]],
+                    "person_top": [f"{W.artist.get(ids[r])} - {W.title.get(ids[r])}" for r in sorted(set(person.tolist()) & set(rows.tolist()), key=lambda r: -al["buyers"][r])[:15] if ids[r] in W.index],
+                    "tags": {k: [round(v.share, 2), round(v.over, 1)] for k, v in tags.iterrows()},
+                    "places": {k: round(v.share, 2) for k, v in locs.iterrows()}})
+    return out
+
+
+@app.local_entrypoint()
+def describe_set(build: str, graph: str, k: int, leaves: int, tree: str, release: str = "v23", sample: str = "a"):
+    name = f"{graph}{k}-{leaves}-{tree}"
+    out = describe.remote(build, {"graph": graph, "k": k, "leaves": leaves, "tree": tree}, sample, release)
+    p = HERE / "review" / "sets" / f"{name}.describe"; p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(out, indent=1)); print(p, [(c["node"], c["albums"], c["person"], c["artists"][:3]) for c in out])
+
+
 @app.local_entrypoint()
 def review_set(build: str, graph: str, k: int, leaves: int, tree: str, sample: str = "a", name: str = ""):
     name = name or f"{graph}{k}-{leaves}-{tree}"
