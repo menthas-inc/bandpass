@@ -1,6 +1,6 @@
 """Warm-started Leiden (experiment 2, the stability round). Run:
 uv run --no-project --python 3.12 --with numpy==2.5.4 --with scipy==1.18.1 --with igraph==1.0.0 --with leidenalg==0.12.0 python ml/research/scenes2/test_warm.py"""
-import os, sys
+import json, os, sys
 import numpy as np
 import igraph as ig
 
@@ -106,4 +106,14 @@ assert unplaced2 == 1 and fine2[n2] == -1, (unplaced2, fine2[n2])
 truth = np.r_[scene2, -1]; placed_mask = fine2 >= 0; labels, truths = fine2[placed_mask], truth[placed_mask]
 purity = sum(np.unique(truths[labels == lbl], return_counts=True)[1].max() for lbl in np.unique(labels)) / placed_mask.sum()
 assert purity >= 0.9, purity
+
+# 5. two_stage runs as its own process (Modal's heartbeat cannot get through while Leiden holds the interpreter:
+# warm_two_stage was killed for it, 2026-12-05), leaving the same tree on disk for the parent to read.
+import subprocess  # noqa: E402
+
+initial_path = _os.path.join(d2, "initial.npy"); np.save(initial_path, cold_leaf_raw)
+out3 = tempfile.mkdtemp()
+subprocess.run([sys.executable, warm.__file__, json.dumps(cfg2), d2, out3, initial_path], check=True, capture_output=True)
+t3 = np.load(_os.path.join(out3, "tree.npz")); r3 = json.load(open(_os.path.join(out3, "result.json")))
+assert r3["unplaced"] == unplaced2 and np.array_equal(t3["leaf"], fine2) and np.array_equal(t3["parent"], parent2), r3
 print("warm: all passed")

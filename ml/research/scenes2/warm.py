@@ -40,3 +40,17 @@ def two_stage(cfg, data, initial_leaf):
     F = len(up)
     parent = np.concatenate([F + up, np.where(np.asarray(parent) >= 0, np.asarray(parent) + F, -1)])
     return parent, fine, int((~placed).sum())
+
+
+if __name__ == "__main__":
+    # python warm.py '<cfg json>' <data> <out> <initial leaf .npy path>: two_stage in its own process (app.py's
+    # warm_two_stage). Leiden holds the interpreter for minutes; Modal's heartbeat, in the parent, must get through
+    # (the first real arm was killed for it, 2026-12-05, arm.py's own fix: "arms now run in a child process").
+    import json, os, sys
+    cfg_, data_, out_, initial_path_ = json.loads(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4]
+    parent_, fine_, unplaced_ = two_stage(cfg_, data_, np.load(initial_path_))
+    os.makedirs(out_, exist_ok=True)
+    np.savez(os.path.join(out_, "tree.npz.tmp.npz"), parent=parent_, leaf=fine_)
+    os.replace(os.path.join(out_, "tree.npz.tmp.npz"), os.path.join(out_, "tree.npz"))
+    json.dump({"unplaced": unplaced_}, open(os.path.join(out_, "result.json.tmp"), "w"))
+    os.replace(os.path.join(out_, "result.json.tmp"), os.path.join(out_, "result.json"))

@@ -346,26 +346,30 @@ def freeze_and_place(build: str):
 @app.function(image=image, volumes={VOL: vol}, cpu=2, memory=(16_384, 65_536), timeout=3 * 3600, retries=1)
 def warm_two_stage(build: str) -> dict:
     """Experiment 2: both-b's two-stage tree, with its leaves step warm-started from the frozen `both` atlas's own
-    (cold) leaves (warm.py) instead of from scratch, measured and compared to the frozen atlas the same way."""
-    import sys
+    (cold) leaves (warm.py) instead of from scratch, measured and compared to the frozen atlas the same way. The
+    warm Leiden call runs in a child process, as `arm`'s own does above: held in this one, it starves Modal's
+    heartbeat (it did, 2026-12-05, killing the first attempt)."""
+    import os, subprocess, sys, tempfile
     import numpy as np
     sys.path.insert(0, "/app/scenes2")
     from keys import key, leaves_key
-    import place, warm
+    import place
     from metrics import stability
     vol.reload()
     data, out = f"{VOL}/scenes2/data/{build}", f"{VOL}/scenes2/runs/{build}"
     initial = np.load(f"{out}/leaves/{leaves_key(BOTH_TWOSTAGE)}/leaf.npy")
+    d = tempfile.mkdtemp(); ipath = os.path.join(d, "initial.npy"); np.save(ipath, initial)
+    subprocess.run([sys.executable, "/app/scenes2/warm.py", json.dumps(BOTHB_TWOSTAGE), data, d, ipath], check=True)
+    tree = np.load(os.path.join(d, "tree.npz")); unplaced = json.load(open(os.path.join(d, "result.json")))["unplaced"]
     albums = np.load(f"{data}/albums.npz")
-    parent, fine, unplaced = warm.two_stage(BOTHB_TWOSTAGE, data, initial)
     res = {"unplaced": unplaced}
     for s in ("a", "b"):
         fz = dict(np.load(f"{data}/fans-{s}.npz"))
-        res[f"warm_{s}"] = place.measure(parent, fine, albums["buyers"], fz, k=20, share=0.3)
+        res[f"warm_{s}"] = place.measure(tree["parent"], tree["leaf"], albums["buyers"], fz, k=20, share=0.3)
     frozen_dir = f"{out}/{key(BOTH_TWOSTAGE, 'a')}"
     ftree, fres = np.load(f"{frozen_dir}/tree.npz"), json.load(open(f"{frozen_dir}/result.json"))
     res["stability"] = stability(ftree["parent"], ftree["leaf"], fres["person"]["nodes"],
-                                  parent, fine, res["warm_a"]["person"]["nodes"])
+                                  tree["parent"], tree["leaf"], res["warm_a"]["person"]["nodes"])
     return res
 
 
