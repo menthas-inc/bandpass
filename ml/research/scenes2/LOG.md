@@ -91,3 +91,40 @@ keypresses (`review/sets/<set>.notes.jsonl`, not in git):
 Reading: at 1,000 leaves the person's cut is about right in eight places and too coarse in two; a cut that may go one
 level deeper where a node holds two styles is worth testing before more leaves. Next: Round B's stability, then the
 same review on the runner-up for a side-by-side.
+
+## 2026-12-05 · Round B: the leader holds on sample b, and no arm is stable
+
+Sample b, 1,000 leaves (lift, cut size): combined on the newer model (both-b) **1.353** (9.1); combined (both) 1.333
+(9.2; 1.378 on sample a); near-b linkage 1.29; near-a linkage 1.253; near-b Leiden tree 1.239; near-a Leiden tree 1.223;
+combined a month earlier (both-30a) 0.97 (2,096 albums unplaced: no co-buyer yet a month back). None killed. The
+combined graph leads on both samples; the newer model's rows help a little.
+
+Stability (`rounds/B-stability.json`; best-match Jaccard, Hennig: 0.75 stable, 0.5 dissolved):
+| pair | leaves median | leaves ≥ 0.75 | person's ten ≥ 0.75 | ≥ 0.5 |
+|---|---|---|---|---|
+| both → both-b (a retrain) | 0.25 | 8% | 0 | 3 |
+| both-30a → both-b (a month and a retrain) | 0.24 | 8% | 0 | 5 |
+| near-a → near-b, linkage | 0.17 | 1% | 0 | 0 |
+| near-a → near-b, Leiden tree | 0.17 | 1% | 0 | 1 |
+Reading: the leaves are not stable under any change, and a retrain alone moves them as much as a month of purchases
+and a retrain together. both and both-b share every co-purchase row and differ only in the rows of albums under 20
+buyers, yet their leaves meet at a median of 0.25: the partition at this resolution is fragile in itself, not only
+moved by new data. The combined graph is the steadier of the two families (3 to 5 of the person's ten at half or
+more against 0 to 1). Next, in order: the two-stage atlas on both-b (sub-leaves, the person's split rule) for review,
+and a warm start (next week's Leiden starting from this week's leaves) measured on the same pairs, which is the
+direct fix for a fragile partition if it keeps the lift.
+
+## 2026-12-05 · Two-stage on both-b: sub-leaves and the person's split rule
+
+both-b, 1,000 leaves (974), linkage, with 11,724 sub-leaves (Leiden inside each leaf at about 100 albums) and the cut
+by the person's rule (a node splits only where a second child holds 30% or more of the fan's purchases in it; all in
+one child moves down). Lift, cut 10: **1.446** on sample a, **1.373** on b (the same graph without: 1.353 on b). Cut 20:
+1.357 and 1.278 (more nodes spread each fan thinner; not comparable with cut 10). No kill.
+The person's 20 at cut 20, named by an agent from the dump (checked: shall-not-fade 74%, XLR8R+ 56 albums): the big
+three now hold 210, 180, 162 (UK bass; prog revival; tech house), and new nodes appear where the person said two
+genres sat together: broken beat and Detroit soul house, emotive deep house (Smallville, Aniara, Dial), jackin'
+Chicago house, Berlin/Paris minimal house, raw deep house, speed garage, braindance, electro. The agent's reading of
+the person's two complaints: house out of minimal and techno mostly answered (the rominimal node is still 61% tagged
+house); booty and ghettotech apart from electro not answered (no booty or ghettotech node in the 20, electro alone
+is). Weak nodes: an XLR8R+ subscription series (not a scene), a big-name catch-all, a Shall Not Fade label node, two
+rominimal nodes split by label. The person's review of these 20 is next.
