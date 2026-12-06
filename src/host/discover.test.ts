@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { discoverRowAnchor, visualOrder, applyDiscoverLayout, discoverCards, extrasMountPoint, fetchDiscoverPage, findCardGrid, findResultsContainer, interceptDiscoverPlay, isDiscoverUrl, observeResults, queryFromUrl, readDiscoverContext, stateKey, treatDiscoverCard, withItem, type DiscoverContext } from "./discover";
@@ -195,7 +195,8 @@ describe("discover adapter (007 A2-A5)", () => {
   });
 });
 
-describe("026 C5: the drawn order of the results, and the row's place (on the live capture)", () => {
+// The capture is a logged-in page, kept out of the public copy: these run only where it is.
+describe.skipIf(!existsSync(path.resolve(process.cwd(), "research/discover/capture/discover-dom.html")))("026 C5: the drawn order of the results, and the row's place (on the live capture)", () => {
   const capture = () => {
     // The capture is the whole page: its stylesheet links and scripts are cut first, so the test DOM asks the network for nothing.
     document.body.innerHTML = readFileSync(path.resolve(process.cwd(), "research/discover/capture/discover-dom.html"), "utf8").replace(/<script\b[\s\S]*?<\/script>|<link\b[^>]*>/gi, "");

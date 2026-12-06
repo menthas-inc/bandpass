@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { Window } from "happy-dom";
@@ -406,10 +406,14 @@ describe("026 C3: the wishlist tab's wrapper", () => {
     expect(parts.grid.id).toBe("wishlist-grid");
     expect(parts.items.parentElement).toBe(parts.grid); expect(parts.items.querySelector("#wishlist-items > ol.collection-grid")).not.toBeNull();
     expect(parts.inner).toBe(parts.grid.parentElement);
-    // The live capture nests the list one div deeper than the fixture: the same block is found.
-    const captured = wishlistWrapper(findFanContainer(page(readFileSync(path.resolve(process.cwd(), "research/wishlist/capture/wishlist-dom.html"), "utf8").replace(/<script\b[\s\S]*?<\/script>|<link\b[^>]*>/gi, "")))!)!;
-    expect(captured.items.id).toBe("wishlist-items-container"); expect(captured.inner.id).toBe("grids");
-    expect(captured.items.querySelector("#wishlist-items > ol.collection-grid")).not.toBeNull();
+    // The live capture nests the list one div deeper than the fixture: the same block is found. The capture is a logged-in page,
+    // kept out of the public copy, so this part runs only where it is.
+    const capture = path.resolve(process.cwd(), "research/wishlist/capture/wishlist-dom.html");
+    if (existsSync(capture)) {
+      const captured = wishlistWrapper(findFanContainer(page(readFileSync(capture, "utf8").replace(/<script\b[\s\S]*?<\/script>|<link\b[^>]*>/gi, "")))!)!;
+      expect(captured.items.id).toBe("wishlist-items-container"); expect(captured.inner.id).toBe("grids");
+      expect(captured.items.querySelector("#wishlist-items > ol.collection-grid")).not.toBeNull();
+    }
     parts.items.setAttribute("style", "opacity: 0.9;");
     const pager = container.ownerDocument.createElement("button"); pager.className = "show-more"; pager.setAttribute("style", "color: red;");
     parts.grid.append(pager);
