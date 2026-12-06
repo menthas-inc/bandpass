@@ -6,10 +6,14 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import http from "node:http";
 import { DatabaseSync } from "node:sqlite";
 import { Refused } from "./wire.mjs";
 import { Atlas } from "./scenes.mjs";
 import { likeIndex } from "./fixtures.mjs";
+import { Archive } from "./archive.mjs";
+import { State } from "./state.mjs";
+import { createApp } from "./main.mjs";
 
 function folder(t) { const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bandpass-scenes-")); t.after(() => fs.rmSync(dir, { recursive: true, force: true })); return dir; }
 const fileIn = (dir) => path.join(dir, "scenes2", "atlas.db");
@@ -109,4 +113,78 @@ test("the atlas file is read fresh after a swap: a walk begun before keeps the o
   atlasDb(fileIn(dir), { nodes: TREE, albums: [[1, 3, 5, 1]], builtAt: B + 86_400 });   // the next night: written beside it and renamed over
   const out = await atlas.membership(["a1"], new Set());
   assert.equal(out.built_at, B + 86_400); assert.equal(out.keys[0].leaf, 3);
+});
+
+// ---- server/main.mjs: the three routes (task 14). The /taste and /like route tests live beside their own reader classes
+// (taste.test.mjs, like.test.mjs), not in main.test.mjs — this follows that same shape for /scenes/*.
+const KEY = "k".repeat(43);
+async function serve(t, o = {}) {
+  const lines = [];
+  const state = new State(new DatabaseSync(":memory:"));
+  const server = http.createServer(createApp({ archive: new Archive(new DatabaseSync(":memory:")), state, uploadKey: KEY, log: (l) => lines.push(l), dataDir: o.dataDir }));
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  t.after(() => new Promise((r) => { server.closeAllConnections(); server.close(r); }));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const call = (method, route, body, key) => fetch(base + route, { method, headers: { ...(key ? { Authorization: `Bearer ${key}` } : {}), ...(body !== undefined ? { "Content-Type": "application/json" } : {}) }, body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body) });
+  return { state, lines, call };
+}
+function cutFile(dir, fanId, nodes) { fs.mkdirSync(path.join(dir, "scenes"), { recursive: true }); fs.writeFileSync(path.join(dir, "scenes", `${fanId}.json`), JSON.stringify({ v: 2, built_at: B, nodes: nodes.map((id) => ({ id, name: "x", sentence: "", level: 0, count: 1 })) })); }
+
+test("POST /scenes/album: a happy path, the fan's own cut from their scenes file, >2,000 keys refused 400, 404 before any atlas is taken", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bandpass-scenes-route-")); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const { state, call } = await serve(t, { dataDir: dir }); const a = state.addFan("a", 42);
+  assert.equal((await call("GET", "/scenes/album", undefined, a)).status, 405, "a GET of a POST-only route");
+  const none = await call("POST", "/scenes/album", { keys: ["a1"] }, a);
+  assert.equal(none.status, 404); assert.deepEqual(await none.json(), { error: "none" });
+  atlasDb(fileIn(dir), { nodes: TREE, albums: [[1, 2, 5, 1]] }); cutFile(dir, 42, [1]);
+  const r = await call("POST", "/scenes/album", { keys: ["a1"] }, a);
+  assert.equal(r.status, 200); assert.deepEqual(await r.json(), { built_at: B, keys: [{ key: "a1", status: "placed", leaf: 2, cut: 1 }] }, "the fan's own cut file names the ancestor");
+  const over = await call("POST", "/scenes/album", { keys: Array.from({ length: 2_001 }, (_, i) => `a${i}`) }, a);
+  assert.equal(over.status, 400); assert.deepEqual(await over.json(), { error: "keys" });
+});
+
+test("POST /scenes/search: a happy path, 9 words or a 33-character word refused 400 'q', 404 before any atlas is taken", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bandpass-scenes-route-")); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const { state, call } = await serve(t, { dataDir: dir }); const a = state.addFan("a", 42);
+  assert.equal((await call("POST", "/scenes/search", { q: "chill" }, a)).status, 404);
+  atlasDb(fileIn(dir), { nodes: TREE, names: [[10, "Ambient Dreams", "", ["chill"], []]] });
+  const r = await call("POST", "/scenes/search", { q: "Chill" }, a);
+  assert.equal(r.status, 200); assert.deepEqual((await r.json()).matches.map((m) => m.id), [10]);
+  for (const q of [Array.from({ length: 9 }, (_, i) => `w${i}`).join(" "), `${"x".repeat(33)}`, "", "   ", 7]) {
+    const bad = await call("POST", "/scenes/search", { q }, a); assert.equal(bad.status, 400, JSON.stringify(q)); assert.deepEqual(await bad.json(), { error: "q" });
+  }
+});
+
+test("POST /scenes/radio: a happy path, a non-integer id refused 400 'id', 404 before any atlas is taken", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bandpass-scenes-route-")); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const { state, call } = await serve(t, { dataDir: dir }); const a = state.addFan("a", 42);
+  assert.equal((await call("POST", "/scenes/radio", { id: 2 }, a)).status, 404);
+  atlasDb(fileIn(dir), { nodes: TREE, names: [[2, "Leaf Scene", "", [], []]], radio: [[2, 0, 1, 5]] });
+  likeIndex(likeIn(dir), { ents: [{ id: 1, item: 1, title: "First" }], buys: [[1, 5, 1]] });
+  const r = await call("POST", "/scenes/radio", { id: 2 }, a);
+  assert.equal(r.status, 200); assert.deepEqual(await r.json(), { built_at: B, id: 2, name: "Leaf Scene", dropped: 0, albums: [{ key: "a1", title: "First" }] });
+  for (const id of ["2", 2.5, null, undefined, {}]) { const bad = await call("POST", "/scenes/radio", { id }, a); assert.equal(bad.status, 400, JSON.stringify(id)); assert.deepEqual(await bad.json(), { error: "id" }); }
+});
+
+test("nothing of a key, a search word or a scene name ever reaches the log line (AC-11, BP-6)", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bandpass-scenes-route-")); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  atlasDb(fileIn(dir), { nodes: TREE, names: [[10, "A Secret Name", "", ["topword"], []]], radio: [[2, 0, 1, 5]] });
+  likeIndex(likeIn(dir), { ents: [{ id: 1, item: 1, title: "A Secret Title" }], buys: [[1, 5, 1]] });
+  const { state, call, lines } = await serve(t, { dataDir: dir }); const a = state.addFan("a", 42);
+  await call("POST", "/scenes/album", { keys: ["a1"] }, a);
+  await call("POST", "/scenes/search", { q: "topword" }, a);
+  await call("POST", "/scenes/radio", { id: 2 }, a);
+  const own = lines.filter((l) => l.includes("/scenes/"));
+  assert.equal(own.length, 3, own.join("\n"));
+  for (const l of own) assert.doesNotMatch(l, /a1|topword|A Secret Name|A Secret Title/, l);
+  assert.ok(own.some((l) => /keys=1 placed=0/.test(l))); assert.ok(own.some((l) => /words=1 matches=1/.test(l))); assert.ok(own.some((l) => /albums=1 dropped=0/.test(l)));
+});
+
+test("WRITES_A_MINUTE alone refuses a fan's 61st write in a minute, counted across /scenes/*, /like and /taste together", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bandpass-scenes-route-")); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  atlasDb(fileIn(dir), { nodes: TREE, albums: [[1, 2, 5, 1]] });
+  const { state, call } = await serve(t, { dataDir: dir }); const a = state.addFan("a", 42);
+  const asks = [["/scenes/album", { keys: ["a1"] }], ["/scenes/search", { q: "chill" }], ["/scenes/radio", { id: 2 }], ["/like", { seeds: [["a", 1]] }], ["/taste", { keys: ["a1"] }]];
+  for (let i = 0; i < 60; i++) { const [p, body] = asks[i % asks.length]; assert.notEqual((await call("POST", p, body, a)).status, 429, `write ${i}`); }
+  const [p, body] = asks[60 % asks.length]; assert.equal((await call("POST", p, body, a)).status, 429);
 });

@@ -95,8 +95,11 @@ test-first (QUAL-3): write the named test, watch it fail for the right reason, t
     this file (not a change to `like.mjs`) — a unit test for the reopen-on-inode-swap behavior, mirroring
     `taste.mjs`'s existing `Night` test, is part of this task too.
 
-14. **`server/main.mjs`: the three new routes.** Starting test: extend `server/main.test.mjs` (grep its existing
-    `/taste`/`/like` tests first, follow their shape) — `POST /scenes/album` with >2,000 keys refuses `400`;
+14. **`server/main.mjs`: the three new routes.** Starting test: **correction, found while implementing** — `/taste`
+    and `/like` have no route tests in `server/main.test.mjs`; each lives beside its own reader class instead
+    (`taste.test.mjs`, `like.test.mjs`), grepped and confirmed. The three new routes' tests follow that same shape,
+    appended to `server/scenes.test.mjs` (beside the `Atlas` class they call), not into `main.test.mjs` — `POST
+    /scenes/album` with >2,000 keys refuses `400`;
     `POST /scenes/search` with 9 words or a 33-character word refuses `400 "q"`; `POST /scenes/radio` with a
     non-integer `id` refuses `400 "id"`; all three answer `404 none` before any atlas is taken, `GET /scenes`'s
     existing tests are unchanged; a happy-path test per route; a log-line assertion that `note()` never contains a
