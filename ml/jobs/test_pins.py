@@ -44,7 +44,8 @@ class Pins(unittest.TestCase):
     def test_the_image_is_the_jobs_own_and_its_packages_are_these(self):
         _, m = load(); path, o = m.said["image"]
         self.assertEqual((Path(path), Path(o["context_dir"])), (ROOT / "ml/jobs/Dockerfile", ROOT)); self.assertEqual(set(o), {"context_dir"}, "the .dockerignore decides what goes up"); self.assertEqual(m.said["workdir"], "/app")
-        d = (ROOT / "ml/jobs/Dockerfile").read_text(); self.assertEqual(dict(re.findall(r"([a-z-]+)==([\d.]+)", d)), PINS); self.assertIn("FROM python:3.12-slim", d); self.assertIn("COPY ml/jobs/ ml/jobs/", d); self.assertIn("WORKDIR /app", d)
+        # The night's image alone also has duckdb (030's fans scorer); the GPU image does not need it.
+        d = (ROOT / "ml/jobs/Dockerfile").read_text(); self.assertEqual(dict(re.findall(r"([a-z-]+)==([\d.]+)", d)), {**PINS, "duckdb": "2.0.1"});self.assertIn("FROM python:3.12-slim", d); self.assertIn("COPY ml/jobs/ ml/jobs/", d); self.assertIn("WORKDIR /app", d)
         self.assertEqual([l for l in (ROOT / ".dockerignore").read_text().splitlines() if l and l[0] != "#"][0], "*", "everything is left out that is not named: a .env beside it too"); self.assertFalse((ROOT / "ml/jobs/.dockerignore").exists() or (ROOT / "ml/jobs/Dockerfile.dockerignore").exists(), "Modal would read these first")
         self.assertNotIn("pip", (ROOT / "server/Dockerfile").read_text(), "the server's image has no Python since slice D")
         self.assertIn("!ml/jobs/", (ROOT / ".dockerignore").read_text())
