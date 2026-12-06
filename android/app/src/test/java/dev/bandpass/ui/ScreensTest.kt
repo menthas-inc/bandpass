@@ -324,14 +324,23 @@ class ScreensTest {
         compose.onNodeWithText("Fans to follow").assertIsDisplayed()
         compose.onNode(androidx.compose.ui.test.hasContentDescription("Fans to follow, 12 to go") and androidx.compose.ui.test.hasClickAction()).assertHeightIsAtLeast(48.dp).performClick()
         assertEquals("fans", opened)
+        // Spec 032 AC-1: not connected, Radio says so and has nothing to press.
         compose.onNode(androidx.compose.ui.test.hasText("Radio") and androidx.compose.ui.test.hasClickAction()).assertDoesNotExist()
         val fans = compose.onNodeWithContentDescription("Fans to follow, 12 to go").fetchSemanticsNode().boundsInRoot
-        val radio = compose.onNodeWithContentDescription("Radio, warming up").fetchSemanticsNode().boundsInRoot
+        val radio = compose.onNodeWithContentDescription("Radio, not connected").fetchSemanticsNode().boundsInRoot
         val feed = compose.onNodeWithContentDescription("Feed, 3 unheard, Updated 12 min ago").fetchSemanticsNode().boundsInRoot
         assertTrue("Radio sits beside the card", radio.left > fans.right && radio.top < fans.bottom)
         // The person, 2026-12-05: the pair is drawn as the lists above it are, previews and all.
         assertEquals(feed.width, fans.width, 1f); assertEquals(feed.height, fans.height, 1f)
         assertEquals(fans.width, radio.width, 1f); assertEquals(fans.height, radio.height, 1f)
+    }
+
+    /** Spec 032 AC-1: connected, Radio opens the Radio screen. */
+    @Test fun connectedRadioOpensRadio() {
+        var opened = ""
+        compose.setContent { HomeScreen(HomeState("Updated 12 min ago", 3, listOf(null, null, null), owned = 1, wished = 1, radio = true), onFeed = {}, onPlayFeed = {}, onAdmin = {}, onRadio = { opened = "radio" }) }
+        compose.onNode(androidx.compose.ui.test.hasContentDescription("Radio, your scenes") and androidx.compose.ui.test.hasClickAction()).assertHeightIsAtLeast(48.dp).performClick()
+        assertEquals("radio", opened)
     }
 
     @Test fun homeGroupsTheWeekTheListsTheShelfAndTheLog() {
@@ -351,7 +360,7 @@ class ScreensTest {
         val tile = compose.onNode(androidx.compose.ui.test.hasContentDescription("Feed, ", substring = true) and androidx.compose.ui.test.hasClickAction()).fetchSemanticsNode().boundsInRoot
         val play = compose.onNodeWithContentDescription("Play the feed").fetchSemanticsNode().boundsInRoot
         with(compose.density) { assertTrue("play ends ${tile.right - play.right} px short of the card", tile.right - play.right <= 13.dp.toPx()) }
-        // Radio is coming: drawn, and nothing to press.
+        // Not connected: Radio is drawn, and nothing to press (spec 032 AC-1).
         compose.onNode(androidx.compose.ui.test.hasText("Radio") and androidx.compose.ui.test.hasClickAction()).assertDoesNotExist()
         val shelf = compose.onNode(androidx.compose.ui.test.hasText("Playlists") and androidx.compose.ui.test.hasClickAction())
         shelf.performScrollTo().assertHeightIsAtLeast(48.dp).performClick(); assertEquals("playlists", opened)

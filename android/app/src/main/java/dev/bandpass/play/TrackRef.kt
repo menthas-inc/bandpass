@@ -54,6 +54,8 @@ object Origins {
     const val WISHLIST = "wishlist"
     /** Spec 030: another fan's purchases, opened from Fans to follow. */
     const val FAN = "fan@030"
+    /** Spec 032: a scene's radio, from Radio or a scene's list. */
+    const val SCENE = "scene@032"
 }
 
 /** AC-22: the queue, its source, where it was. Ids and words only. */

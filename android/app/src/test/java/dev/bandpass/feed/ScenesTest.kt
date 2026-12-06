@@ -1,0 +1,83 @@
+package dev.bandpass.feed
+
+import dev.bandpass.data.RecRow
+import kotlin.random.Random
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Spec 032 AC-2 to AC-4 and AC-6: the Radio screen's search, on the phone alone, and what Play on a scene plays. */
+class ScenesTest {
+    private val index = listOf(
+        SceneEntry(1, "Detroit house", "Warm groove from the motor city", listOf("deep detroit"), 0, 500),
+        SceneEntry(2, "Groove house, Detroit", "", emptyList(), 0, 100),
+        SceneEntry(3, "Detroit techno", "Machine grooves", emptyList(), 0, 900),
+        SceneEntry(4, "Groove Detroit house label", "", emptyList(), 1, 2_000),
+        SceneEntry(5, "Chicago house", "The groove of Detroit's neighbour", emptyList(), 0, 3_000),
+        SceneEntry(6, "Ambient", "", listOf("dreamy textures"), 0, 50),
+    )
+    private val mine = listOf(MyScene(3, "Detroit techno", 40), MyScene(1, "Detroit house", 12), MyScene(99, "Scene 99", 3))
+    private fun ids(q: String) = Scenes.search(index, mine, q).map { it.id }
+
+    @Test fun anEmptyBoxListsTheFansOwnScenesInTheNightsOrderShadedWithTheirCounts() {
+        assertEquals(listOf(SceneHit(3, "Detroit techno", "Machine grooves", true, 40), SceneHit(1, "Detroit house", "Warm groove from the motor city", true, 12), SceneHit(99, "Scene 99", "", true, 3)),
+            Scenes.search(index, mine, ""))
+        assertEquals(listOf(3L, 1L, 99L), ids("  ,.  "))                                              // punctuation alone is no words
+    }
+
+    @Test fun everyWordStartsAWordOfTheSceneInAnyOrder() {
+        assertEquals(listOf(1L, 2L, 4L, 5L), ids("detroit house groove"))
+        assertEquals(ids("detroit house groove"), ids("groo detr hou"))
+        assertEquals(ids("detroit house groove"), ids("DETROIT, House! groove"))
+        assertEquals(listOf(3L), ids("detroit techno"))                                            // no other word starts "techno"
+        assertEquals(listOf(6L), ids("textures dream"))                                            // a search word, reversed
+        assertEquals(emptyList<Long>(), ids("roit"))                                               // the start of a word, not its middle
+    }
+
+    @Test fun ownFirstThenNameBeforeSentenceThenOrdinaryBeforeOneLabelThenTheLarger() {
+        val hits = Scenes.search(index, mine, "house")
+        assertEquals(listOf(1L, 5L, 2L, 4L), hits.map { it.id })
+        assertEquals(listOf(true, false, false, false), hits.map { it.mine })
+        // 5 matches "groove" only through its sentence, so it falls behind the name matches whatever its size.
+        assertEquals(listOf(3L, 1L, 2L, 4L, 5L), ids("groove"))                                    // both own match, in the night's order
+        assertEquals(listOf(99L), ids("scene"))                                                    // an own scene the index does not hold matches on its own name
+    }
+
+    @Test fun atMostFifty() {
+        val many = List(80) { SceneEntry(100L + it, "Ambient $it", "", emptyList(), 0, it.toLong()) }
+        assertEquals(50, Scenes.search(many, emptyList(), "ambient").size)
+        assertEquals(179L, Scenes.search(many, emptyList(), "ambient").first().id)
+    }
+
+    private fun row(i: Int, band: Long = 7) = RecRow(i, i.toLong(), band, "T$i", "A", 0, 1_000L + i, "", false)
+
+    @Test fun playIsTheSceneShuffledWithNothingHiddenAndNothingThatCannotPlay() {
+        val rows = List(250) { row(it + 1) } + row(999, band = 0)
+        val out = Scenes.playable(rows, hidden = setOf("a5"), random = Random(1))
+        assertEquals(200, out.size)
+        assertTrue(out.none { it.key == "a5" || it.key == "a999" })
+        assertEquals(out.size, out.distinct().size)
+        assertNotEquals(rows.filter { it.key != "a5" }.take(200), out)                                  // shuffled
+        assertEquals(listOf(row(2)), Scenes.playable(listOf(row(1), row(2)), setOf("a1")))
+    }
+
+    @Test fun eachStateHasItsOwnLine() {
+        assertEquals(Scenes.NOT_YET, Scenes.line(atlas = false, mine = null, query = "house", hits = 0))
+        assertEquals(null, Scenes.line(atlas = null, mine = null, query = "", hits = 0))                       // not known yet: the box is drawn, nothing said
+        assertEquals(Scenes.NONE_OWN, Scenes.line(atlas = true, mine = emptyList(), query = "", hits = 0))
+        assertEquals(null, Scenes.line(atlas = true, mine = listOf(MyScene(1, "A", 1)), query = "", hits = 1))
+        assertEquals("No scene matches “dub techn”", Scenes.line(atlas = true, mine = emptyList(), query = " dub techn ", hits = 0))
+        assertEquals(null, Scenes.line(atlas = true, mine = emptyList(), query = "dub", hits = 3))
+    }
+
+    @Test fun aScenesListStandsLikeAnyList() {
+        val list = SceneRadio(2, "Leaf", listOf(row(1)))
+        assertEquals(RecStanding(null, list = false), Scenes.standing(null, failed = false, sentence = "s", drawable = 0))       // asked: "Loading…"
+        assertEquals(RecStanding(Scenes.AWAY, list = false, retry = true), Scenes.standing(null, failed = true, sentence = "s", drawable = 0))
+        assertEquals(RecStanding(Scenes.AWAY, list = true, retry = true), Scenes.standing(list, failed = true, sentence = "s", drawable = 1))
+        assertEquals(RecStanding(Scenes.NOTHING, list = false), Scenes.standing(SceneRadio(2, "Leaf", emptyList()), failed = false, sentence = "s", drawable = 0))
+        assertEquals(RecStanding("Warm and wide", list = true), Scenes.standing(list, failed = false, sentence = "Warm and wide", drawable = 1))
+        assertEquals(RecStanding(null, list = true), Scenes.standing(list, failed = false, sentence = "", drawable = 1))
+    }
+}

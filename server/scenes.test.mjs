@@ -160,10 +160,27 @@ test("POST /scenes/radio: a happy path, a non-integer id refused 400 'id', 404 b
   const { state, call } = await serve(t, { dataDir: dir }); const a = state.addFan("a", 42);
   assert.equal((await call("POST", "/scenes/radio", { id: 2 }, a)).status, 404);
   atlasDb(fileIn(dir), { nodes: TREE, names: [[2, "Leaf Scene", "", [], []]], radio: [[2, 0, 1, 5]] });
-  likeIndex(likeIn(dir), { ents: [{ id: 1, item: 1, title: "First" }], buys: [[1, 5, 1]] });
+  likeIndex(likeIn(dir), { ents: [{ id: 1, item: 1, title: "First", band: 77 }], buys: [[1, 5, 1]] });
   const r = await call("POST", "/scenes/radio", { id: 2 }, a);
-  assert.equal(r.status, 200); assert.deepEqual(await r.json(), { built_at: B, id: 2, name: "Leaf Scene", dropped: 0, albums: [{ key: "a1", title: "First" }] });
+  assert.equal(r.status, 200); assert.deepEqual(await r.json(), { built_at: B, id: 2, name: "Leaf Scene", dropped: 0, albums: [{ key: "a1", title: "First", band: 77 }] }, "spec 032: a row carries its band, which the phone needs to play it");
   for (const id of ["2", 2.5, null, undefined, {}]) { const bad = await call("POST", "/scenes/radio", { id }, a); assert.equal(bad.status, 400, JSON.stringify(id)); assert.deepEqual(await bad.json(), { error: "id" }); }
+});
+
+test("GET /scenes/names (spec 032): the search index whole, aliases and tier kept, not-a-scene out; an ETag and a 304 on it; 401 without a token, 404 before any atlas", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bandpass-scenes-route-")); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const { state, call } = await serve(t, { dataDir: dir }); const a = state.addFan("a", 42);
+  assert.equal((await call("GET", "/scenes/names", undefined, a)).status, 404);
+  atlasDb(fileIn(dir), { nodes: TREE, names: [[10, "Ambient Dreams", "slow and wide", ["dreamy textures"], []], [11, "One Label", "", [], ["blob"]], [12, "Not One", "", [], ["not-a-scene"]]] });
+  assert.equal((await call("GET", "/scenes/names")).status, 401);
+  const r = await call("GET", "/scenes/names", undefined, a);
+  assert.equal(r.status, 200);
+  assert.deepEqual(await r.json(), { built_at: B, scenes: [
+    { id: 10, name: "Ambient Dreams", sentence: "slow and wide", aliases: ["dreamy textures"], tier: 0, size: 100 },
+    { id: 11, name: "One Label", sentence: "", aliases: [], tier: 1, size: 50 },
+  ] });
+  const tag = r.headers.get("etag"); assert.ok(tag);
+  const again = await fetch(r.url, { headers: { Authorization: `Bearer ${a}`, "If-None-Match": tag } });
+  assert.equal(again.status, 304);
 });
 
 test("nothing of a key, a search word or a scene name ever reaches the log line (AC-11, BP-6)", async (t) => {

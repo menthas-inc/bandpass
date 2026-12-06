@@ -146,6 +146,15 @@ import dev.bandpass.feed.Recs
 import dev.bandpass.play.Origins
 import dev.bandpass.ui.ForYouCard
 import dev.bandpass.ui.RecList
+import dev.bandpass.ui.RadioScreen
+import dev.bandpass.ui.RadioState
+import dev.bandpass.feed.MyScene
+import dev.bandpass.feed.SceneHit
+import dev.bandpass.feed.SceneIndex
+import dev.bandpass.feed.SceneRadio
+import dev.bandpass.feed.Scenes
+import dev.bandpass.sync.Answer
+import dev.bandpass.sync.Tagged
 import dev.bandpass.ui.RecentScreen
 import dev.bandpass.data.LikeLinks
 import kotlinx.coroutines.flow.update
@@ -225,6 +234,22 @@ internal object Shared {
  * Spec 020: the Like this list and its press, held for the process (see LikeList's shortcut), so a rotation keeps both. Never synced, never stored.
  * Spec 027: one list, the last one asked for, with the link record it is for ([LikeList.id]); a screen of another record asks again.
  */
+/** Spec 032: Radio's scenes, held while the app runs and never synced (AC-10). */
+internal object SceneHold {
+    val index = MutableStateFlow<SceneIndex?>(null)
+    var tag = ""
+    /** false: the server has no atlas yet; null: not known yet. */
+    val atlas = MutableStateFlow<Boolean?>(null)
+    val mine = MutableStateFlow<List<MyScene>?>(null)
+    val failed = MutableStateFlow(false)
+    val query = MutableStateFlow("")
+    /** The scene list last opened, and whether its last ask failed. */
+    val list = MutableStateFlow<SceneRadio?>(null)
+    val listFailed = MutableStateFlow(false)
+    var wanted = -1L
+    val selection = MutableStateFlow(RecSelection())
+}
+
 internal object Liking {
     val list = MutableStateFlow<LikeList?>(null)
     val selection = MutableStateFlow(RecSelection())
@@ -529,6 +554,56 @@ private fun App() {
     val like by Liking.list.collectAsState()
     val likeSelection by Liking.selection.collectAsState()
     val likeOwned by Liking.owned.collectAsState()
+
+    // ---- Spec 032: scene radio ----
+    val sceneIndex by SceneHold.index.collectAsState()
+    val sceneAtlas by SceneHold.atlas.collectAsState()
+    val myScenes by SceneHold.mine.collectAsState()
+    val scenesFailed by SceneHold.failed.collectAsState()
+    val sceneQuery by SceneHold.query.collectAsState()
+    val sceneList by SceneHold.list.collectAsState()
+    val sceneListFailed by SceneHold.listFailed.collectAsState()
+    val sceneSelection by SceneHold.selection.collectAsState()
+    var startingScene by remember { mutableStateOf<Long?>(null) }
+    /** AC-10: the index once an open, asked with the kept copy's tag, and the fan's own scenes beside it. */
+    fun loadScenes() = scope.launch {
+        val sync = Bandpass.sync(context)
+        SceneHold.failed.value = false
+        when (val r = sync.scenes { s, t -> s.sceneNames(t, SceneHold.tag) }) {
+            is Answer.Ok -> when (val v = r.value) {
+                is Tagged.Fresh -> { SceneHold.index.value = v.value; SceneHold.tag = v.tag; SceneHold.atlas.value = true }
+                Tagged.Same -> SceneHold.atlas.value = true
+                Tagged.None -> { SceneHold.index.value = null; SceneHold.tag = ""; SceneHold.atlas.value = false }
+            }
+            Answer.Unreachable -> SceneHold.failed.value = true
+            Answer.Refused -> Unit
+        }
+        when (val r = sync.scenes { s, t -> s.sceneMine(t) }) {
+            is Answer.Ok -> SceneHold.mine.value = (r.value as? Tagged.Fresh)?.value.orEmpty()
+            Answer.Unreachable -> SceneHold.failed.value = true
+            Answer.Refused -> Unit
+        }
+    }
+    suspend fun sceneRadio(id: Long): SceneRadio? = when (val r = Bandpass.sync(context).scenes { s, t -> s.sceneRadio(t, id) }) { is Answer.Ok -> r.value; else -> null }
+    /** AC-7: a scene's list, asked on its screen's open and its Retry; an answer for a scene no longer wanted is dropped. */
+    fun openScene(id: Long) = scope.launch {
+        SceneHold.wanted = id; SceneHold.listFailed.value = false
+        if (SceneHold.list.value?.id != id) SceneHold.list.value = null
+        val got = sceneRadio(id)
+        if (SceneHold.wanted != id) return@launch
+        if (got != null) SceneHold.list.value = got else SceneHold.listFailed.value = true
+    }
+    /** AC-6: Play on a scene: its rows shuffled, none in Not for me; owned stay. */
+    fun playScene(h: SceneHit) = scope.launch {
+        startingScene = h.id
+        val list = try { sceneRadio(h.id) } finally { startingScene = null }
+        val rows = list?.let { Scenes.playable(it.rows, hiddenItems) }
+        when {
+            rows == null -> snackbar.brief(Scenes.AWAY)
+            rows.isEmpty() -> snackbar.brief(Scenes.NOTHING)
+            else -> play(recRefs(rows, Origins.SCENE), "Playing from ${h.name}", rows.first().key)
+        }
+    }
     val app = context.applicationContext
     /** A thin seed's buyers (AC-24): the list the phone already holds, else its first page, one call at the press pace; never kept. */
     suspend fun buyersOf(type: String, id: Long): Got<List<Long>> =
@@ -685,8 +760,10 @@ private fun App() {
                             allFans.isEmpty() -> "None yet"
                             fansLeft.isEmpty() -> "All gone through"
                             else -> "${fansLeft.size} to go"
-                        }, fansLeft.filter { it.imageId > 0 }.take(3).map { dev.bandpass.ui.imageUrl(it.imageId, 9) })),
+                        }, fansLeft.filter { it.imageId > 0 }.take(3).map { dev.bandpass.ui.imageUrl(it.imageId, 9) }),
+                        radio = connected != null),
                     onFans = { nav.navigate("fans") },
+                    onRadio = { nav.navigate("radio") },
                     onForYou = { nav.navigate("foryou") },
                     onPlayForYou = { play(recRefs(recs.rows.map { it.row }), "Playing from For you", recs.rows.firstOrNull()?.row?.key ?: "foryou") },
                     onFeed = { nav.navigate("feed") },
@@ -894,6 +971,43 @@ private fun App() {
                     onQueue = { r -> addToQueue(r.type, r.itemId, r.bandId, r.title, Origins.FOR_YOU) },
                     onMarkHeard = { r -> scope.launch { db.play().heard(listOf(dev.bandpass.data.Heard(r.key, System.currentTimeMillis()))) } },
                     // A set made as another fan takes no hide (AC-15), so its rows do not swipe.
+                    onHide = if (state.negOther) null else { r -> hide(r) }, onClearHidden = { clearHidden() },
+                    onLike = likeThis?.let { ask -> { r -> ask(LikeSeed.release(r.type, r.itemId, 0, r.title, r.artist)) } },
+                )
+            }
+            // Spec 032: Radio. The index and the fan's own scenes are asked once an open; search runs here, on the phone (AC-5, AC-10).
+            composable("radio") {
+                if (connected == null) { LaunchedEffect(Unit) { nav.popBackStack() }; return@composable }
+                LaunchedEffect(Unit) { loadScenes() }
+                val hits = remember(sceneIndex, myScenes, sceneQuery) { Scenes.search(sceneIndex?.scenes.orEmpty(), myScenes.orEmpty(), sceneQuery) }
+                RadioScreen(
+                    RadioState(sceneQuery, hits, Scenes.line(sceneAtlas, myScenes, sceneQuery, hits.size), scenesFailed, enabled = sceneAtlas != false, starting = startingScene),
+                    onBack = { nav.popBackStack() }, onType = { SceneHold.query.value = it }, onRetry = { loadScenes() },
+                    onOpen = { h -> nav.navigate("scene/${h.id}") }, onPlay = { h -> playScene(h) },
+                )
+            }
+            // Spec 032 AC-7: a scene's list, For you's screen under the scene's name and sentence. Owned albums stay in (feature spec).
+            composable("scene/{id}") { entry ->
+                val id = entry.arguments?.getString("id")?.toLongOrNull() ?: return@composable
+                val state = connected
+                if (state == null) { LaunchedEffect(Unit) { nav.popBackStack() }; return@composable }
+                LaunchedEffect(id) { if (SceneHold.list.value?.id != id) openScene(id) }
+                val list = sceneList?.takeIf { it.id == id }
+                val named = sceneIndex?.scenes?.firstOrNull { it.id == id }
+                val name = named?.name ?: myScenes?.firstOrNull { it.id == id }?.name ?: list?.name?.ifEmpty { null } ?: "Scene"
+                val playingKey = player?.ref?.releaseKey
+                val view = recsView(list?.rows.orEmpty(), sceneSelection, emptySet(), playingKey)
+                RecList(
+                    RecsState(name, Scenes.standing(list, sceneListFailed, named?.sentence.orEmpty(), view.drawable), view, sceneSelection, hiddenCount, announce = true, key = "scene/$id"),
+                    heart = { r -> heartOf(r.key, r.type, r.itemId, r.bandId, r.title)() },
+                    onShare = { r -> share(TrackRef(r.bandId, r.type, r.itemId, r.trackId, r.title, r.artist, lead = true)) },
+                    playing = playingKey, starting = starting,
+                    onBack = { nav.popBackStack() }, onRetry = { openScene(id) },
+                    onSelect = { f -> SceneHold.selection.value = f(sceneSelection) },
+                    onOpen = { r -> nav.navigate("album/${r.type}/${r.itemId}/${r.bandId}?track=${r.trackId}") },
+                    onPlay = { r -> play(recRefs(view.rows.map { it.row }.dropWhile { it.key != r.key }, Origins.SCENE), "Playing from $name", r.key) },
+                    onQueue = { r -> addToQueue(r.type, r.itemId, r.bandId, r.title, Origins.SCENE) },
+                    onMarkHeard = { r -> scope.launch { db.play().heard(listOf(dev.bandpass.data.Heard(r.key, System.currentTimeMillis()))) } },
                     onHide = if (state.negOther) null else { r -> hide(r) }, onClearHidden = { clearHidden() },
                     onLike = likeThis?.let { ask -> { r -> ask(LikeSeed.release(r.type, r.itemId, 0, r.title, r.artist)) } },
                 )

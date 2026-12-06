@@ -103,6 +103,8 @@ data class HomeState(
     val week: WeekStats? = null, val heardTotal: Int = 0,
     /** Spec 030 AC-6: the Fans to follow card beside Radio. */
     val fans: FansCard? = null,
+    /** Spec 032 AC-1: Radio opens while the phone is connected to the server. */
+    val radio: Boolean = false,
 )
 
 /** Spec 030 AC-6: how many fans to follow are left, or why there are none. */
@@ -121,6 +123,7 @@ data class ForYouCard(val note: String?, val count: String?, val covers: List<St
 fun HomeScreen(
     s: HomeState, onFeed: () -> Unit, onPlayFeed: () -> Unit, onAdmin: () -> Unit, onOwned: () -> Unit = {}, onWishlist: () -> Unit = {}, onFollowing: () -> Unit = {}, onSearch: () -> Unit = {},
     onPlaylists: () -> Unit = {}, onForYou: () -> Unit = {}, onPlayForYou: () -> Unit = {}, onRecent: () -> Unit = {}, onHistory: () -> Unit = {}, onFans: () -> Unit = {},
+    onRadio: () -> Unit = {},
 ) {
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = bottomRoom()) {
         item {
@@ -152,7 +155,7 @@ fun HomeScreen(
         item {
             Row(pad.padding(top = 8.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 s.fans?.let { f -> ListTile("Fans to follow", "Fans to follow, ${f.line}", listOf(f.line), f.covers, null, onFans, {}, Modifier.weight(1f)) } ?: Spacer(Modifier.weight(1f))
-                RadioTile(Modifier.weight(1f))
+                RadioTile(Modifier.weight(1f), s.radio, onRadio)
             }
         }
         item {
@@ -249,15 +252,18 @@ private fun ListTile(name: String, spoken: String, lines: List<String>, covers: 
 
 /** Radio is still to come: a list tile's frame with a large dashed wave where the covers go, nothing to press. */
 @Composable
-private fun RadioTile(modifier: Modifier) {
-    Column(modifier.fillMaxHeight().clip(rad("row")).background(Tide.surface1).semantics(mergeDescendants = true) { contentDescription = "Radio, warming up" }.padding(12.dp)) {
+private fun RadioTile(modifier: Modifier, live: Boolean, onClick: () -> Unit) {
+    // Spec 032 AC-1: connected, it opens Radio; not connected, it says so and has nothing to press.
+    val line = if (live) "your scenes" else "not connected"
+    Column(modifier.fillMaxHeight().clip(rad("row")).background(Tide.surface1).then(if (live) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+        .semantics(mergeDescendants = true) { contentDescription = "Radio, $line" }.padding(12.dp)) {
         Canvas(Modifier.fillMaxWidth().aspectRatio(1.56f / 1.18f).padding(horizontal = 8.dp)) {
             val wave = Path().apply { moveTo(0f, size.height / 2); var x = 0f; val q = size.width / 6; var up = true
                 while (x < size.width - 1) { quadraticTo(x + q / 2, if (up) size.height * 0.2f else size.height * 0.8f, x + q, size.height / 2); x += q; up = !up } }
-            drawPath(wave, Tide.textDisabled, style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))))
+            drawPath(wave, if (live) Tide.accent else Tide.textDisabled, style = Stroke(2.dp.toPx(), pathEffect = if (live) null else PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))))
         }
-        Text("Radio", style = t("rowTitle"), color = Tide.textMuted, modifier = Modifier.padding(top = 8.dp))
-        Text("warming up", style = t("count"), color = Tide.textDisabled)
+        Text("Radio", style = t("rowTitle"), color = if (live) Tide.text else Tide.textMuted, modifier = Modifier.padding(top = 8.dp))
+        Text(line.replaceFirstChar { it.uppercase() }, style = t("count"), color = if (live) Tide.textMuted else Tide.textDisabled)
     }
 }
 

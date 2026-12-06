@@ -1,0 +1,69 @@
+package dev.bandpass.feed
+
+import dev.bandpass.data.RecRow
+import kotlin.random.Random
+
+/** Spec 032: one named scene of the atlas, as GET /scenes/names gives it. [tier] 1: one label, one artist or a catch-all. */
+data class SceneEntry(val id: Long, val name: String, val sentence: String, val aliases: List<String>, val tier: Int, val size: Long) {
+    internal val named = Scenes.words("$name ${aliases.joinToString(" ")}")
+    internal val told = Scenes.words(sentence)
+}
+data class SceneIndex(val builtAt: Long, val scenes: List<SceneEntry>)
+/** One of the fan's own scenes, the night's cut (GET /scenes v2): [count] of their albums sit there. */
+data class MyScene(val id: Long, val name: String, val count: Int)
+data class SceneHit(val id: Long, val name: String, val sentence: String, val mine: Boolean, val count: Int = 0)
+/** A scene's radio list in the server's order, most bought first. */
+data class SceneRadio(val id: Long, val name: String, val rows: List<RecRow>)
+
+object Scenes {
+    const val MAX = 50
+    const val PLAY = 200
+    private val SPLIT = Regex("[^a-z0-9]+")
+
+    fun words(s: String): List<String> = s.lowercase().split(SPLIT).filter { it.isNotEmpty() }
+
+    /**
+     * AC-2 to AC-4: with no words, the fan's own scenes in the night's order. Otherwise every query word must start some word
+     * of the scene's name, sentence or search words, in any order; the fan's own first, then name-or-alias matches before
+     * sentence-only ones, then ordinary before one-label and catch-all scenes, then the larger; at most [MAX].
+     */
+    fun search(index: List<SceneEntry>, mine: List<MyScene>, query: String): List<SceneHit> {
+        val q = words(query)
+        val byId = index.associateBy { it.id }
+        fun matches(of: List<String>) = q.all { w -> of.any { it.startsWith(w) } }
+        val own = mine.filter { m -> q.isEmpty() || matches(byId[m.id]?.let { it.named + it.told + words(m.name) } ?: words(m.name)) }
+            .map { SceneHit(it.id, it.name, byId[it.id]?.sentence.orEmpty(), true, it.count) }
+        if (q.isEmpty()) return own.take(MAX)
+        val ownIds = mine.mapTo(HashSet()) { it.id }
+        val others = index.filter { it.id !in ownIds }.mapNotNull { e -> when { matches(e.named) -> e to 0; matches(e.named + e.told) -> e to 1; else -> null } }
+            .sortedWith(compareBy({ it.second }, { it.first.tier }, { -it.first.size }, { it.first.id }))
+            .map { (e) -> SceneHit(e.id, e.name, e.sentence, false) }
+        return (own + others).take(MAX)
+    }
+
+    const val NOT_YET = "Scenes are being built. They arrive after the next night."
+    const val NONE_OWN = "Your own scenes arrive after the night that reads your purchases. Search finds every scene."
+    const val AWAY = "The server did not answer."
+    const val NOTHING = "Nothing in this scene to play."
+
+    /** AC-9: the Radio screen's one line. [atlas]: false when the server has none, null while not known. */
+    fun line(atlas: Boolean?, mine: List<MyScene>?, query: String, hits: Int): String? = when {
+        atlas == false -> NOT_YET
+        atlas == null -> null
+        words(query).isNotEmpty() -> if (hits == 0) "No scene matches “${query.trim()}”" else null
+        mine.isNullOrEmpty() -> NONE_OWN
+        else -> null
+    }
+
+    /** AC-7, AC-9: a scene's list as the list screen stands it. [list]: null while asked; [drawable]: its rows that can play. */
+    fun standing(list: SceneRadio?, failed: Boolean, sentence: String, drawable: Int): RecStanding = when {
+        failed -> RecStanding(AWAY, list = drawable > 0, retry = true)
+        list == null -> RecStanding(null, list = false)
+        drawable == 0 -> RecStanding(NOTHING, list = false)
+        else -> RecStanding(sentence.ifEmpty { null }, list = true)
+    }
+
+    /** AC-6: what Play on a scene plays: rows that can play, none in Not for me, shuffled, at most [PLAY]. Owned stay in. */
+    fun playable(rows: List<RecRow>, hidden: Set<String>, random: Random = Random): List<RecRow> =
+        rows.filter { it.drawable && it.key !in hidden }.shuffled(random).take(PLAY)
+}

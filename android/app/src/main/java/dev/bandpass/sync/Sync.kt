@@ -6,6 +6,10 @@ import dev.bandpass.data.Playlist
 import dev.bandpass.data.PlaylistTrack
 import dev.bandpass.data.QueuedAction
 import dev.bandpass.data.RecRow
+import dev.bandpass.feed.MyScene
+import dev.bandpass.feed.SceneEntry
+import dev.bandpass.feed.SceneIndex
+import dev.bandpass.feed.SceneRadio
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -302,6 +306,52 @@ object Wire {
         })
     }.getOrNull()
 
+    // ---- spec 032: scene radio. The index and the fan's own scenes are reads; the radio is asked by a scene id in the body. ----
+    private const val MAX_SCENES = 5_000
+    /** A string field of a scene's: cleaned and cut, or null when it is not a string. */
+    private fun said(e: JsonElement?): String? = (e as? JsonPrimitive)?.takeIf { it.isString }?.content?.let { words(it, TEXT) }
+
+    /** The atlas's search index (server/scenes.mjs names()), or null for another shape; an entry of another shape is left out. */
+    fun sceneNames(text: String): SceneIndex? = runCatching {
+        val o = Json.parseToJsonElement(text).jsonObject
+        val builtAt = whole(o["built_at"]) ?: return null
+        val raw = (o["scenes"] as? JsonArray)?.takeIf { it.size <= MAX_SCENES } ?: return null
+        SceneIndex(builtAt, raw.mapNotNull { e ->
+            val x = e as? JsonObject ?: return@mapNotNull null
+            val aliases = (x["aliases"] as? JsonArray)?.map { said(it) ?: return@mapNotNull null } ?: return@mapNotNull null
+            SceneEntry(number(x["id"])?.takeIf { it > 0 } ?: return@mapNotNull null, said(x["name"])?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null,
+                said(x["sentence"]) ?: return@mapNotNull null, aliases, whole(x["tier"])?.takeIf { it <= 1 }?.toInt() ?: return@mapNotNull null, whole(x["size"]) ?: return@mapNotNull null)
+        }.distinctBy { it.id })
+    }.getOrNull()
+
+    /** The fan's own scenes (GET /scenes, version 2), in the night's order, or null for another shape. */
+    fun sceneMine(text: String): List<MyScene>? = runCatching {
+        val o = Json.parseToJsonElement(text).jsonObject
+        if (number(o["v"]) != 2L) return null
+        (o["nodes"] as? JsonArray)?.takeIf { it.size <= MAX_SCENES }?.mapNotNull { e ->
+            val x = e as? JsonObject ?: return@mapNotNull null
+            MyScene(whole(x["id"]) ?: return@mapNotNull null, said(x["name"])?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null, whole(x["count"])?.takeIf { it <= COUNT_MAX }?.toInt() ?: return@mapNotNull null)
+        }?.distinctBy { it.id }
+    }.getOrNull()
+
+    /** A scene's radio (server/scenes.mjs radio()) as list rows in its order, or null for another shape. A row of another shape is left out. */
+    fun sceneRadio(text: String): SceneRadio? = runCatching {
+        val o = Json.parseToJsonElement(text).jsonObject
+        val id = whole(o["id"]) ?: return null
+        val raw = (o["albums"] as? JsonArray)?.takeIf { it.size <= dev.bandpass.feed.Scenes.PLAY } ?: return null
+        val rows = raw.mapNotNull { e ->
+            val x = e as? JsonObject ?: return@mapNotNull null
+            val key = text(x["key"])?.takeIf(KEY::matches) ?: return@mapNotNull null
+            val item = key.drop(1).toLong()
+            // Absent, or a positive whole number: anything else is another shape. 0 stands for absent.
+            val opt = { name: String -> x[name].let { if (it == null) 0L else number(it)?.takeIf { n -> n > 0 } } }
+            val track = opt("track") ?: return@mapNotNull null
+            RecRow(0, if (key[0] == 'a') item else 0, opt("band") ?: return@mapNotNull null, said(x["title"])?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null,
+                x["artist"]?.let { said(it) ?: return@mapNotNull null }.orEmpty(), opt("art") ?: return@mapNotNull null, if (track == 0L && key[0] == 't') item else track, "", false)
+        }.distinctBy { it.key }
+        SceneRadio(id, said(o["name"]).orEmpty(), rows.mapIndexed { i, r -> r.copy(rank = i + 1) })
+    }.getOrNull()
+
     /** The plays answer: how many were new to the server. */
     fun stored(text: String): Long? = runCatching { whole(Json.parseToJsonElement(text).jsonObject["stored"]) }.getOrNull()
 
@@ -322,6 +372,12 @@ data class RecsPage(val builtAt: Long, val rows: List<RecRow>, val fans: List<Fa
 /** A fan to follow (spec 030 AC-3): who, and why in two numbers: how many of the person's albums they bought first, and how many a year they buy. */
 data class FanPick(val fanId: Long, val username: String, val name: String, val before: Int, val perYear: Int, val imageId: Long = 0, val bought: Int = 0)
 /** What the server said about the list: a new one with its tag, the one the phone holds, or none for this fan. */
+/** Spec 032: a read asked with the kept copy's tag. */
+sealed interface Tagged<out T> {
+    data class Fresh<T>(val tag: String, val value: T) : Tagged<T>
+    data object Same : Tagged<Nothing>
+    data object None : Tagged<Nothing>
+}
 sealed interface RecsAnswer {
     data class Fresh(val tag: String, val page: RecsPage) : RecsAnswer
     data object Same : RecsAnswer
@@ -390,6 +446,12 @@ interface Server {
     suspend fun like(token: String, seeds: List<Pair<String, Long>>, buyers: List<Long>): Liked = Liked.Away
     /** Spec 026: this fan's scores for [keys] (item keys, 2,000 at most). */
     suspend fun taste(token: String, keys: List<String>): Tasted = Tasted.Away
+    /** Spec 032: the atlas's search index, asked with the kept copy's [tag]. */
+    suspend fun sceneNames(token: String, tag: String): Answer<Tagged<SceneIndex>> = Answer.Unreachable
+    /** Spec 032: the fan's own scenes. */
+    suspend fun sceneMine(token: String): Answer<Tagged<List<MyScene>>> = Answer.Unreachable
+    /** Spec 032: a scene's radio list. */
+    suspend fun sceneRadio(token: String, id: Long): Answer<SceneRadio> = Answer.Unreachable
 }
 
 /** The server over HTTPS. No cookie store is attached to these connections, and a redirect is not followed. */
@@ -451,6 +513,40 @@ class HttpServer(private val base: String) : Server {
         }
     }
 
+    override suspend fun sceneNames(token: String, tag: String) = got(token, "/scenes/names", tag, SCENES_BYTES) { Wire.sceneNames(it) }
+    override suspend fun sceneMine(token: String) = got(token, "/scenes", "", RECS_BYTES) { Wire.sceneMine(it) }
+    override suspend fun sceneRadio(token: String, id: Long): Answer<SceneRadio> = asked(token, "/scenes/radio", "{\"id\":$id}").let { (status, text) ->
+        when (status) {
+            200 -> text?.let { Wire.sceneRadio(it) }?.let { Answer.Ok(it) } ?: Answer.Unreachable
+            401 -> Answer.Refused
+            404 -> Answer.Ok(SceneRadio(id, "", emptyList()))
+            else -> Answer.Unreachable
+        }
+    }
+
+    /** Spec 032: a read asked with the kept copy's [tag] (as [recs]): the copy stands on a 304, there is none on a 404. */
+    private suspend fun <T : Any> got(token: String, path: String, tag: String, max: Int, read: (String) -> T?): Answer<Tagged<T>> = withContext(Dispatchers.IO) {
+        try {
+            val c = URL(base + path).openConnection() as HttpURLConnection
+            try {
+                c.instanceFollowRedirects = false; c.useCaches = false
+                c.connectTimeout = TIMEOUT_MS; c.readTimeout = TIMEOUT_MS
+                c.setRequestProperty("Authorization", "Bearer $token")
+                if (tag.isNotEmpty()) c.setRequestProperty("If-None-Match", tag)
+                when (c.responseCode) {
+                    401 -> Answer.Refused
+                    304 -> Answer.Ok(Tagged.Same)
+                    404 -> Answer.Ok(Tagged.None)
+                    200 -> {
+                        val bytes = c.inputStream.use { it.readNBytes(max + 1) }
+                        (if (bytes.size <= max) read(String(bytes)) else null)?.let { Answer.Ok(Tagged.Fresh(c.getHeaderField("ETag").orEmpty(), it)) } ?: Answer.Unreachable
+                    }
+                    else -> Answer.Unreachable
+                }
+            } finally { c.disconnect() }
+        } catch (e: IOException) { Answer.Unreachable } catch (e: SecurityException) { Answer.Unreachable }
+    }
+
     /**
      * An ask the person pressed for (020, 026): a POST, so every id travels in the body (020 AC-7); the same connection rules
      * as [call]. Five seconds to connect and five between bytes: the server refuses by itself after four, so its word arrives
@@ -490,7 +586,7 @@ class HttpServer(private val base: String) : Server {
     }
 
     companion object {
-        private const val TIMEOUT_MS = 20_000; private const val MAX_BYTES = 8_000_000; private const val RECS_BYTES = 1_000_000; private const val LIKE_MS = 5_000
+        private const val TIMEOUT_MS = 20_000; private const val MAX_BYTES = 8_000_000; private const val RECS_BYTES = 1_000_000; private const val SCENES_BYTES = 2_000_000; private const val LIKE_MS = 5_000
         private val TAG = Regex("[\\x21-\\x7E]{1,200}")
         /** The list's tag as it may be sent back in a header: printable, short, or none at all. */
         fun tag(header: String?): String = header?.takeIf(TAG::matches).orEmpty()
@@ -644,6 +740,17 @@ class HeardSync(
         val r = s.taste(token, keys)
         if (r == Tasted.Refused) lock.withLock { quiet = true; store.state()?.let { store.save(it.copy(error = SyncState.REFUSED)) } }
         return if (store.state()?.fanId == state.fanId) r else Tasted.Refused
+    }
+
+    /** Spec 032: a scenes read or ask on the person's press, with [like]'s standing. */
+    suspend fun <T> scenes(ask: suspend (Server, String) -> Answer<T>): Answer<T> {
+        val s = server ?: return Answer.Refused
+        val state = store.state() ?: return Answer.Refused
+        if (quiet || state.error == SyncState.REFUSED || state.error == SyncState.OTHER) return Answer.Refused
+        val token = store.token() ?: return Answer.Refused
+        val r = ask(s, token)
+        if (r == Answer.Refused) lock.withLock { quiet = true; store.state()?.let { store.save(it.copy(error = SyncState.REFUSED)) } }
+        return if (store.state()?.fanId == state.fanId) r else Answer.Refused
     }
 
     /** One sync, never two at once, and at most one a minute. [fan]: the fan logged in to Bandcamp on this phone, when known. */

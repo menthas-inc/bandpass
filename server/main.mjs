@@ -181,6 +181,14 @@ export const ROUTES = [
   { method: "GET", path: "/night", auth: "upload", run: (ctx) => nightReport(ctx) },
   { method: "GET", path: "/recs", auth: "fan", metered: true, run: (ctx, _, __, fanId, req) => fanFile(ctx, "recs", fanId, req) },
   { method: "GET", path: "/scenes", auth: "fan", metered: true, run: (ctx, _, __, fanId, req) => fanFile(ctx, "scenes", fanId, req) },
+  // Spec 032: the atlas's search index, the same for every fan; the phone searches it itself, so nothing typed is sent.
+  { method: "GET", path: "/scenes/names", auth: "fan", metered: true, run: ({ atlas }, _, note, __, req) => {
+    if (!atlas) throw new HttpError(404, "none");
+    const out = atlas.names(), etag = `"${out.built_at}"`;
+    if (req.headers["if-none-match"] === etag) return new Raw(304, { ETag: etag });
+    note(`scenes=${out.scenes.length}`);
+    return new Raw(200, { "Content-Type": "application/json; charset=utf-8", ETag: etag }, JSON.stringify(out));
+  } },
   { method: "POST", path: "/crawl/responses", auth: "upload", limit: MAX_UPLOAD, run: ({ archive }, body, note) => {
     if (!body || !Array.isArray(body.rows)) throw new HttpError(400, "rows");
     note(`rows=${body.rows.length}`);

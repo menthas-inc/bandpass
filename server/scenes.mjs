@@ -59,7 +59,7 @@ class AtlasNight {
       for (const [id, nm] of names) {
         if (nm.flags.includes("not-a-scene")) continue;
         const words = new Set(`${nm.name} ${nm.sentence} ${nm.aliases.join(" ")}`.toLowerCase().match(WORD) ?? []);
-        this.index.push({ id, name: nm.name, sentence: nm.sentence, level: node.get(id)?.level ?? 0, words, tier: nm.flags.includes("blob") || nm.flags.includes("catchall") ? 1 : 0, size: node.get(id)?.size ?? 0 });
+        this.index.push({ id, name: nm.name, sentence: nm.sentence, aliases: nm.aliases, level: node.get(id)?.level ?? 0, words, tier: nm.flags.includes("blob") || nm.flags.includes("catchall") ? 1 : 0, size: node.get(id)?.size ?? 0 });
       }
     } catch (e) { this.db.close(); throw e; }
   }
@@ -80,7 +80,7 @@ class EntNight {
   constructor(file, ino) {
     this.ino = ino; this.users = 0; this.stale = false;
     this.db = new DatabaseSync(file, { readOnly: true });
-    try { this.db.exec("pragma trusted_schema = off; pragma cache_size = -4096"); this.q = this.db.prepare("select title, artist, art, track from ent where type = ? and item = ?"); }
+    try { this.db.exec("pragma trusted_schema = off; pragma cache_size = -4096"); this.q = this.db.prepare("select title, artist, band, art, track from ent where type = ? and item = ?"); }
     catch (e) { this.db.close(); throw e; }
   }
 }
@@ -150,6 +150,12 @@ export class Atlas {
     return { built_at: n.builtAt, matches: hits.slice(0, RADIO_MAX).map((e) => ({ id: e.id, name: e.name, sentence: e.sentence, level: e.level })) };
   }
 
+  /** Spec 032: the search index whole, for a phone that searches on its own (nothing typed leaves it). */
+  names() {
+    const n = this.open();
+    return { built_at: n.builtAt, scenes: n.index.map((e) => ({ id: e.id, name: e.name, sentence: e.sentence, aliases: e.aliases, tier: e.tier, size: e.size })) };
+  }
+
   /** `nodeId`'s top 200 by buyers, each looked up live against `like/index.db`'s own `ent` table; a row with no card there is
    *  dropped, counted in `dropped`, not shown blank. `{ albums: [] }` for a node id the atlas does not have. */
   radio(nodeId) {
@@ -159,7 +165,7 @@ export class Atlas {
     for (const r of n.radioOf.all(nodeId, 200)) {
       const card = this.ents.card(r.album);
       if (!card) { dropped++; continue; }
-      albums.push({ key: keyOf(r.album), title: card.title, ...(card.artist !== null ? { artist: card.artist } : {}), ...(card.art !== null ? { art: card.art } : {}), ...(card.track !== null ? { track: card.track } : {}) });
+      albums.push({ key: keyOf(r.album), title: card.title, ...(card.artist !== null ? { artist: card.artist } : {}), ...(card.band !== null ? { band: card.band } : {}), ...(card.art !== null ? { art: card.art } : {}), ...(card.track !== null ? { track: card.track } : {}) });
     }
     return { built_at: n.builtAt, id: nodeId, name: named.name, dropped, albums };
   }

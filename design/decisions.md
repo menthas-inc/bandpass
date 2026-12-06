@@ -13,6 +13,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-12-06 · Home's Radio tile opens Radio: a scene search with the fan's own scenes shaded
+**Surface:** Android app (Home's Radio tile, a new Radio screen, a scene's list)
+**Was:** The Radio tile was a dashed wave reading "warming up", with nothing to press.
+**Is:** Connected, the tile's wave is solid in the accent, it reads "Your scenes" and opens Radio; not connected, the dashed wave stays and it reads "Not connected". Radio is the search pill (as Search's), the title, one state line, then scene rows: the name, its sentence in two lines at most, and Play. The fan's own scenes come first on `accentTint` with "N of your albums". A row opens the scene's list, which is the For you list screen under the scene's name, with the sentence as its note.
+**Why:** The person, 2026-12-06: "a search box to find the radio, partial match between words without order … with my genre radios up to and marked as my top (shaded bg?)". Spec 032.
+**Design system impact:** none: Tide's existing tokens (`surface1`, `accentTint`, `accent`, `textMuted`, `textDisabled`) and the search pill; no new component.
+
 ### 2026-12-05 · The contour map's lines take the playing cover's colour
 **Surface:** Android app (the background on every screen, the player and the queue)
 **Was:** The map's three line channels were always graphite (`map.lines`).
