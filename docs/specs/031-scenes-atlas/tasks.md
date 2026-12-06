@@ -47,7 +47,12 @@ test-first (QUAL-3): write the named test, watch it fail for the right reason, t
    against real data on the research volume; the draft's ≥3-neighbours/majority rule measured 44%, too low to be
    useful (well over half of genuinely new albums would sit unplaced another week with data in hand to place
    them). "2 of the nearest 5 agree" measured 83% on the same data and is what `place()` implements — the
-   starting test above already describes the swapped-in rule, not the draft's.
+   starting test above already describes the swapped-in rule, not the draft's. A held-out accuracy check against
+   the real production tree followed (`impl-spec.md`, "Hit rate is not accuracy"): 79.75% hit rate, 84.5% sub-leaf
+   accuracy, 89.0% coarse-leaf accuracy — hit rate alone had not said whether a placement was the *right* one. That
+   check also caught `_vote()` taking the nearest 5 neighbours of any kind and only then filtering to frozen,
+   rather than the nearest 5 frozen as the starting test and the docstring both describe; fixed, with an explicit
+   nearest-wins tie-break for a 2-2 vote.
 
 7. **`ml/jobs/scenes2.py place()`, radio and names.** Starting test: given a fixture atlas with buyer counts,
    asserts `radio` holds `(node, rank, album, buyers)` only (no title/artist columns) for the top 200 by buyers per

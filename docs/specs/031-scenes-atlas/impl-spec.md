@@ -159,6 +159,25 @@ alone, a noisier signal for albums with few buyers), and nearly doubles the hit 
 only" rule, the same `vectors.db` `near` table. Feature-spec's "Weekly placement of new albums" bullet and AC-7
 updated to match.
 
+**Hit rate is not accuracy — a second, held-out check on the real production tree, 2026-12-06.** The check above
+answers only "does it place at all"; it says nothing about whether the placement is *right*. Holding out 2,000
+already-frozen-placed albums from the production tree itself (`scenes2/runs/v23/ee592b54f0f0`, the shipping
+`both-b` arm — not the `both-30a` stand-in above), masking each out of the frozen pool, and running today's fixed
+`_vote()` over `graph-near-b` to see whether it recovers the album's own true placement:
+
+| rule | cleared (of 2,000) | hit rate | sub-leaf accuracy | coarse-leaf accuracy |
+| --- | --- | --- | --- | --- |
+| 2 of the nearest 5 frozen-placed agree (shipping) | 1,595 | 79.75% | 84.5% | 89.0% |
+| the single nearest frozen-placed neighbour's sub-leaf | 2,000 | 100% | 64.6% | 72.7% |
+
+Both land well above the ~60% floor. The single-nearest fallback's 100% hit rate comes at a real accuracy cost —
+roughly 20 points lower on the exact sub-leaf — confirming the earlier call to ship "2 of 5 agree" over it: real
+agreement, not one neighbour's embedding alone. This check ran against the fix to `_vote()` itself: the shipped
+`neighbours(row[0], limit=TOP_N)` took the nearest 5 neighbours of *any* kind and only then filtered to frozen,
+which could silently starve the vote of real frozen neighbours sitting just past the first 5; `_vote()` now scans
+outward and keeps the first `TOP_N` that are themselves frozen, and a 2-2 tie goes to the leaf whose own nearest
+frozen voter ranks closest (not dict order). No further tuning from this number, per the standing instruction.
+
 ### Names (landed 2026-12-05: `ee592b54f0f0.json`, 1,389 entries)
 
 One entry a node id (string key): `{name, sentence, aliases: [...], flags: [...], parent, level, albums, fans}`,
