@@ -299,3 +299,55 @@ def show_branches(build: str, graph: str, k: int, leaves: int, tree: str, sample
 def first(build: str, sample: str = "a"):
     """One arm, read back whole before a round is launched (QUEUE task 7)."""
     print(json.dumps(arm.remote(ROUND_A[0], build, sample), indent=1))
+
+
+@app.function(image=image, volumes={VOL: vol, "/keep": keep}, cpu=4, memory=(32_768, 98_304), timeout=3 * 3600)
+def atlas_dump(build: str, cfg: dict, release: str, least: int = 3) -> dict:
+    """Every node worth a name, summarised (atlas.py): each leaf, and any node at least `least` fans' cuts land on (both
+    samples and the person, cut by the arm's own rule). Kept on the volume under scenes2/names/<key>.dump.json."""
+    import sys
+    import numpy as np, pandas as pd
+    sys.path[:0] = ["/app/scenes2", "/app/dataset"]
+    from keys import key
+    from like_index import named
+    from cut import Tree, cut_share
+    from atlas import under, summarise
+    vol.reload()
+    k = key(cfg, "a"); d, r = f"{VOL}/scenes2/data/{build}", f"{VOL}/scenes2/runs/{build}/{k}"
+    t = np.load(f"{r}/tree.npz"); parent, leaf = t["parent"], t["leaf"]; F = int(leaf.max()) + 1
+    al = np.load(f"{d}/albums.npz"); ids = al["id"]
+    T = Tree(parent, np.bincount(leaf[leaf >= 0], minlength=F))
+    on = lambda rows: leaf[rows][leaf[rows] >= 0]
+    fans = np.zeros(len(parent), np.int64); mine = set()
+    for s in ("a", "b"):
+        z = np.load(f"{d}/fans-{s}.npz")
+        for i in range(len(z["hist_ptr"]) - 1):
+            h = on(np.concatenate([z["hist"][z["hist_ptr"][i]:z["hist_ptr"][i + 1]], z["fut"][z["fut_ptr"][i]:z["fut_ptr"][i + 1]]]))
+            if len(h): fans[cut_share(T, np.bincount(h, minlength=F), k=cfg.get("cut", 10), share=cfg.get("share", 0.3))] += 1
+        if s == "a": mine = set(cut_share(T, np.bincount(on(z["person"]), minlength=F), k=cfg.get("cut", 10), share=cfg.get("share", 0.3)))
+    coarse = sorted(set((parent[:F]).tolist()))
+    pick = sorted(set(coarse) | set(np.flatnonzero(fans >= least).tolist()) | mine)
+    level = lambda n: "sub" if n < F else "leaf" if n in set(coarse) else "upper"
+    print(f"{len(pick):,} nodes: " + ", ".join(f"{lv} {sum(level(n) == lv for n in pick):,}" for lv in ("sub", "leaf", "upper")), flush=True)
+    W = named("/keep", "words", "album_id", ids[ids > 0]).set_index("album_id")
+    S = named("/keep", "singles", "track_id", -ids[ids < 0]).set_index("track_id")
+    artist = np.array([(W.artist.get(x) if x > 0 else S.artist.get(-x)) or "" for x in ids], dtype=object)
+    title = np.array([(W.title.get(x) if x > 0 else S.title.get(-x)) or "" for x in ids], dtype=object)
+    G = pd.read_parquet(f"/keep/dataset/{release}/tables/tags.parquet", columns=["item_type", "item_id", "tag", "is_loc"])
+    G = G[(G.item_type == "a") & G.item_id.notna()].drop_duplicates(["item_id", "tag"])
+    row = pd.Series(np.arange(len(ids)), index=ids); G = G[G.item_id.astype("int64").isin(row.index)]
+    tags = list(zip(row[G.item_id.astype("int64")].to_numpy().tolist(), G.tag.astype(str).tolist(), G.is_loc.astype(bool).tolist()))
+    out = summarise(under(parent, F), leaf, al["buyers"], artist, title, tags, top=10, albums=6, nodes=pick)
+    for n in pick: out[n].update({"level": level(n), "parent": int(parent[n]), "fans": int(fans[n]), "person": n in mine})
+    import os
+    os.makedirs(f"{VOL}/scenes2/names", exist_ok=True)
+    json.dump({str(n): v for n, v in out.items()}, open(f"{VOL}/scenes2/names/{k}.dump.json", "w")); vol.commit()
+    return {"key": k, "F": F, "nodes": {str(n): v for n, v in out.items()}}
+
+
+@app.local_entrypoint()
+def dump_atlas(build: str, graph: str, k: int, leaves: int, tree: str, release: str = "v23", cut: int = 10, extra: str = "", least: int = 3):
+    r = atlas_dump.remote(build, arm_cfg(graph, k, leaves, tree, cut, extra), release, least)
+    p = HERE / "review" / "sets" / f"atlas-{r['key']}.dump.json"; p.write_text(json.dumps(r["nodes"]))
+    lv = [v["level"] for v in r["nodes"].values()]
+    print(p, len(lv), {x: lv.count(x) for x in set(lv)})
