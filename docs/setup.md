@@ -55,6 +55,8 @@ It runs on Railway as one service built from `server/Dockerfile`, with a volume 
 | `BANDPASS_R2_ENDPOINT`, `BANDPASS_R2_ID`, `BANDPASS_R2_PASS` | An R2 token with read and write on the three buckets below. All three or none |
 | `BANDPASS_R2_ARCHIVE`, `BANDPASS_R2_WORK`, `BANDPASS_R2_RELEASES` | Bucket names, if not `bandpass-archive`, `bandpass-work`, `bandpass-releases` |
 | `BANDPASS_JOBS` | `serve` to ask the night jobs for lists and serve what they make; anything else leaves them off |
+| `BANDPASS_OPS_PASSWORD`, `BANDPASS_OPS_SECRET` | The operator's page at `/ops`: the hash of its one password (`node server/ops.mjs hash` reads the password from stdin) and the secret that signs its cookie. Without them there is no page |
+| `BANDPASS_CRAWL`, `BANDPASS_WORKER_KEY` | `on` and the crawl worker's own key to hold the research crawl's queue on the server (see the research crawler below). Off by default |
 
 ### Add a fan
 
@@ -78,10 +80,11 @@ A token is printed once and stored only as a hash. Run these in a shell on the c
 The recommendations are rebuilt every night by jobs on [Modal](https://modal.com), reading a copy of the crawl's archive in Cloudflare R2:
 
 1. **A dataset release:** the purchase graph (fans, albums, dated purchases) cut from the archive, versioned, with a data card.
-2. **Candidates** for each listed fan from the co-purchase walk (RP3β), EASE and new releases.
-3. **The ranker:** a LightGBM LambdaRank model over the candidates' features, retrained weekly and served only if it beats the baseline on validation fans.
-4. **Scenes:** each fan's mix over co-purchase communities at three scales.
-5. **The Like this index**, walked by the server when someone asks for albums like one.
+2. **Candidates** for each listed fan from the candidate model (`ml/cg/`, a transformer over the fan's purchases, retrained on Saturdays on a GPU), the co-purchase walk (RP3β), EASE and new releases.
+3. **The ranker:** a LightGBM LambdaRank model over the candidates' features (`ml/local/recs2.py`), refit on Sundays on five kept tables and replacing the served one unless it is worse.
+4. **The vectors** (`vectors.db`): every fan's and album's vector and each album's hundred nearest. The server answers Your taste (`POST /taste`) and Nearby albums from them.
+5. **Fans to follow** (`ml/local/follow.py`): a gradient-boosted scorer picks 200 fans who bought what the fan buys before they did, written beside the fan's list.
+6. **Scenes** and **the Like this index**, walked by the server when someone asks for albums like one.
 
 The server asks for a night, takes back only what it asked for, and serves each fan their own lists. The models and how they were chosen are in [`ml/research/FINDINGS.md`](../ml/research/FINDINGS.md).
 
@@ -99,7 +102,8 @@ The server seals a new archive file a minute after it is whole, reads every file
 
 ```bash
 pip install modal && modal setup
-modal deploy ml/jobs/app.py                                   # both jobs on their clocks
+JOBS_RECS=2 JOBS_TRACKS=1 modal deploy ml/jobs/app.py         # the jobs on their clocks, on the current ranker's path
+                                                              # (JOBS_RANKER=base with it: the ranker without the candidate model)
 modal run ml/jobs/app.py --job night --memory 65536 --cpu 8   # one by hand
 ```
 
@@ -113,9 +117,9 @@ The research rounds train and evaluate new models on the same purchase graph, of
 
 With that understood, this is how the pieces fit:
 
-- **The crawl service** (`ml/crawler/server.mjs`) holds the queue and an adaptive rate (one call a second to start, halved and paused on any sign of trouble), keeps every answer raw in `ml/data/crawl.db`, and serves a dashboard at <http://127.0.0.1:8787>. It never calls the site itself.
-- **The research fetcher** is part of the extension's development build. In a separate Chrome profile, turned on in the options page, the worker asks the service for the next job and an open tab makes the call, as a browser. Anything that is not a browser gets a challenge page.
-- **The uploader** sends the answers to the server in batches when `BANDPASS_SERVER` and `BANDPASS_UPLOAD_KEY` are set in the environment or in `~/.config/bandpass/upload.env` (outside the repo; https only).
+- **The queue** is on the server (`server/crawl.mjs`): an adaptive rate (one call a second to start, halved and paused on any sign of trouble), a planner (`server/planner.mjs`) that reads the listed fans' buyer lists and then their co-buyers' pages, and every answer kept raw and sealed into the archive. The operator pauses, resumes and sets the speed on `/ops`. The server never calls the site itself.
+- **One worker** (`ml/crawler/worker/`) asks the queue for the next job and makes the call in a real, logged-out Chrome, as a browser does. Chrome runs alone in its own container with no key; the worker, with the key, runs in a second container beside it (`run.sh`, a cron watchdog). Stream URLs and anything the server refuses are stripped on the worker before an answer is sent.
+- **Named users** (`node ml/crawler/users.mjs add <username>`) are the fans the planner reads around first.
 - **Compute** for the research runs in a Docker image (`docker build -t bandpass-ml ml/docker`, then `ml/bin/py`).
 
-`ml/data` is a symlink to a folder outside the repo (`ln -s ~/bandpass-research-data ml/data`), so no `git clean` can reach the data. The full routine is in [ml/README.md](../ml/README.md), the research log in `ml/research/`. Tests: `node --test "ml/**/*.test.mjs"`.
+For research on a laptop, `ml/data` is a symlink to a folder outside the repo (`ln -s ~/bandpass-research-data ml/data`), so no `git clean` can reach the data; the dataset releases themselves are read from the jobs' volume or the releases bucket. The full routine is in [ml/README.md](../ml/README.md), the research log in `ml/research/`. Tests: `node --test "ml/**/*.test.mjs"`.

@@ -15,22 +15,25 @@ Bandcamp's own discovery is mostly editorial and social. The question here is ho
 - **The data.** A dataset built from public fan collections: about 330,000 fans, 37 million fan-album purchases and 2 million albums in the latest release, with purchase dates. Each nightly release is versioned, with its own data card.
 - **The methods.** Graph random walks over co-purchases (RP3β), linear autoencoders (EASE), matrix factorisation (iALS), LightGCN, co-purchase community detection at several scales ("scenes"), rank fusion, a two-stage learned ranker (LightGBM LambdaRank over candidate sources), and in the current round, neural retrieval models: embeddings for each album, its band, label and genre, combined per fan by a small transformer over their purchases and trained with sampled softmax.
 - **The evaluation.** Forward in time: every model is scored on what fans actually bought after a cutoff, never on a random holdout alone, with fan-bootstrap confidence intervals, pre-registered kill criteria, and a locked set of test fans. Part of the research is about the measuring itself: the protocol can reverse the order of two models, and one data bug outweighed every architecture choice.
-- **Some findings.** A learned ranker over several candidate sources more than doubles the best single list (recall@100 11.4 against 4.9). Attention over a fan's purchases beats a plain average of them as a candidate generator (recall@300 +0.9 points), and leaning away from popularity makes a source add more to the others. A fifth of what fans buy in a month did not exist at the start of the month, so there is a ceiling on what any model can reach without hearing of releases early.
+- **Some findings.** A learned ranker over several candidate sources more than doubles the best single list (recall@100 11.4 against 4.9), and adding the neural candidate model as one of its sources moved the served list from 9.16 to 12.10 on its first night, most of the gain on bands new to the fan. Attention over a fan's purchases beats a plain average of them as a candidate generator (recall@300 +0.9 points), and leaning away from popularity makes a source add more to the others. A fifth of what fans buy in a month did not exist at the start of the month, so there is a ceiling on what any model can reach without hearing of releases early. For "Like this", the co-purchase walk is best at what goes with a seed and the candidate model at which of those suit the fan; fused, they find half as much again as the walk alone.
 
 The research log is in [`ml/research/`](ml/research/): [`FINDINGS.md`](ml/research/FINDINGS.md) is what is known today, `README.md` is the routine every round follows, and each round has its own folder with specs, results and a leaderboard ([round 2](ml/research/v2-models/LEADERBOARD.md)).
 
 ### What runs in production
 
-- **Every night,** jobs on [Modal](https://modal.com) build a dataset release from the archive in Cloudflare R2, generate candidates from the walk, EASE and new releases, rank them with the learned ranker (served only if it beats the baseline on validation fans), score each fan's scenes, and build the index behind "Like this". The ranker retrains weekly.
+- **Every week,** the candidate model (the transformer over a fan's purchases) retrains on a GPU, and the ranker refits on kept tables, replacing the served one unless it is worse.
+- **Every night,** jobs on [Modal](https://modal.com) build a dataset release from the archive in Cloudflare R2, generate candidates from the candidate model, the walk, EASE and new releases, rank them with a LightGBM LambdaRank model, and write the fans' and albums' vectors with each album's hundred nearest. A second learned scorer picks fans worth following: the ones who bought what you buy a month or two before you. The night also builds the index behind "Like this".
+- **The vectors serve several features:** "Your taste" sorts any list (a collection, a wishlist, a band's page, discover, the feed) by the fan's own score, and "Nearby albums" is a second engine for Like this beside "Fans also bought".
 - **On the device,** earlier versions of the extension built a smaller graph of their own and ranked in the browser, fusing a learned ranker with the walk. The store release still does.
-- **In the apps,** "For you" is the nightly list, "Like this" ranks albums near the one you are on, and plays and skips are logged so the lists can be judged by what people listen to, not only by what they buy.
+- **In the apps,** "For you" is the nightly list, "Like this" ranks albums near the one you are on, in three orders (the list's own, blended, your taste), and plays and skips are logged with the list and engine they came from, so the lists can be judged by what people listen to, not only by what they buy.
 
 ## What the apps do
 
 - **A player that survives navigation.** Every Bandcamp page is a full page load, so the extension keeps the audio in an offscreen document owned by its worker. The bar at the bottom of the page is a projection of that state and reattaches on every load.
 - **A feed you can filter.** A rail in the left gutter filters and orders the feed (unheard only, bought by fans you follow, purchase order, either direction), with marks on the art for what you have heard.
 - **The wishlist treatment everywhere.** Tracks, play, cart and heart on your wishlist, on any fan's collection, and on a band's or a label's own page.
-- **For you, Like this and playlists on the phone.** The Android app plays the nightly recommendations, shares a heard record and playlists with the browser, and takes "Like this" from any Bandcamp link shared to it.
+- **For you, Like this and playlists on the phone.** The Android app plays the nightly recommendations, shares a heard record and playlists with the browser, takes "Like this" from any Bandcamp link shared to it, and opens a tapped Bandcamp link in the app.
+- **Fans to follow.** The phone's Home lists the fans the night picked for you, five at a time with their photos. Each opens as a feed of their purchases, downloaded whole on the first open and kept on the device for a week, with the same orders and filters as every other list (Random included, and a filter for what they keep private).
 
 ## How it is built
 
@@ -38,10 +41,10 @@ The research log is in [`ml/research/`](ml/research/): [`FINDINGS.md`](ml/resear
 | --- | --- | --- |
 | Chrome extension | TypeScript, Preact, [WXT](https://wxt.dev), Manifest V3 | `entrypoints/`, `src/` |
 | Android app | Kotlin, Media3 | `android/` |
-| Server | Node 22 alone (`node:http`, `node:sqlite`), one container with a volume | `server/` |
-| ML pipeline | Python on Modal: dataset releases, candidates, the ranker, scenes, the Like this index | `ml/jobs/`, `ml/local/`, `ml/dataset/` |
+| Server | Node 22 alone (`node:http`, `node:sqlite`), one container with a volume; it also holds the research crawl's queue and planner, and an operator's page at `/ops` | `server/` |
+| ML pipeline | Python on Modal: dataset releases, the candidate model, the ranker, the vectors, fans to follow, the Like this index | `ml/jobs/`, `ml/cg/`, `ml/local/`, `ml/dataset/` |
 | Research | The training and evaluation harness, and the log of every round | `ml/research/`, `ml/lib/` |
-| Data collection | A rate-limited research crawler (see the notice below) | `ml/crawler/` |
+| Data collection | A rate-limited research crawler: a queue on the server and one worker (see the notice below) | `ml/crawler/`, `server/crawl.mjs` |
 | Host adapters | The only code that knows Bandcamp's markup and endpoints, each with fixture tests | `src/host/` |
 | Design system | Tokens and kit components, styled inline and mounted in shadow roots so the host's CSS cannot reach them | `.claude/skills/bandpass-design/` |
 
