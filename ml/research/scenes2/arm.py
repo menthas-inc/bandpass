@@ -144,8 +144,8 @@ def run(cfg, data, out, sample="a", rules=None) -> dict:
             hist = np.bincount(on(fz["hist"][fz["hist_ptr"][i]:fz["hist_ptr"][i + 1]]), minlength=L)
             fut = on(fz["fut"][fz["fut_ptr"][i]:fz["fut_ptr"][i + 1]])
             if not len(fut) or not hist.sum(): continue
-            nodes = cut(tree, hist); sizes.append(len(nodes)); lifts.append(lift(tree, nodes, hist, fut))
-        ph = np.bincount(on(fz["person"]), minlength=L); pn = cut(tree, ph)
+            nodes = cut(tree, hist, k=cfg.get("cut", 10)); sizes.append(len(nodes)); lifts.append(lift(tree, nodes, hist, fut))
+        ph = np.bincount(on(fz["person"]), minlength=L); pn = cut(tree, ph, k=cfg.get("cut", 10))
         size = np.bincount(leaf[placed])
         stats = {"cfg": cfg, "sample": sample, "leaves": int((size >= TINY).sum()), "tiny": int((size < TINY).sum()), "unplaced": int((~placed).sum()),
                  "nodes": int(len(parent)), "largest": largest_share(leaf[placed]), "blobs": blob_albums(leaf[placed], al["band"][placed]),

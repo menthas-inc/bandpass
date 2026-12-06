@@ -229,19 +229,19 @@ def describe(build: str, cfg: dict, sample: str, release: str) -> list:
 
 
 @app.local_entrypoint()
-def describe_set(build: str, graph: str, k: int, leaves: int, tree: str, release: str = "v23", sample: str = "a"):
-    name = f"{graph}{k}-{leaves}-{tree}"
-    out = describe.remote(build, {"graph": graph, "k": k, "leaves": leaves, "tree": tree}, sample, release)
+def describe_set(build: str, graph: str, k: int, leaves: int, tree: str, release: str = "v23", sample: str = "a", cut: int = 10):
+    cfg = arm_cfg(graph, k, leaves, tree, cut); name = set_name(cfg)
+    out = describe.remote(build, cfg, sample, release)
     p = HERE / "review" / "sets" / f"{name}.describe"; p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(out, indent=1)); print(p, [(c["node"], c["albums"], c["person"], c["artists"][:3]) for c in out])
 
 
 @app.local_entrypoint()
-def review_set(build: str, graph: str, k: int, leaves: int, tree: str, sample: str = "a", name: str = "", intrusion: bool = True):
+def review_set(build: str, graph: str, k: int, leaves: int, tree: str, sample: str = "a", name: str = "", intrusion: bool = True, cut: int = 10):
     """With <name>.names (node -> label, desc) and <name>.describe beside the set, each screen carries its name, its
     sentence and its tags over their base rate, to be judged by recognition."""
-    name = name or f"{graph}{k}-{leaves}-{tree}"
-    S, answer = review.remote(build, {"graph": graph, "k": k, "leaves": leaves, "tree": tree}, sample, name, intrusion)
+    cfg = arm_cfg(graph, k, leaves, tree, cut); name = name or set_name(cfg)
+    S, answer = review.remote(build, cfg, sample, name, intrusion)
     out = HERE / "review" / "sets"; out.mkdir(parents=True, exist_ok=True)
     about = json.loads((out / f"{name}.names").read_text()) if (out / f"{name}.names").exists() else {}
     tags = {str(c["node"]): c["tags"] for c in json.loads((out / f"{name}.describe").read_text())} if (out / f"{name}.describe").exists() else {}
@@ -251,6 +251,20 @@ def review_set(build: str, graph: str, k: int, leaves: int, tree: str, sample: s
         if x in tags: n["tags"] = [f"{t} {v[1]:g}x" for t, v in list(tags[x].items())[:6]]
     (out / f"{name}.json").write_text(json.dumps(S, indent=1)); (out / f"{name}.key").write_text(json.dumps(answer, indent=1))
     print(name, len(S["nodes"]), "screens,", sum(len(n["items"]) for n in S["nodes"]), "albums; about", S["minutes"], "minutes")
+
+
+# A cut of 10 is the default and stays out of the arm's config, so Round A's keys and kept results stand.
+arm_cfg = lambda graph, k, leaves, tree, cut=10: {"graph": graph, "k": k, "leaves": leaves, "tree": tree, **({"cut": cut} if cut != 10 else {})}
+set_name = lambda c: f"{c['graph']}{c['k']}-{c['leaves']}-{c['tree']}" + (f"-c{c['cut']}" if "cut" in c else "")
+
+
+@app.local_entrypoint()
+def some(build: str, arms: str, samples: str = "a"):
+    """Named arms now, each on each sample: --arms "both:50:1000:linkage:20,near-a:25:1000:linkage:20" --samples a,b."""
+    cs = [arm_cfg(*(p if i in (0, 3) else int(p) for i, p in enumerate(a.split(":")))) for a in arms.split(",")]
+    jobs = [(c, s) for c in cs for s in samples.split(",")]
+    for (c, s), r in zip(jobs, arm.starmap([(c, build, s) for c, s in jobs], return_exceptions=True)):
+        print(json.dumps({"cfg": c, "sample": s, **({"lift": round(r["lift"], 3), "cut": r["cut_size"], "person": r["person"]["counts"], "kill": r["kill"]} if isinstance(r, dict) else {"failed": repr(r)[:200]})}), flush=True)
 
 
 @app.local_entrypoint()

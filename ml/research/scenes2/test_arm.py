@@ -87,4 +87,7 @@ assert leaf9[n] == -1 and r9["unplaced"] == 1 and r9["leaves"] == r["leaves"] an
 assert arm.next_gamma([(0.0, 1775), (-2.0, 1433), (-4.0, 1330)], 384) is None          # at the edge: nowhere left to go
 assert arm.next_gamma([(0.0, 1330), (-2.0, 1330)], 384) is None                         # flat: γ does nothing here
 assert arm.next_gamma([(3.0, 10)], 1000) == 4.0
+# 11. The cut's size is the arm's `cut` (10 when absent, so Round A's keys stand): at 1 the person, in two scenes, gets one node.
+r11 = arm.run({**cfg, "tree": "linkage", "cut": 1}, d, out, sample="a", rules=RULES)
+assert len(r11["person"]["nodes"]) == 1 and r11["cut_size"] <= 1 and len(r3["person"]["nodes"]) >= 2, (r11["person"], r3["person"])
 print("arm: all passed")
