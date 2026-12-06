@@ -42,9 +42,9 @@ import kotlin.random.Random
  * scaled and moved on its own, make the colour channels; then a tilt-shift (all of it soft, a sharp band drifting up and down),
  * a horizontal anamorphic streak, grain and a vignette. About 15 frames a second, none while the app is stopped or [running]
  * is false (a screen covered by another), one still frame when the system's animations are off. [player] lays the map out
- * around the player's cover.
+ * around the player's cover; [lines] are the channels' colours, graphite unless the playing cover gives others ([rememberCoverLines]).
  */
-fun Modifier.tideBackground(player: Boolean = false, running: Boolean = true): Modifier = composed {
+fun Modifier.tideBackground(player: Boolean = false, running: Boolean = true, lines: List<Color> = Tide.mapLines): Modifier = composed {
     val map = remember { TideMap() }
     val soft = rememberGraphicsLayer()
     val base = rememberGraphicsLayer()
@@ -82,7 +82,7 @@ fun Modifier.tideBackground(player: Boolean = false, running: Boolean = true): M
             }
         }
         listOf(ch0, ch1, ch2).forEachIndexed { c, ch ->
-            ch.colorFilter = ColorFilter.tint(Tide.mapLines[c], BlendMode.Modulate)
+            ch.colorFilter = ColorFilter.tint(lines[c], BlendMode.Modulate)
             ch.blendMode = BlendMode.Plus
             ch.pivotOffset = Offset(half.width / 2f, half.height / 2f)
             ch.rotationZ = map.turn[c]; ch.scaleX = map.scale[c]; ch.scaleY = map.scale[c]

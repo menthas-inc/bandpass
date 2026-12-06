@@ -66,7 +66,7 @@ Every screen draws a moving contour map in graphite (`map.base`, lines in `map.l
 
 1. **The map.** Three three-body systems (gravity, softened, with a weak pull to the centre so none leaves) move hills over a height field with a slow separable noise; the field's contours at 16 levels are the lines, every fifth (the index contours) brighter. Main screens and the player lay the systems out differently (the player's largest sits behind the cover). It moves slowly: the bodies at 0.13 of real time, the drift and noise at a third.
 2. **Lens.** A fisheye (barrel, k 0.27, breathing ±3.5 %) is applied to the lines' points.
-3. **Channels.** The lines are drawn once, in white hairlines at half resolution; three copies tinted with `map.lines`, each turned, scaled and moved on its own slow cycle and scaled 0.97 / 1 / 1.03 for the lens's colour fringe, are added together.
+3. **Channels.** The lines are drawn once, in white hairlines at half resolution; three copies tinted with `map.lines`, each turned, scaled and moved on its own slow cycle and scaled 0.97 / 1 / 1.03 for the lens's colour fringe, are added together. While a track is loaded the three colours take its cover's most common hue at their own lightness, chroma up to 0.20, fading over 1.2 s; graphite when nothing is loaded or the cover is grey (`coverLines`, `rememberCoverLines`; mock: `contour-tint-examples.html`).
 4. **Tilt-shift.** All of it blurred, then a sharp band (12 % of the height) that drifts slowly up and down.
 5. **Anamorphic.** The same blurred sideways only, added at 0.7.
 6. **Grain** (180 dp noise tile at 0.16, overlay, moved each frame) and an **elliptical vignette** to black at 0.85.

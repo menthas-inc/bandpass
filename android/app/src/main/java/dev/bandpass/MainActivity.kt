@@ -129,6 +129,7 @@ import dev.bandpass.ui.PlayerState
 import dev.bandpass.ui.QueueSheet
 import dev.bandpass.ui.Status
 import dev.bandpass.ui.theme.TideTheme
+import dev.bandpass.ui.theme.rememberCoverLines
 import dev.bandpass.ui.theme.tideBackground
 import dev.bandpass.work.FeedSchedule
 import dev.bandpass.work.refreshFeed
@@ -334,6 +335,8 @@ private fun App() {
         if (c.isPlaying || note != null || !c.playWhenReady) starting = null
         PlayerState(ref, c.playlistMetadata.title?.toString() ?: "", c.isPlaying, starting != null, c.currentPosition.coerceAtLeast(0), c.duration.coerceAtLeast(0), note)
     }
+    // The background's lines take the loaded track's cover; graphite with nothing loaded.
+    val coverLines = rememberCoverLines(player?.ref?.let { TrackRef.artUrl(it.artId, 16) })
     var expanded by rememberSaveable { mutableStateOf(false) }
     var queueOpen by rememberSaveable { mutableStateOf(false) }
 
@@ -626,7 +629,7 @@ private fun App() {
         }
     }
 
-    Box(Modifier.fillMaxSize().tideBackground(running = !expanded && !queueOpen)) {
+    Box(Modifier.fillMaxSize().tideBackground(running = !expanded && !queueOpen, lines = coverLines)) {
         var loginOpened by rememberSaveable { mutableStateOf(false) }
         LaunchedEffect(session) {
             if (!loginOpened && LoginRules.openAtOnce(session == Session.State.Lapsed, settings.prefs.first().refreshedAt > 0)) {
@@ -1296,7 +1299,7 @@ private fun App() {
             }
             val back = read?.takeIf { it.first == turnedOn }?.second
             val behind = back?.release
-            Box(Modifier.fillMaxSize().tideBackground(player = true, running = !queueOpen).blockTouches()) {
+            Box(Modifier.fillMaxSize().tideBackground(player = true, running = !queueOpen, lines = coverLines).blockTouches()) {
                 PlayerScreen(player, heart = heartOf("t${player.ref.trackId}", "t", player.ref.trackId, player.ref.bandId, player.ref.title),
                     onCollapse = { expanded = false }, onQueue = { queueOpen = true },
                     onPrevious = { controller?.seekToPrevious() }, onPlayPause = { controller?.run { if (isPlaying) pause() else play() } },
@@ -1320,7 +1323,7 @@ private fun App() {
             val c = controller!!
             tick.let { } // read the ticker so position and state recompose twice a second
             val refs = (0 until c.mediaItemCount).mapNotNull { PlaybackService.refOf(c.getMediaItemAt(it)) }
-            Box(Modifier.fillMaxSize().tideBackground().blockTouches()) {
+            Box(Modifier.fillMaxSize().tideBackground(lines = coverLines).blockTouches()) {
                 QueueSheet(player?.source ?: "", refs, c.currentMediaItemIndex,
                     onMove = { from, to -> c.moveMediaItem(from, to) }, onRemove = { c.removeMediaItem(it) },
                     onClear = { val i = c.currentMediaItemIndex; c.removeMediaItems(i + 1, c.mediaItemCount); if (i > 0) c.removeMediaItems(0, i) },

@@ -13,6 +13,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-12-05 · The contour map's lines take the playing cover's colour
+**Surface:** Android app (the background on every screen, the player and the queue)
+**Was:** The map's three line channels were always graphite (`map.lines`).
+**Is:** While a track is loaded, the three line colours take its cover's most common hue (by pixel count, coloured pixels only; the channels 14° apart), each keeping its graphite lightness, chroma up to 0.20 (OKLCH) and inside sRGB, fading over 1.2 s when the cover changes. A cover with under a tenth of its pixels coloured, or nothing loaded, keeps graphite. Nothing else changes colour: the ground, cards, mini player, text and accent are as they were.
+**Why:** The person, 2026-12-05: asked for the app's background to take influence from the playing album without diverging much, today's background kept when nothing plays; after real examples, "just the contour background, nothing else in the app changes color", and the strength at the top of the mock's slider (0.20). The mock with ten real covers is `design/android/tide/contour-tint-examples.html`.
+**Design system impact:** `design/android/tide/README.md` Background, channels: the colours follow the cover; `map.lines` stays the graphite default.
+
 ### 2026-12-05 · The phone's background moves: a graphite contour map
 **Surface:** Android app (every screen's background, the player and the queue)
 **Was:** Tide's still background: a 170° gradient, three blue and yellow glows with a colour split, a centre darken, scanlines and noise, seeded per screen.
