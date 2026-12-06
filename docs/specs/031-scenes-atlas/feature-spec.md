@@ -50,13 +50,16 @@ name, sentence and search aliases) has not finished; until it lands, a scene's n
   that on-device already is in a better position to do it than the server.
 - **Weekly placement of new albums.** An album that first has enough buyers to enter the candidate model's graph,
   but was not there when the atlas was built, has no scene until it is placed. Once a week: for every such
-  unplaced album, look at its nearest neighbours in the candidate model's own weekly file (`vectors.db`'s `near`
+  unplaced album, look at its nearest 5 neighbours in the candidate model's own weekly file (`vectors.db`'s `near`
   table, spec 025 slice 2 — already made, no new graph to build); count only neighbours that the *frozen* atlas
   itself placed (never one placed by an earlier week's run, so a week's guesses cannot compound into the next);
-  with at least 3 such neighbours and more than half of them agreeing on one sub-leaf, the album joins it; otherwise
-  it stays unplaced and is looked at again the following week. This is explicitly the fallback rule, not the
-  warm-started reclustering the `scenes-stability` session is working out; when that plan lands, it replaces this
-  one (a follow-up spec).
+  with at least 2 of those 5 agreeing on one sub-leaf, the album joins it; otherwise it stays unplaced and is
+  looked at again the following week. **Revised after the hit-rate check (task 6):** the draft's "at least 3
+  neighbours and a majority over them all" rule measured only a 44% hit rate against real data (920 of 2,096
+  genuinely new albums); "2 of the nearest 5 agree" measures 83% on the same data, with no change anywhere else
+  (same data source, same "frozen only" rule, same schema) — see `impl-spec.md`'s "Placement's hit rate" section
+  for the numbers. This is explicitly the fallback rule, not the warm-started reclustering the `scenes-stability`
+  session is working out; when that plan lands, it replaces this one (a follow-up spec).
 - **Names, with a fallback.** *Landed during this spec's drafting (2026-12-05): the lead session's file,
   `/vol/scenes2/names/ee592b54f0f0.json` (1,389 entries — every one of the 974 leaves, 268 sub-leaves and 147
   upper nodes a validation fan's cut, the person's own cut, or a coarse leaf reaches), is read and taken into
@@ -104,9 +107,10 @@ name, sentence and search aliases) has not finished; until it lands, a scene's n
   time, never from Bandcamp; an album whose words are not yet known is left off the radio rather than shown blank,
   and the answer says how many were left off.
 - **AC-7.** An album that first has enough buyers to enter the candidate model's graph this week, and whose
-  already-placed neighbours (at least 3 of them, counting only ones the frozen atlas itself placed) mostly agree
-  on one sub-leaf, is in that sub-leaf's answer (AC-4) by the next night after the placement run; one with too few
-  such neighbours, or no majority among them, answers AC-4 as unplaced, same as before the run.
+  nearest 5 neighbours (counting only ones the frozen atlas itself placed) have at least 2 agreeing on one
+  sub-leaf, is in that sub-leaf's answer (AC-4) by the next night after the placement run; one with fewer than 2
+  such neighbours agreeing answers AC-4 as unplaced, same as before the run. (Revised from "3 neighbours, a
+  majority" after task 6's hit-rate check; see the "Weekly placement of new albums" bullet above.)
 - **AC-8.** Nothing about one fan's cut, purchases or collection is visible through any route to a different fan's
   token; the global-scene, search and radio answers are the same for every fan's token, like the atlas data they
   read, and the three shared lookup functions behind them are never given a fan id to read the answer by.

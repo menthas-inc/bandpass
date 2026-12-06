@@ -40,11 +40,14 @@ test-first (QUAL-3): write the named test, watch it fail for the right reason, t
 
 6. **`ml/jobs/scenes2.py place()`, weekly placement vote.** Starting test: a fixture `/keep/scenes2/atlas.db`
    with some albums `frozen = 1`, some `node = -1`, and a fixture `$DATA/vectors/vectors.db` `near` table;
-   asserting an album with ≥3 frozen neighbours agreeing on one node gets placed there, one with only 2 agreeing
-   stays `node = -1`, and one with no `near` row at all stays `node = -1` (not an error). Satisfies AC-7.
-   *Before this task is considered done*, run the offline hit-rate check described in `impl-spec.md`
-   ("Placement's hit rate is unmeasured") against real data on the research volume; if the measured rate is too
-   low to be useful, swap in the documented fallback rule before merging, not after.
+   asserting an album with 2 of its nearest 5 frozen neighbours agreeing on one node gets placed there, one whose
+   nearest 5 never agree stays `node = -1`, and one with no `near` row at all stays `node = -1` (not an error).
+   Satisfies AC-7.
+   **Done, 2026-12-06**: the offline hit-rate check (`impl-spec.md`, "Placement's hit rate — measured") ran
+   against real data on the research volume; the draft's ≥3-neighbours/majority rule measured 44%, too low to be
+   useful (well over half of genuinely new albums would sit unplaced another week with data in hand to place
+   them). "2 of the nearest 5 agree" measured 83% on the same data and is what `place()` implements — the
+   starting test above already describes the swapped-in rule, not the draft's.
 
 7. **`ml/jobs/scenes2.py place()`, radio and names.** Starting test: given a fixture atlas with buyer counts,
    asserts `radio` holds `(node, rank, album, buyers)` only (no title/artist columns) for the top 200 by buyers per

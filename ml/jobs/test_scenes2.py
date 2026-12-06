@@ -84,15 +84,26 @@ class Place(Base):
 
     def test_an_album_with_three_agreeing_frozen_neighbours_is_placed(self):
         self.seed_source(); self.s2.place()
-        self.vectors({2001: [1001, 1002, 1003]})     # all three live under sub-leaf 0 or 1 -> 2 of 3 agree on 0 (66% > 50%)
+        self.vectors({2001: [1001, 1002, 1003]})     # all three live under sub-leaf 0 or 1 -> 2 of them (1001, 1002) agree on 0
         out = self.s2.place()
         self.assertEqual(out["placed"], 7)
         node = dict(self.atlas().execute("select id, node from album"))
         self.assertEqual(node[2001], 0)
 
-    def test_an_album_with_only_two_agreeing_neighbours_stays_unplaced(self):
+    def test_two_of_five_neighbours_agreeing_is_enough_even_with_fewer_than_three_in_all(self):
+        """Task 6's hit-rate check (impl-spec.md): the draft's >=3-total/majority rule cleared only 44% of real
+        genuinely-new albums; this is what the swapped-in "2 of the nearest 5 agree" rule gets back — an album
+        placed on exactly 2 votes that the draft rule's MIN_NEIGHBOURS=3 would have refused outright."""
         self.seed_source(); self.s2.place()
-        self.vectors({2002: [1001, 1003]})            # only 2 neighbours total: under MIN_NEIGHBOURS
+        self.vectors({2005: [1001, 1002]})           # both under sub-leaf 0: 2 of 2 agree, but only 2 neighbours total
+        out = self.s2.place()
+        self.assertEqual(out["placed"], 7)
+        node = dict(self.atlas().execute("select id, node from album"))
+        self.assertEqual(node[2005], 0)
+
+    def test_an_album_with_only_two_disagreeing_neighbours_stays_unplaced(self):
+        self.seed_source(); self.s2.place()
+        self.vectors({2002: [1001, 1003]})            # under sub-leaves 0 and 1: no two neighbours agree on one leaf
         out = self.s2.place()
         self.assertEqual(out["waiting"], 1)
         node = dict(self.atlas().execute("select id, node from album"))

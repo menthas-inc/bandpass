@@ -136,14 +136,28 @@ inert here), and a different cut when an unweighted `hist` is swapped for a weig
 content is what matters) — so a future change that starts reading `tree.pop` for something new is forced to
 re-examine this, rather than silently inheriting an assumption nobody checked.
 
-### Placement's hit rate is unmeasured (the tech review's finding; a task before finalizing)
+### Placement's hit rate — measured (task 6; was the tech review's finding)
 
-"≥3 frozen-placed neighbours, >50% majority" is the stated rule, but what fraction of a week's genuinely new
-albums actually clears it is not yet known. Before `place()` ships, run a cheap offline check against data already
-on the research volume (how many of last month's new albums, judged with hindsight, would have cleared the bar
-using only neighbours the frozen build itself placed). If the hit rate is too low to be useful, the documented
-fallback is a lazier rule — the single nearest frozen neighbour's sub-leaf, or 2-of-top-5 agreement — swapped in
-without changing the schema or the interfaces above.
+Checked against real data on the research volume, 2026-12-06: the frozen `both-b` build's own tree (sample b,
+1,000 leaves, kept at `scenes2/runs/v23/13662176059c`, graph `both-30a` — co-purchase and the older candidate
+model's neighbours, standing in for "a month ago") leaves 2,096 albums unplaced for lack of any co-buyer that far
+back. Asking, for each of those 2,096, whether its nearest neighbours in *today's* `graph-near-b` (the candidate
+model's own file, exactly what `_vote()` reads in production) would have cleared each candidate rule:
+
+| rule | cleared | hit rate |
+| --- | --- | --- |
+| the draft's: ≥3 of the nearest 20 frozen-placed, majority (>50%) | 920 | 44% |
+| 2 of the nearest 5 frozen-placed agree | 1,738 | 83% |
+| the single nearest frozen-placed neighbour's sub-leaf | 2,096 | 100% |
+
+Every one of the 2,096 has at least one frozen-placed neighbour in its top 20 (`too_few_frozen_neighbours: 0`): the
+draft rule's low hit rate is agreement, not data. 44% is too low to be useful — well over half of a week's
+genuinely new albums would sit unplaced for at least another week. **"2 of the nearest 5 agree" is swapped in**:
+it still requires real agreement (unlike the single-nearest fallback's 100%, which accepts one neighbour's embedding
+alone, a noisier signal for albums with few buyers), and nearly doubles the hit rate. `ml/jobs/scenes2.py`'s
+`TOP_N, MIN_AGREE = 5, 2` (was `MIN_NEIGHBOURS, MAJORITY = 3, 0.5`); no schema or interface change, the same "frozen
+only" rule, the same `vectors.db` `near` table. Feature-spec's "Weekly placement of new albums" bullet and AC-7
+updated to match.
 
 ### Names (landed 2026-12-05: `ee592b54f0f0.json`, 1,389 entries)
 

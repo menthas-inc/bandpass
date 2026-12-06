@@ -19,7 +19,11 @@ import cut  # noqa: E402
 from like_index import release_dir  # noqa: E402
 
 ARM = "ee592b54f0f0"
-MIN_NEIGHBOURS, MAJORITY = 3, 0.5         # the weekly placement vote's thresholds (feature-spec "What")
+# The weekly placement vote's thresholds (feature-spec "What"): 2 of an album's nearest 5 frozen-placed neighbours
+# agreeing on one sub-leaf. Swapped in from the draft's "≥3 neighbours, >50% majority" after task 6's hit-rate
+# check measured 44% against real data, too low to be useful; this rule measures 83% (impl-spec.md, "Placement's
+# hit rate — measured").
+TOP_N, MIN_AGREE = 5, 2
 SCHEMA = """
 create table meta(k text primary key, v);
 create table node(id integer primary key, parent integer, level integer, size integer);
@@ -84,10 +88,10 @@ def bootstrap(db, source: str) -> None:
 
 
 def _vote(db, vectors_path: str) -> None:
-    """Place every unplaced-or-unknown album by a majority of its frozen-placed neighbours (feature-spec "What"):
-    at least MIN_NEIGHBOURS of its up-to-20 nearest that are themselves frozen-placed, more than half agreeing on
-    one sub-leaf. A neighbour placed by an earlier week's vote never counts (only `frozen = 1` does), so one bad
-    guess can never cascade into another."""
+    """Place every unplaced-or-unknown album by agreement among its frozen-placed neighbours (feature-spec "What"):
+    of its nearest TOP_N that are themselves frozen-placed, at least MIN_AGREE agreeing on one sub-leaf. A
+    neighbour placed by an earlier week's vote never counts (only `frozen = 1` does), so one bad guess can never
+    cascade into another."""
     if not os.path.exists(vectors_path): return
     vdb = sqlite3.connect(f"file:{vectors_path}?mode=ro", uri=True)
     try:
@@ -99,14 +103,13 @@ def _vote(db, vectors_path: str) -> None:
             row = vdb.execute("select v from near where id = ?", (album_id,)).fetchone()
             votes: dict = {}
             if row:
-                for nb in neighbours(row[0]):
+                for nb in neighbours(row[0], limit=TOP_N):
                     nr = db.execute("select node, frozen from album where id = ?", (nb,)).fetchone()
                     if nr and nr[1] == 1 and nr[0] is not None and nr[0] >= 0: votes[nr[0]] = votes.get(nr[0], 0) + 1
-            total = sum(votes.values())
             winner = None
-            if total >= MIN_NEIGHBOURS:
+            if votes:
                 top, count = max(votes.items(), key=lambda kv: kv[1])
-                if count > total * MAJORITY: winner = top
+                if count >= MIN_AGREE: winner = top
             # Known to the atlas either way (AC-4 "unplaced" vs "unknown"): a candidate that fails to place still
             # gets a row, at node -1, so a later week tries it again instead of it staying forever "unknown".
             if node is None: db.execute("insert into album values (?, ?, 0, 0)", (album_id, winner if winner is not None else -1))
