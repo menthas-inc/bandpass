@@ -20,6 +20,7 @@ COPY ml/local/ ml/local/
 COPY ml/jobs/ ml/jobs/
 COPY ml/cg/ ml/cg/
 COPY ml/research/lead/scenes/ ml/research/lead/scenes/
+COPY ml/research/scenes2/cut.py ml/research/scenes2/cut.py
 COPY ml/service/nightly-server.sh ml/service/nightly-server.sh
 COPY ml/service/numerics.sh ml/service/numerics.sh
 # Spec 020: the night's last step is in the image and imports with the pinned packages.
@@ -27,3 +28,5 @@ RUN python -c "import sys; sys.path.insert(0, 'ml/dataset'); import like_index"
 # Spec 025: the vectors step is in the image and imports with the pinned packages.
 RUN python -c "import sys; sys.path[:0] = ['ml/jobs', 'ml/cg', 'ml/local']; import cg, run, data, model"
 RUN python -c "import sys; sys.path.insert(0, 'ml/local'); import follow"
+# Spec 031: the scenes atlas's weekly placement and nightly cuts are in the image and import with the pinned packages.
+RUN python -c "import sys; sys.path.insert(0, 'ml/jobs'); import scenes2"

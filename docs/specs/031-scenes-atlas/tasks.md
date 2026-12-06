@@ -67,9 +67,10 @@ test-first (QUAL-3): write the named test, watch it fail for the right reason, t
    `scenes2_place` failure does not stop the night and does not publish `atlas`; a day that is not day 7 never
    runs `scenes2_place` and never publishes `atlas`, but always runs `scenes2_cuts` and publishes `scenes`.
 
-10. **`ml/jobs/Dockerfile`.** Starting check: the existing import-check `RUN` line pattern — add one for
-    `ml.research.scenes2.cut`, remove the `ml/research/lead/scenes/` `COPY` line, and confirm (grep, not a test)
-    that nothing else in the image imports that path before deleting it.
+10. **`ml/jobs/Dockerfile`.** Starting check: the existing import-check `RUN` line pattern. Grep (not a test) for
+    other readers of `ml/research/lead/scenes/` before touching its `COPY` line — `ml/local/recs.py`'s `predict()`
+    still reads it for an unrelated ranker feature, so it stays. Add `COPY ml/research/scenes2/cut.py
+    ml/research/scenes2/cut.py` and an import-check `RUN` line for `scenes2.py`.
 
 ## Server (`server/`)
 

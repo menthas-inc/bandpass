@@ -13,7 +13,7 @@ nothing here runs in the extension or on bandcamp.com.
 | Piece | Rung | What it reuses / why it's new |
 | --- | --- | --- |
 | The fan's cut (AC-1/2/3) | **Already in this codebase** | The existing `scenes` kind, its `FAN_FILE` take rule, and `GET /scenes`'s `fanFile()` route (`server/main.mjs:163`) — unchanged route code, a new shape inside the file, same `take.mjs` kind name with its `#usable` check updated for the new shape. |
-| The cut algorithm | **Already in this codebase** | `ml/research/scenes2/cut.py`'s `Tree`, `cut_share`, `assign` — imported, not re-derived. Copied into the jobs' image at `ml/research/scenes2/cut.py` (`ml/jobs/Dockerfile`); the old `ml/research/lead/scenes/` copy is removed with the step that used it (nothing else reads it — grepped). |
+| The cut algorithm | **Already in this codebase** | `ml/research/scenes2/cut.py`'s `Tree`, `cut_share`, `assign` — imported, not re-derived. Copied into the jobs' image at `ml/research/scenes2/cut.py` (`ml/jobs/Dockerfile`); the old `ml/research/lead/scenes/` copy stays — `ml/local/recs.py`'s `predict()` still reads it for an unrelated ranker feature (grepped; see the Dockerfile section). |
 | Placement's neighbour source | **Already in this codebase** | The candidate model's own weekly `vectors.db` `near` table (spec 025 slice 2), read the same night it is written — no second graph build. *Shortcut: an album the candidate model has not yet scored on its own (too new, falls back to band/label/genre) has no `near` row and stays unplaced a week longer. Upgrade trigger: if that leaves albums waiting for more than a few weeks running, add a direct co-purchase neighbour query from the release's own collection table instead.* |
 | Title, artist, art, lead track for the radio | **Already in this codebase, queried live, not denormalised** | **Changed by the tech review.** `server/like.mjs`'s `<data>/like/index.db` already holds a warm, read-only, reopen-on-swap `ent` table with exactly these fields, refreshed every night by the `like` step — fresher than anything the weekly `place()` could bake in, and at zero cost to the atlas file's size. `scenes.mjs` opens its own small second handle to the same file (same inode-reopen pattern as `taste.mjs`'s `Night`, two prepared statements) rather than reaching into `like.mjs`'s internals — a few duplicated lines beats changing a file three other routes already depend on. The atlas's own `radio` table now holds only `(node, rank, album, buyers)`; `place()` never calls `like_index.named()`. |
 | Names, sentences, aliases | **Landed during drafting (2026-12-05)** | `ee592b54f0f0.json`, 1,389 entries, read the same way the frozen tree is (see "Getting the frozen files in", below). No fallback-name computation needed: an unnamed node resolves to its nearest named ancestor at query time (see "Names" below) — simpler than the draft's top-artist generator, which this replaces. |
@@ -396,10 +396,14 @@ when `scenes2_place` succeeds.
 
 ### `ml/jobs/Dockerfile` (task for implementation, not a design change)
 
-Remove `COPY ml/research/lead/scenes/ ml/research/lead/scenes/` (its only reader, the old scenes step, is gone —
-grepped, nothing else imports it). Add `COPY ml/research/scenes2/cut.py ml/research/scenes2/cut.py` and an
-import-check `RUN` line in the Dockerfile's existing style (`RUN python -c "from ml.research.scenes2 import cut"`
-or equivalent, matching how the file already self-checks its other copied modules).
+**Correction, found while implementing:** the old scenes step is gone, but `COPY ml/research/lead/scenes/
+ml/research/lead/scenes/` must stay — it is not only that step's. `ml/local/recs.py`'s `predict()` (grepped: it
+runs every night, unconditionally) still calls `scenes()` (line 153), which imports `ml/research/lead/scenes/
+scenes.py` whenever the serving ranker's `eval.json` lists `scene_tree` among its features. That is a ranker
+feature-engineering input, unrelated to this spec's user-facing atlas, and out of scope to touch here. Add
+`COPY ml/research/scenes2/cut.py ml/research/scenes2/cut.py` alongside it, and an import-check `RUN` line in the
+Dockerfile's existing style: `RUN python -c "import sys; sys.path.insert(0, 'ml/jobs'); import scenes2"` (importing
+`scenes2.py` exercises its own `cut` import, matching how the file already self-checks its other copied modules).
 
 ## Failure modes and edge cases
 
