@@ -2,6 +2,7 @@
 uv run --no-project --python 3.12 --with numpy==2.5.4 --with scipy==1.18.1 --with igraph==1.0.0 --with leidenalg==0.12.0 python ml/research/scenes2/test_arm.py"""
 import json, os, sys, tempfile, time
 import numpy as np
+import igraph as ig
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import arm  # noqa: E402
@@ -90,4 +91,26 @@ assert arm.next_gamma([(3.0, 10)], 1000) == 4.0
 # 11. The cut's size is the arm's `cut` (10 when absent, so Round A's keys stand): at 1 the person, in two scenes, gets one node.
 r11 = arm.run({**cfg, "tree": "linkage", "cut": 1}, d, out, sample="a", rules=RULES)
 assert len(r11["person"]["nodes"]) == 1 and r11["cut_size"] <= 1 and len(r3["person"]["nodes"]) >= 2, (r11["person"], r3["person"])
+# 11b. Inside a bracket two equal counts on one side are no reason to stop: 6 at γ 1, then 1 and 1 below, aiming at 3,
+#      tries again between (a leaf's parts were all left whole by this, 2026-12-05).
+x11 = arm.next_gamma([(0.0, 6), (-2.0, 1), (-0.77, 1)], 3)
+assert x11 is not None and -0.77 < x11 < 0.0, x11
+# 12. Sub-leaves (the two-stage atlas, 2026-12-05): inside each leaf, Leiden again at about `sub` albums a part. Two
+#     tight groups of 30 in one leaf come apart; a leaf under twice `sub` stays whole; an unplaced album stays out.
+ga = ig.Graph.Full(30) + ig.Graph.Full(30) + ig.Graph.Full(8); ga.add_edges([(0, 30)]); ga.es["weight"] = 1.0
+coarse = np.array([0] * 60 + [1] * 8 + [-1]); ga.add_vertices(1)
+fine, up = arm.subleaves(ga, coarse, sub=30)
+assert len(set(fine[:30])) == 1 and len(set(fine[30:60])) == 1 and fine[0] != fine[30], fine
+assert len(set(fine[60:68])) == 1 and fine[68] == -1 and list(up) == [coarse[np.flatnonzero(fine == f)[0]] for f in range(len(up))], (fine, up)
+# ... and an arm with `sub` has them as its leaves, each under its leaf (now a node), the kill rules still on the leaves.
+r12 = arm.run({**cfg, "tree": "linkage", "sub": 50}, d, out, sample="a", rules=RULES)
+t12 = np.load(os.path.join(out, arm.key({**cfg, "tree": "linkage", "sub": 50}, "a"), "tree.npz"))
+F = int(t12["leaf"].max()) + 1
+assert r12["sub_leaves"] == F > r3["leaves"] and r12["leaves"] == r3["leaves"] and r12["kill"] == [], r12
+assert (t12["parent"][:F] >= F).all() and r12["lift"] > 1.0, (t12["parent"][:F], r12["lift"])
+# 13. The cut by the person's rule (`split`: share) runs on the same arm and keeps every fan's cut to `cut` nodes.
+r13 = arm.run({**cfg, "tree": "linkage", "sub": 50, "split": "share"}, d, out, sample="a", rules=RULES)
+assert r13["kill"] == [] and r13["cut_size"] <= 10 and r13["lift"] > 1.0, r13
+# ... and the person, 60 albums spread over scene 0's parts, is cut into those parts, not left at the genre above.
+assert max(r13["person"]["nodes"]) < max(r12["person"]["nodes"]) and len(r13["person"]["nodes"]) > len(r12["person"]["nodes"]), (r12["person"], r13["person"])
 print("arm: all passed")

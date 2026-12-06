@@ -71,9 +71,39 @@ def cut(tree: Tree, fan, k: int = 10, alpha: float = 1e-3, min_n: int = 8) -> li
     return sorted(front, key=lambda n: -own_count(tree, c, front, n))
 
 
+def cut_share(tree: Tree, fan, k: int = 10, share: float = 0.3, min_n: int = 8) -> list[int]:
+    """The person's rule (2026-12-05): start from every top scene that holds the fan's purchases, and split a node only
+    where at least two of its children each hold `share` of the fan's purchases in it (70/30 splits, 80/20 does not);
+    those children come out, the parent stays as the rest of it while it holds any. A node whose purchases all sit in
+    one child moves down to it. Then the fan's `k` largest."""
+    c = tree.totals(np.asarray(fan, dtype=np.float64))
+    front = [n for n in tree.top if c[n] > 0]
+    while True:
+        own = {n: own_count(tree, c, front, n) for n in front}
+        for n in sorted(front, key=lambda n: -own[n]):
+            if own[n] < min_n: continue
+            big = [x for x in tree.children.get(n, []) if x not in front and c[x] >= share * own[n]]
+            if len(big) == 1 and c[big[0]] >= own[n]:            # all of it in one child: move down, nothing is lost
+                front[front.index(n)] = big[0]
+                break
+            if len(big) >= 2:
+                front += big
+                if own_count(tree, c, front, n) <= 0: front.remove(n)
+                break
+        else:
+            break
+    return sorted(front, key=lambda n: -own_count(tree, c, front, n))[:k]
+
+
 def own_count(tree: Tree, c, front, n) -> float:
-    """The fan's purchases in n that no other node of the cut below it holds."""
-    return c[n] - sum(c[d] for d in front if d != n and tree.above(d, n))
+    """The fan's purchases in n that no other node of the cut below it holds: each such node counted once, through its
+    nearest ancestor in the cut (a grandchild under a child that stayed is the child's to subtract, not n's)."""
+    s = set(int(x) for x in front)
+    def nearest(d):
+        a = int(tree.parent[d])
+        while a >= 0 and a not in s: a = int(tree.parent[a])
+        return a
+    return c[n] - sum(c[d] for d in front if d != n and nearest(d) == n)
 
 
 def assign(tree: Tree, nodes, leaf) -> int | None:

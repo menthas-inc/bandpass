@@ -229,18 +229,18 @@ def describe(build: str, cfg: dict, sample: str, release: str) -> list:
 
 
 @app.local_entrypoint()
-def describe_set(build: str, graph: str, k: int, leaves: int, tree: str, release: str = "v23", sample: str = "a", cut: int = 10):
-    cfg = arm_cfg(graph, k, leaves, tree, cut); name = set_name(cfg)
+def describe_set(build: str, graph: str, k: int, leaves: int, tree: str, release: str = "v23", sample: str = "a", cut: int = 10, extra: str = ""):
+    cfg = arm_cfg(graph, k, leaves, tree, cut, extra); name = set_name(cfg)
     out = describe.remote(build, cfg, sample, release)
     p = HERE / "review" / "sets" / f"{name}.describe"; p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(out, indent=1)); print(p, [(c["node"], c["albums"], c["person"], c["artists"][:3]) for c in out])
 
 
 @app.local_entrypoint()
-def review_set(build: str, graph: str, k: int, leaves: int, tree: str, sample: str = "a", name: str = "", intrusion: bool = True, cut: int = 10, size: int = 12):
+def review_set(build: str, graph: str, k: int, leaves: int, tree: str, sample: str = "a", name: str = "", intrusion: bool = True, cut: int = 10, size: int = 12, extra: str = ""):
     """With <name>.names (node -> label, desc) and <name>.describe beside the set, each screen carries its name, its
     sentence and its tags over their base rate, to be judged by recognition."""
-    cfg = arm_cfg(graph, k, leaves, tree, cut); name = name or set_name(cfg)
+    cfg = arm_cfg(graph, k, leaves, tree, cut, extra); name = name or set_name(cfg)
     S, answer = review.remote(build, cfg, sample, name, intrusion, size)
     out = HERE / "review" / "sets"; out.mkdir(parents=True, exist_ok=True)
     about = json.loads((out / f"{name}.names").read_text()) if (out / f"{name}.names").exists() else {}
@@ -254,17 +254,45 @@ def review_set(build: str, graph: str, k: int, leaves: int, tree: str, sample: s
 
 
 # A cut of 10 is the default and stays out of the arm's config, so Round A's keys and kept results stand.
-arm_cfg = lambda graph, k, leaves, tree, cut=10: {"graph": graph, "k": k, "leaves": leaves, "tree": tree, **({"cut": cut} if cut != 10 else {})}
-set_name = lambda c: f"{c['graph']}{c['k']}-{c['leaves']}-{c['tree']}" + (f"-c{c['cut']}" if "cut" in c else "")
+# `extra`: the two-stage settings as JSON, e.g. '{"sub": 100, "split": "share", "share": 0.3}' (arm.py).
+arm_cfg = lambda graph, k, leaves, tree, cut=10, extra="": {"graph": graph, "k": k, "leaves": leaves, "tree": tree, **({"cut": cut} if cut != 10 else {}), **json.loads(extra or "{}")}
+set_name = lambda c: f"{c['graph']}{c['k']}-{c['leaves']}-{c['tree']}" + (f"-c{c['cut']}" if "cut" in c else "") + \
+    (f"-s{c['sub']}" if "sub" in c else "") + (f"-{c['split']}{round(100 * c.get('share', 0.3))}" if "split" in c else "")
 
 
 @app.local_entrypoint()
-def some(build: str, arms: str, samples: str = "a"):
+def some(build: str, arms: str, samples: str = "a", extra: str = ""):
     """Named arms now, each on each sample: --arms "both:50:1000:linkage:20,near-a:25:1000:linkage:20" --samples a,b."""
-    cs = [arm_cfg(*(p if i in (0, 3) else int(p) for i, p in enumerate(a.split(":")))) for a in arms.split(",")]
+    cs = [arm_cfg(*(p if i in (0, 3) else int(p) for i, p in enumerate(a.split(":"))), extra=extra) for a in arms.split(",")]
     jobs = [(c, s) for c in cs for s in samples.split(",")]
     for (c, s), r in zip(jobs, arm.starmap([(c, build, s) for c, s in jobs], return_exceptions=True)):
-        print(json.dumps({"cfg": c, "sample": s, **({"lift": round(r["lift"], 3), "cut": r["cut_size"], "person": r["person"]["counts"], "kill": r["kill"]} if isinstance(r, dict) else {"failed": repr(r)[:200]})}), flush=True)
+        print(json.dumps({"cfg": c, "sample": s, **({"lift": round(r["lift"], 3), "cut": r["cut_size"], "person": r["person"]["counts"], "kill": r["kill"], "sub_leaves": r.get("sub_leaves")} if isinstance(r, dict) else {"failed": repr(r)[:200]})}), flush=True)
+
+
+@app.function(image=image, volumes={VOL: vol}, memory=8_192, timeout=900)
+def branches(build: str, cfg: dict, sample: str, depth: int = 3) -> list:
+    """How the tree branches under the person's cut: for each node, its children with the person's count and size, `depth` levels down."""
+    import sys
+    import numpy as np
+    sys.path.insert(0, "/app/scenes2")
+    from keys import key
+    from cut import Tree
+    vol.reload()
+    d, r = f"{VOL}/scenes2/data/{build}", f"{VOL}/scenes2/runs/{build}/{key(cfg, sample)}"
+    t, res = np.load(f"{r}/tree.npz"), json.load(open(f"{r}/result.json"))
+    leaf = t["leaf"]; T = Tree(t["parent"], np.bincount(leaf[leaf >= 0], minlength=int(leaf.max()) + 1))
+    person = np.load(f"{d}/fans-{sample}.npz")["person"]; on = leaf[person]; c = T.totals(np.bincount(on[on >= 0], minlength=T.L))
+    size = T.totals(np.bincount(leaf[leaf >= 0], minlength=T.L))
+    def walk(n, k):
+        ch = sorted(T.children.get(n, []), key=lambda x: -c[x])
+        return {"node": int(n), "mine": int(c[n]), "size": int(size[n]), "children": len(ch),
+                "top": [walk(x, k - 1) if k > 1 else {"node": int(x), "mine": int(c[x]), "size": int(size[x])} for x in ch[:4] if c[x] > 0]}
+    return [walk(n, depth) for n in res["person"]["nodes"]] + [{"top_level": len(T.top), "top_with_mine": int(sum(c[x] > 0 for x in T.top))}]
+
+
+@app.local_entrypoint()
+def show_branches(build: str, graph: str, k: int, leaves: int, tree: str, sample: str = "a"):
+    for x in branches.remote(build, arm_cfg(graph, k, leaves, tree), sample): print(json.dumps(x))
 
 
 @app.local_entrypoint()

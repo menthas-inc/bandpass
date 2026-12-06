@@ -4,7 +4,7 @@ import os, sys
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from cut import Tree, cut, assign  # noqa: E402
+from cut import Tree, cut, cut_share, assign, own_count  # noqa: E402
 
 # Leaves 0..7. Jazz (8) holds leaves 0, 1. Electronic (11) holds dub techno (9: leaves 2, 3) and bass (10: leaves 4, 5).
 # Pop (12) holds leaves 6, 7. Root 13 above all three genres.
@@ -51,4 +51,30 @@ assert assign(T, [11, 2], 2) == 2 and assign(T, [11, 2], 3) == 11   # a split-ou
 
 # 7. The fan's largest node comes first.
 assert T.count(f, c[0]) == max(T.count(f, n) for n in c), c
+# 8. cut_share (the person's rule, 2026-12-05): a node splits only where its second-largest part holds at least `share`
+#    of the fan's purchases in it; 80/20 stays whole. Electronic in case 1 is 490 dub techno to 110 bass (18%): whole at
+#    30%, split at 15%; dub techno below is 480 to 10 and stays whole either way.
+assert sorted(cut_share(T, f, share=0.3)) == [8, 11], cut_share(T, f, share=0.3)
+assert sorted(cut_share(T, f, share=0.15)) == [8, 9, 10], cut_share(T, f, share=0.15)
+assert sorted(cut_share(T, fan(l2=100, l4=100), share=0.3)) == [2, 4]           # 50/50: two scenes, each down to the leaf it is all in
+assert cut_share(T, fan(l2=80, l4=20), share=0.3) == [11]                         # 80/20: one
+assert cut_share(T, fan(l2=2, l4=2), share=0.3) == [11]                           # too few to split at all
+# ... jazz at 40/35 splits; electronic's 25, all in leaf 2, moves down to it.
+q2 = cut_share(T, fan(l0=40, l1=35, l2=25), share=0.3)
+assert sorted(q2) == [0, 1, 2], q2
+# ... a node whose purchases all sit in one child moves down to it (nothing lost), at the same minimum count.
+assert cut_share(T, fan(l2=100), share=0.3) == [2], cut_share(T, fan(l2=100), share=0.3)
+assert cut_share(T, fan(l2=3), share=0.3) == [11]
+# ... never more than k, the fan's largest first; every node holds some of their purchases.
+assert cut_share(T, f, share=0.15, k=2) == [9, 10], cut_share(T, f, share=0.15, k=2)
+assert all(T.count(f, n) > 0 for n in cut_share(T, f, share=0.15))
+# 9. Two levels of "the rest of it": scene 6 holds 5 (leaves 0, 1, 2) and leaves 3, 4. A fan at 40/40/10 in 5, 50 in
+#    3 and 10 in 4 splits 6 into 5 and 3 (6 keeps leaf 4's 10), then 5 into 0 and 1 (5 keeps leaf 2's 10). Each node's
+#    own count is what no node of the cut below it holds, counted once.
+T9 = Tree(np.array([5, 5, 5, 6, 6, 6, 7, -1]), np.full(5, 100))
+f9 = np.array([40, 40, 10, 50, 10])
+c9 = [0, 1, 3, 5, 6]
+assert sorted(cut_share(T9, f9, share=0.3)) == [0, 1, 2, 3, 4]      # (and the rests, each all in one leaf, move down to it)
+tot9 = T9.totals(f9.astype(float))
+assert [own_count(T9, tot9, c9, n) for n in (6, 5, 3, 0, 1)] == [10, 10, 50, 40, 40], [own_count(T9, tot9, c9, n) for n in (6, 5)]
 print("cut: all passed")

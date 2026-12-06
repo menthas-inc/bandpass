@@ -13,7 +13,7 @@ import hashlib, heapq, json, math, os, time
 import numpy as np
 import igraph as ig
 import leidenalg as la
-from cut import Tree, cut
+from cut import Tree, cut, cut_share
 from metrics import lift, blob_share, blob_albums, largest_share
 
 RULES = {"min_leaves": 300, "largest": 0.05, "blobs": 0.1}     # blobs: the share of albums in one-band leaves (2026-12-05, was of leaves)
@@ -36,12 +36,13 @@ def next_gamma(points, target):
     interpolate log count against log γ between the nearest tries either side of the target, kept inside the bracket;
     with one side only, step on (along the slope seen, at most 100 times); with one try, 100 times toward the target.
     None when there is nowhere to go: the count did not move between the last two tries, or γ is at 1e-4 or 1e4."""
-    if len(points) >= 2 and points[-1][1] == points[-2][1]: return None
     lt = math.log(target); below = [(x, n) for x, n in points if n < target]; above = [(x, n) for x, n in points if n >= target]
-    if below and above:
+    if below and above:             # bracketed: narrow it, whatever the last two gave; stop only once it is too thin to split
         (x0, n0), (x1, n1) = max(below), min(above)
+        if x1 - x0 < 1e-3: return None
         t = (lt - math.log(max(n0, 1))) / (math.log(n1) - math.log(max(n0, 1)))
         return x0 + min(max(t, 0.1), 0.9) * (x1 - x0)
+    if len(points) >= 2 and points[-1][1] == points[-2][1]: return None
     inside = lambda x: None if any(abs(x - p) < 1e-9 for p, _ in points) else x
     if len(points) == 1: return inside(max(min(points[0][0] + (2.0 if below else -2.0), 4.0), -4.0))
     (xa, na), (xb, nb) = sorted(points)[-2:] if below else sorted(points)[:2]
@@ -51,7 +52,7 @@ def next_gamma(points, target):
     return inside(max(min(edge + max(min(step, 2.0), -2.0), 4.0), -4.0))
 
 
-def leiden(g: ig.Graph, target: int, tries: int = 24):
+def leiden(g: ig.Graph, target: int, tries: int = 24, quiet: bool = False):
     """The membership whose count of clusters (of at least TINY members) is nearest `target`, by bisection on log γ."""
     best, points, x = None, [], 0.0
     small = TINY if g.vcount() > 50 * target else 1
@@ -59,12 +60,27 @@ def leiden(g: ig.Graph, target: int, tries: int = 24):
         gamma = 10 ** x
         m = np.array(la.find_partition(g, la.RBConfigurationVertexPartition, weights="weight", resolution_parameter=gamma, seed=0).membership)
         n = int((np.bincount(m) >= small).sum())
-        print(f"leiden nodes {g.vcount():,} gamma {gamma:.4g} clusters {n:,} (target {target:,})", flush=True)
+        if not quiet: print(f"leiden nodes {g.vcount():,} gamma {gamma:.4g} clusters {n:,} (target {target:,})", flush=True)
         if best is None or abs(n - target) < abs(best[0] - target): best = (n, m)
         if abs(n - target) <= 0.1 * target: break
         points.append((x, n)); x = next_gamma(points, target)
         if x is None: break
     return best[1]
+
+
+def subleaves(g: ig.Graph, leaf, sub: int):
+    """The atlas's lower level: inside each leaf of at least twice `sub` albums, Leiden on its own albums at about `sub`
+    a part; a smaller leaf is one part. Returns each album's part (-1 where its leaf is) and each part's leaf."""
+    leaf = np.asarray(leaf); fine = np.full(len(leaf), -1, np.int64); up = []
+    order = np.argsort(leaf, kind="stable"); ls, starts = np.unique(leaf[order], return_index=True)
+    for l, a, b in zip(ls, starts, list(starts[1:]) + [len(order)]):
+        if l < 0: continue
+        idx = order[a:b]
+        m = leiden(g.induced_subgraph(idx.tolist(), implementation="create_from_scratch"), max(1, round(len(idx) / sub)), quiet=True) \
+            if len(idx) >= 2 * sub else np.zeros(len(idx), np.int64)
+        m = np.unique(m, return_inverse=True)[1]
+        fine[idx] = len(up) + m; up += [int(l)] * (int(m.max()) + 1)
+    return fine, np.array(up, np.int64)
 
 
 def contract(g: ig.Graph, member) -> ig.Graph:
@@ -135,7 +151,13 @@ def run(cfg, data, out, sample="a", rules=None) -> dict:
         h = contract(g.induced_subgraph(np.flatnonzero(placed)), leaf[placed])
         parent = tree_leiden(h, cfg.get("top", 12)) if cfg["tree"] == "leiden" else tree_linkage(h, cfg.get("flat", 2.0))
         print(f"tree {cfg['tree']} over {h.vcount():,} leaves done", flush=True)
-        al = np.load(os.path.join(data, "albums.npz")); L = h.vcount()
+        al = np.load(os.path.join(data, "albums.npz")); L = h.vcount(); coarse = leaf
+        if cfg.get("sub"):          # the leaves become nodes over their parts: the fans' counts and cuts go down to the parts
+            leaf, up = subleaves(g, coarse, cfg["sub"]); F = len(up)
+            parent = np.concatenate([F + up, np.where(np.asarray(parent) >= 0, np.asarray(parent) + F, -1)]); L = F
+            print(f"sub-leaves {F:,} under {h.vcount():,} leaves", flush=True)
+        split = (lambda t, f: cut_share(t, f, k=cfg.get("cut", 10), share=cfg.get("share", 0.3))) if cfg.get("split") == "share" else \
+                (lambda t, f: cut(t, f, k=cfg.get("cut", 10)))
         tree = Tree(parent, np.bincount(leaf[placed], weights=al["buyers"][placed], minlength=L))
         on = lambda albums: leaf[albums][leaf[albums] >= 0]
         fz = np.load(os.path.join(data, f"fans-{sample}.npz"))
@@ -144,12 +166,12 @@ def run(cfg, data, out, sample="a", rules=None) -> dict:
             hist = np.bincount(on(fz["hist"][fz["hist_ptr"][i]:fz["hist_ptr"][i + 1]]), minlength=L)
             fut = on(fz["fut"][fz["fut_ptr"][i]:fz["fut_ptr"][i + 1]])
             if not len(fut) or not hist.sum(): continue
-            nodes = cut(tree, hist, k=cfg.get("cut", 10)); sizes.append(len(nodes)); lifts.append(lift(tree, nodes, hist, fut))
-        ph = np.bincount(on(fz["person"]), minlength=L); pn = cut(tree, ph, k=cfg.get("cut", 10))
-        size = np.bincount(leaf[placed])
+            nodes = split(tree, hist); sizes.append(len(nodes)); lifts.append(lift(tree, nodes, hist, fut))
+        ph = np.bincount(on(fz["person"]), minlength=L); pn = split(tree, ph)
+        size = np.bincount(coarse[placed])          # the kill rules judge the leaves, not their parts
         stats = {"cfg": cfg, "sample": sample, "leaves": int((size >= TINY).sum()), "tiny": int((size < TINY).sum()), "unplaced": int((~placed).sum()),
-                 "nodes": int(len(parent)), "largest": largest_share(leaf[placed]), "blobs": blob_albums(leaf[placed], al["band"][placed]),
-                 "blob_leaves": blob_share(leaf[placed], al["band"][placed]),
+                 "nodes": int(len(parent)), "largest": largest_share(coarse[placed]), "blobs": blob_albums(coarse[placed], al["band"][placed]),
+                 "blob_leaves": blob_share(coarse[placed], al["band"][placed]), **({"sub_leaves": L} if cfg.get("sub") else {}),
                  "lift": float(np.mean(lifts)) if lifts else 0.0, "fans": len(lifts), "cut_size": float(np.mean(sizes)) if sizes else 0.0,
                  "person": {"nodes": [int(x) for x in pn], "counts": [int(tree.totals(ph)[x]) for x in pn]},
                  "seconds": round(time.time() - t0, 1)}
