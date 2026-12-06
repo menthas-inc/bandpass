@@ -115,6 +115,46 @@ A product spec through `/plan-feature`: chips on a stranger's collection from th
 step that cuts each listed fan's tree, and what replaces the 27-minute `scenes` step and `/scenes`. Then recs v2 with
 Plan C: the named tree as a training target for the candidate model, judged on the models' own tasks as well.
 
+## Retraining: freeze, place, and warm-start (2026-12-06)
+
+Round B found no arm stable under a retrain (`LOG.md`); the person's decision, rather than phase 4's classifier, was
+to freeze the atlas and place albums into it week by week, rebuilding only every other month. Measured in `LOG.md`
+("what freezing the atlas costs, and what a warm start buys"); this supersedes phase 4's carry-the-labels plan above.
+
+**Weekly placement** (`place.py`): the frozen atlas's tree and sub-leaf assignments, placed with that week's own
+neighbour graph (model b's `near` rows, folded the way `data.py`'s `both()` already folds them for the night). An
+unplaced album joins the sub-leaf most of its neighbours sit in; a placed one moves only when a *different* sub-leaf
+holds two-thirds (`margin`) or more of its neighbours. Measured cost, one retrain's worth of neighbour drift: 0.27%
+of albums moved, lift down 2.5% on one validation sample and about 0% on the other, against a fresh rebuild.
+
+**The rebuild, every other month, with a warm start** (`warm.py`): Leiden's leaves step starts from the frozen
+atlas's own (cold) leaves (`leidenalg`'s `initial_membership`) instead of from scratch; sub-leaves and the linkage
+tree are built the same as ever on top. No lift cost (warm 1.367 a / 1.273 b against the cold arm's 1.357 / 1.278).
+The fine leaves are no more stable than cold (median Jaccard 0.241 against 0.25), but the person's ten macro nodes
+are: 8 of 10 at 0.5 Jaccard or more (cold: 3), one at 0.75 or more (cold: 0). Run it as its own job, separate from
+weekly placement: it needs the whole graph and real Leiden time (15 to 40 minutes of CPU, per `LOG.md`'s timings).
+
+**Names carried over by best match**: after a rebuild, match every new sub-leaf to its nearest-Jaccard counterpart
+in the atlas it replaces (`metrics.best_match`). At 0.5 or more (Hennig's own "dissolved" line), keep the name; below
+it, new or dissolved, goes to the person for renaming on the review page. With a warm start, 8 of the person's ten
+clear this bar (cold: 3): the warm start is what makes the two-month cadence survivable without a renaming pass most
+months.
+
+**The drift bar**, provisional: this round's two samples are one week's catalogue scored by two models trained days
+apart, not two calendar weeks, so the 2.5%/0% lift gap measured above is retrain noise, not drift, and a real bar
+needs a few weeks of logged placement to set properly. Until then: track, each week, the share of albums placement
+moves and the frozen atlas's own lift on that week's actual next-purchases (`place.measure`, no fresh rebuild
+needed). Rebuild early, before the two-month mark, if cumulative moved share passes about 2% of albums or the
+atlas's own lift falls more than about 5% relative to its value right after the last rebuild, whichever first;
+revisit both numbers after four to six real weeks of logged placement (rounded up from one retrain's 0.27% moved
+and 2.5% worst-case lift drop here).
+
+**What the production job keeps between runs**: the frozen atlas's `tree.npz` (`parent`, `leaf`) and `result.json`
+(the person's cut, names once phase 3 runs), read every week and rebuilt only every other month; each week's
+placement result (the new `leaf`, moved count, that week's lift), logged somewhere the drift bar can read back a
+trend, not just one week's numbers; and the atlas's own (cold) per-vertex leaf array for the next warm start, kept
+alongside it, not only its sub-leaf summary.
+
 ## The review page (built in phase 0)
 
 The person's ask: "a list of items I play and tell you feedback on directly ... optimize for quick human feedback in
