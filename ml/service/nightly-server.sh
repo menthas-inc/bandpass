@@ -6,7 +6,7 @@
 # Each of these changes one thing (spec 022), and unset is a night as the server ran it:
 #   FANS=1,2    the listed fans, where there is no state to ask     UPTO=<id> VERSION=<n>   the last answer read, the release's number
 #   TRAIN=0     no training, whatever the day, argument or model    PUBLISH=<command>       run with build|lists|scenes|like|atlas once that is made
-#   PLACE=0/1   the scenes atlas's weekly placement, off or on, whatever the day (unset: Sundays only)
+#   PLACE=0/1   the scenes atlas's weekly placement, off or on, whatever the day (unset: Sundays, or no atlas kept yet)
 #   OMP_NUM_THREADS and its two siblings: 8
 set -eu
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"; cd "$ROOT"
@@ -56,7 +56,8 @@ fi
 # it must run after it, not where the old scenes step ran. Soft, like vectors: a failed placement leaves the atlas
 # as last week's placement left it, and the cuts step still runs from it. The atlas is published only the week
 # placement actually changed it; the cuts (every listed fan's own scenes file) are published every night.
-if [ "${PLACE:-}" = 1 ] || { [ -z "${PLACE:-}" ] && [ "$(date -u +%u)" = 7 ]; }; then
+# With no atlas kept yet (a first night), it places whatever the day: the cuts read the kept atlas.
+if [ "${PLACE:-}" = 1 ] || { [ -z "${PLACE:-}" ] && { [ "$(date -u +%u)" = 7 ] || [ ! -f "${BANDPASS_KEEP:-/keep}/scenes2/atlas.db" ]; }; }; then
   if step scenes2_place python ml/jobs/scenes2.py place; then
     after atlas
   else

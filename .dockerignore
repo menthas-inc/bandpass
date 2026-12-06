@@ -18,6 +18,9 @@ ml/research/*
 !ml/research/lead/
 ml/research/lead/*
 !ml/research/lead/scenes/
+!ml/research/scenes2/
+ml/research/scenes2/*
+!ml/research/scenes2/cut.py
 server/*.test.mjs
 server/fixtures.mjs
 **/__pycache__
