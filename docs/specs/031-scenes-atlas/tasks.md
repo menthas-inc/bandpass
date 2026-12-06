@@ -132,13 +132,21 @@ test-first (QUAL-3): write the named test, watch it fail for the right reason, t
     files elsewhere (the task's explicit constraint) — handed to the person or confirmed first (CLAUDE.md:
     production-server commands). Watch Modal spend against the $300/December line (≈$182 before this work) and
     stop to ask before crossing it.
-19. **Verify the first night's rows**, read back from the live server: `GET /night` (or `/ops`) shows a
+19. **Deploy the server** (`server/`, to Railway). *Added: tasks 18 and 19 (old numbering) covered only the jobs
+    and the first night's verify — the three new routes and `GET /scenes`'s new `v: 2` shape live in
+    `server/main.mjs`/`take.mjs`/`serve.mjs`, which only exist in production once the Railway service itself
+    redeploys; without this task the next step would read the old server and wrongly call the feature live.*
+    Handed to the person or confirmed first, same as task 18 (CLAUDE.md: production-server commands) — confirm
+    how this project deploys the server (push to the branch Railway tracks, or `railway up`; not yet written down
+    anywhere in this repo) before running anything. In order: task 1 (the bucket upload), task 18 (the jobs), this
+    task (the server), then task 20 below (the first night).
+20. **Verify the first night's rows**, read back from the live server: `GET /night` (or `/ops`) shows a
     `scenes2_place`/`scenes2_cuts` step and the new `pairs()` row with real numbers; a real fan's token against
     `GET /scenes` returns `v: 2` content; the three new routes answer for a real key/word/node id. This is the
     task's own stated "done" criterion — do not report the feature done without this step having actually run
     against the live service, not just local tests.
-20. **Write the short API note** for the later radio (Android) and scene-filter (feed/fan pages/Like this) specs
+21. **Write the short API note** for the later radio (Android) and scene-filter (feed/fan pages/Like this) specs
     to build on: the three routes' request/response shapes (already fully specified in `impl-spec.md`'s
     "Interfaces"), the token/auth model, and the one thing a client must handle that no test above exercises for
     them — a key in `AC-4`'s batch answer with `status: "unplaced"` or `"unknown"` is not a bug to retry, it is a
-    real, stable answer.
+    real, stable answer. **Done, 2026-12-06**: `api-note.md`, written before this task was renumbered from 20.
