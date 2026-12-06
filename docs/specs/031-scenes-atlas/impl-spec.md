@@ -108,26 +108,33 @@ create table radio(node integer, rank integer, album integer, buyers integer, pr
 put because the fan buys little there — is just as common), so every node must have a radio list ready even where
 it has no name row of its own.
 
-### Invariants `cut.py` requires (unstated in the draft — the tech review's finding)
+### Invariants this implementation relies on (checked against `cut.py` directly, not assumed)
 
-`cut.py`'s `Tree.__init__` requires `pop` to be indexed `0..L-1`, positionally matching leaf ids 0 through `L-1`.
-In this arm's two-stage tree (`arm.py:157`), the leaves `Tree` is built over are the **sub-leaves** (ids
-`0..F-1`, F = 11,724), not the 974 coarse leaves and not any ancestor. Two invariants follow, both load-bearing
-for the measured 1.357 lift and both easy to get backward silently:
+Checked by running `cut_share` itself (`ml/bin/py`, a 7-node toy tree), not just read off `arm.py`:
 
-1. **`album.node` must always be a sub-leaf id when placed** (`0 <= node < 11724`), never a coarse-leaf or upper
-   node id. `place()`'s first-run bootstrap sets it from `tree.npz`'s own `leaf` array (already sub-leaf ids by
-   construction); every later placement vote must land on one of a neighbour's own `album.node` values, which is
-   already a sub-leaf id by this same rule — so the invariant is self-maintaining once the bootstrap is right, but
-   the bootstrap is where a bug would land it on a coarse-leaf id instead.
+1. **`album.node` must always be a sub-leaf id when placed** (one of the tree's childless node ids — see
+   `_levels()`/`bootstrap()`), never a coarse-leaf or upper node id. `place()`'s first-run bootstrap sets it from
+   `tree.npz`'s own `leaf` array (already sub-leaf ids by construction, per the research arm); every later
+   placement vote lands on a neighbour's own existing `album.node`, which is already a sub-leaf id by this same
+   rule — the invariant is self-maintaining once the bootstrap is right. This one matters for correctness because
+   `cut.Tree.totals()` rolls a value up from wherever it is placed: a value placed at the wrong tier would still
+   "work" without an error, just roll up through the wrong set of ancestors.
 2. **`hist` (the fan's purchase histogram passed into `cut_share`) must be an unweighted bincount** — one count a
-   purchase — while **`Tree.pop` (and so `node.size`) must be buyer-weighted** population (`arm.py:161` vs
-   `arm.py:166`: the frozen research run uses exactly this split). Swapping them does not crash anything; it just
-   silently produces a worse cut with no symptom short of a lift measurement.
+   purchase. This is the invariant that actually changes `cut_share`'s output (confirmed empirically: feeding it
+   a buyer-weighted-looking array in place of a fan's own counts changes the resulting cut). **`Tree.pop` itself
+   (the constructor's second argument) turns out not to matter at all** — `cut_share` and `own_count` never read
+   `tree.pop`, only `tree.totals(fan)` and `tree.children`/`tree.parent` (confirmed by the same check: two trees
+   built with very different `pop` arrays produce an identical cut for the same fan). The earlier draft's claim
+   that `Tree.pop` needs to be buyer-weighted for `cut_share`'s own sake was not quite right; what *does* need to
+   be buyer-weighted is `node.size` (this schema's own column, for the search tie-break), which `_radio()` computes
+   independently from `album.buyers` sums and never from `Tree.pop` — so there is no shared value to get backward
+   between the two.
 
-Task for implementation: one small test building a tiny 2-level tree with a known population split and a known
-fan history, asserting `cut_share`'s exact output — specifically to catch either invariant being swapped, not just
-to exercise the function.
+Task for implementation: the test that found this (`ml/jobs/test_scenes2.py`) stays as the invariant check:
+build a tiny tree, assert `cut_share` gives the same cut for two very different `pop` arrays (proving `pop` is
+inert here), and a different cut when an unweighted `hist` is swapped for a weighted-looking one (proving `hist`'s
+content is what matters) — so a future change that starts reading `tree.pop` for something new is forced to
+re-examine this, rather than silently inheriting an assumption nobody checked.
 
 ### Placement's hit rate is unmeasured (the tech review's finding; a task before finalizing)
 
