@@ -89,9 +89,11 @@ def bootstrap(db, source: str) -> None:
 
 def _vote(db, vectors_path: str) -> None:
     """Place every unplaced-or-unknown album by agreement among its frozen-placed neighbours (feature-spec "What"):
-    of its nearest TOP_N that are themselves frozen-placed, at least MIN_AGREE agreeing on one sub-leaf. A
-    neighbour placed by an earlier week's vote never counts (only `frozen = 1` does), so one bad guess can never
-    cascade into another."""
+    scanning its near-list nearest first, collect its nearest TOP_N neighbours that are themselves frozen-placed
+    (not the nearest TOP_N of any kind, then filtered to frozen), and place it if at least MIN_AGREE of those agree
+    on one sub-leaf. A neighbour placed by an earlier week's vote never counts (only `frozen = 1` does), so one bad
+    guess can never cascade into another. A tied vote goes to the leaf whose own nearest frozen voter is closest,
+    never to dict order."""
     if not os.path.exists(vectors_path): return
     vdb = sqlite3.connect(f"file:{vectors_path}?mode=ro", uri=True)
     try:
@@ -101,15 +103,22 @@ def _vote(db, vectors_path: str) -> None:
             node = known.get(album_id)
             if node is not None and node >= 0: continue    # already placed, by the frozen build or an earlier week
             row = vdb.execute("select v from near where id = ?", (album_id,)).fetchone()
-            votes: dict = {}
+            votes: dict = {}   # sub-leaf -> [count, nearest voting rank]
             if row:
-                for nb in neighbours(row[0], limit=TOP_N):
+                frozen_seen = 0
+                for rank, nb in enumerate(neighbours(row[0])):
+                    if frozen_seen >= TOP_N: break
                     nr = db.execute("select node, frozen from album where id = ?", (nb,)).fetchone()
-                    if nr and nr[1] == 1 and nr[0] is not None and nr[0] >= 0: votes[nr[0]] = votes.get(nr[0], 0) + 1
+                    if nr and nr[1] == 1 and nr[0] is not None and nr[0] >= 0:
+                        frozen_seen += 1
+                        entry = votes.setdefault(nr[0], [0, rank])
+                        entry[0] += 1
             winner = None
             if votes:
-                top, count = max(votes.items(), key=lambda kv: kv[1])
-                if count >= MIN_AGREE: winner = top
+                top_count = max(v[0] for v in votes.values())
+                tied = [leaf for leaf, v in votes.items() if v[0] == top_count]
+                top = tied[0] if len(tied) == 1 else min(tied, key=lambda leaf: votes[leaf][1])
+                if top_count >= MIN_AGREE: winner = top
             # Known to the atlas either way (AC-4 "unplaced" vs "unknown"): a candidate that fails to place still
             # gets a row, at node -1, so a later week tries it again instead of it staying forever "unknown".
             if node is None: db.execute("insert into album values (?, ?, 0, 0)", (album_id, winner if winner is not None else -1))

@@ -101,6 +101,29 @@ class Place(Base):
         node = dict(self.atlas().execute("select id, node from album"))
         self.assertEqual(node[2005], 0)
 
+    def test_frozen_neighbours_past_the_first_five_still_count(self):
+        """The nearest-TOP_N-FROZEN fix, not the nearest-TOP_N-of-any-kind-then-filtered bug: four filler ids (not
+        in the album table at all) sit nearer than the two frozen voters that actually agree, so a buggy
+        `neighbours(row[0], limit=TOP_N)` scan would see zero frozen neighbours in its raw top-5 and leave this
+        unplaced."""
+        self.seed_source(); self.s2.place()
+        self.vectors({2010: [9001, 9002, 9003, 9004, 1001, 1002]})
+        out = self.s2.place()
+        self.assertEqual(out["placed"], 7)
+        node = dict(self.atlas().execute("select id, node from album"))
+        self.assertEqual(node[2010], 0)
+
+    def test_a_tied_vote_goes_to_the_nearer_neighbours_leaf_not_an_accidental_order(self):
+        """Sub-leaves 3 and 0 split 2-2; sub-leaf 3's pair ranks nearer (0, 1) than sub-leaf 0's (2, 3), so the
+        nearer pair must win even though sub-leaf 0 has the lower node id — pins the explicit tie-break rather
+        than any order a future refactor might introduce (sorted by id, reversed, etc.)."""
+        self.seed_source(); self.s2.place()
+        self.vectors({2011: [1005, 1006, 1001, 1002]})
+        out = self.s2.place()
+        self.assertEqual(out["placed"], 7)
+        node = dict(self.atlas().execute("select id, node from album"))
+        self.assertEqual(node[2011], 3)
+
     def test_an_album_with_only_two_disagreeing_neighbours_stays_unplaced(self):
         self.seed_source(); self.s2.place()
         self.vectors({2002: [1001, 1003]})            # under sub-leaves 0 and 1: no two neighbours agree on one leaf
