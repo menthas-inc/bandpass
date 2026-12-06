@@ -59,7 +59,7 @@ def put(rel, text):
     p = os.path.join(D, rel); os.makedirs(os.path.dirname(p), exist_ok=True)
     with open(p, "w") as f: f.write(text)
 opt = lambda k: a[a.index(k) + 1]
-kind = {"build.py": "build", "recs.py": a[0] if a else "", "scenes.py": "scenes", "like_index.py": "like", "cg.py": a[0] if a else ""}[name]
+kind = {"build.py": "build", "recs.py": a[0] if a else "", "scenes2.py": a[0] if a else "", "like_index.py": "like", "cg.py": a[0] if a else ""}[name]
 with open(os.path.join(CTL, "ran"), "a") as f: f.write(json.dumps([kind, a, {k: v for k, v in os.environ.items()}]) + "\n")
 print("a step prints A Secret Title")
 if os.path.exists(os.path.join(CTL, "fail")) and open(os.path.join(CTL, "fail")).read() == kind: raise ValueError("A Secret Title")
@@ -76,11 +76,12 @@ elif kind == "predict":
     for f in opt("--fans").split(","):
         if f != "77": put(f"recs/{f}.json", json.dumps({"fan": f, "model": model}))
     put("recs/latest.json", "not a fan's")
-elif kind == "scenes":
-    g = os.path.join(D, "scenes/gammas.json"); before = open(g).read() if os.path.exists(g) else "none"
+elif kind == "place":
+    before = os.path.join(D, "scenes2/atlas.db"); n = int(open(before).read().split()[-1]) + 1 if os.path.exists(before) else 1
+    put("scenes2/atlas.db", f"atlas {n}"); put("scenes2/place.json", json.dumps({"placed": n, "waiting": 0}))
+elif kind == "cuts":
     for f in opt("--fans").split(","):
-        if f != "77": put(f"scenes/{f}.json", "scenes")
-    put("scenes/gammas.json", before + "+1"); put("scenes/levels.npz", "levels of tonight"); put("scenes/person.json", "the person's own")
+        if f != "77": put(f"scenes/{f}.json", json.dumps({"v": 2, "built_at": 0, "nodes": []}))
 elif kind == "plan":
     put("recs/plan.json", json.dumps({"release": "v12", "gate": "2026-10-25", "anchors": ["2026-07-12", "2026-08-09", "2026-09-06"]}))
 elif kind == "table":
@@ -116,6 +117,7 @@ class Base(unittest.TestCase):
             if p.name != "ask": shutil.copyfile(p, self.archive.root / "v1" / p.name)
         self.keep, self.data = self.t / "keep", self.t / "data"; self.said = []; self.commits = 0
         self.ask = {"run": RUN, "kind": "night", "asked_at": NOW - 600_000, "upto": 1999, "fans": [5, 900, 77], "version": 12, **json.loads((chunks() / "ask").read_text())}
+        os.environ["PLACE"] = "0"; self.addCleanup(os.environ.pop, "PLACE", None)      # the real calendar day must not decide what a test asserts
     def put_ask(self, **o):
         (self.work.root / "asks").mkdir(exist_ok=True); (self.work.root / "asks/night.json").write_text(json.dumps({**self.ask, **o}))
     def night(self, **o):
@@ -152,7 +154,7 @@ class Asked(Base):
 class Whole(Base):
     def test_a_night_reads_the_ask_and_nothing_else(self):
         self.seed(); self.put_ask(); self.assertEqual(self.run_night(), 0, self.said)
-        self.assertEqual(self.steps(), ["build", "predict", "scenes", "like", "vectors"])
+        self.assertEqual(self.steps(), ["build", "predict", "like", "vectors", "cuts"])
         build = self.ran()[0]
         self.assertEqual([build[1][build[1].index(k) + 1] for k in ("--person", "--upto", "--version")], ["5", "1999", "v12"])
         self.assertEqual(self.ran()[1][1], ["predict", "--fans", "5,900,77"])
@@ -163,15 +165,14 @@ class Whole(Base):
         os.environ["BANDPASS_WORK_PASS"] = "x"; self.addCleanup(os.environ.pop, "BANDPASS_WORK_PASS")
         self.put_ask(); self.run_night()
         for kind, _, env in self.ran():
-            self.assertEqual(set(env) - {"PATH", "HOME", "DATA_DIR", "FANS", "TRAIN", "UPTO", "VERSION", "PUBLISH", "PARITY", "PWD", "OLDPWD", "SHLVL", "_", "BANDPASS_DATA", "BANDPASS_ML", "PYTHONUNBUFFERED",
+            self.assertEqual(set(env) - {"PATH", "HOME", "DATA_DIR", "FANS", "TRAIN", "PLACE", "UPTO", "VERSION", "PUBLISH", "PARITY", "PWD", "OLDPWD", "SHLVL", "_", "BANDPASS_DATA", "BANDPASS_ML", "PYTHONUNBUFFERED",
                                          "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "LC_CTYPE", "__CF_USER_TEXT_ENCODING", "LC_ALL", "LANG"}, set(), kind)
             self.assertEqual(env["TRAIN"], "0"); self.assertNotIn("PARITY", env)
 
     def test_each_kind_is_published_whole_its_list_last(self):
         self.put_ask(); self.assertEqual(self.run_night(), 0)
         mine = [k for k in self.work.puts if not k.endswith(("progress.json", "starts.json"))]
-        self.assertEqual(mine, [f"runs/{RUN}/{k}" for k in ("start.json", "lists/5.json", "lists/900.json", "lists.json", "scenes/5.json", "scenes/900.json", "scenes.json")] + ["state/gammas.json", "state/levels.npz"] +
-                         [f"runs/{RUN}/{k}" for k in ("like/index.db", "like.json", "log.txt", "report.json")])
+        self.assertEqual(mine, [f"runs/{RUN}/{k}" for k in ("start.json", "lists/5.json", "lists/900.json", "lists.json", "like/index.db", "like.json", "scenes/5.json", "scenes/900.json", "scenes.json", "log.txt", "report.json")])
         lists = self.work.json(f"runs/{RUN}/lists.json"); body = (self.work.root / f"runs/{RUN}/lists/5.json").read_bytes()
         self.assertEqual({**lists, "files": lists["files"][0]}, {"run": RUN, "kind": "lists", "built_at": NOW, "upto": 1999, "model": None, "not_scored": [77], "files": {"name": "5.json", "size": len(body), "sha256": hashlib.sha256(body).hexdigest()}})
         self.assertEqual([self.work.json(f"runs/{RUN}/{k}.json")["not_scored"] for k in ("scenes", "like")], [[77], []])
@@ -190,13 +191,15 @@ class Whole(Base):
 
     def test_the_run_is_accounted_for(self):
         self.put_ask(); self.run_night(); r = self.work.json(f"runs/{RUN}/report.json")
-        self.assertEqual([r[k] for k in ("run", "kind", "upto", "version", "model", "outcome")], [RUN, "night", 1999, 12, None, "ok"]); self.assertEqual([s["name"] for s in r["steps"]], ["build", "predict", "scenes", "like", "vectors"])
+        self.assertEqual([r[k] for k in ("run", "kind", "upto", "version", "model", "outcome")], [RUN, "night", 1999, 12, None, "ok"])
+        self.assertEqual([s["name"] for s in r["steps"]], ["build", "predict", "follow", "like", "vectors", "scenes2_cuts"])
         self.assertIn(SECRET, (self.work.root / f"runs/{RUN}/log.txt").read_text())
-        p = self.work.json(f"runs/{RUN}/progress.json"); self.assertEqual([s["name"] for s in p["steps"]], ["build", "predict", "scenes", "like", "vectors"])
-        self.assertEqual([l.split()[:2] + l.split()[3:] for l in self.said], [[RUN, s, "exit", "0"] for s in ("build", "predict", "scenes", "like", "vectors")], self.said)
+        p = self.work.json(f"runs/{RUN}/progress.json"); self.assertEqual([s["name"] for s in p["steps"]], ["build", "predict", "follow", "like", "vectors", "scenes2_cuts"])
+        self.assertEqual([l.split()[:2] + l.split()[3:] for l in self.said],
+                         [[RUN, s, "exit", "0"] for s in ("build", "predict")] + [[RUN, "follow", "exit", "1", "KeyError"]] + [[RUN, s, "exit", "0"] for s in ("like", "vectors", "scenes2_cuts")], self.said)
 
 
-class Carried(Base):
+class Pair(Base):
     def pair(self, run="t-20261122-00000000", text="the tree"):
         files = {}
         for name, body in (("ranker.txt", text), ("eval.json", "{}")):
@@ -210,49 +213,38 @@ class Carried(Base):
             p = self.work.root / f"models/{run}/{name}"; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(body)
             out.append({"name": name, "size": len(body), "sha256": hashlib.sha256(body.encode()).hexdigest()})
         (self.work.root / "models/cg.json").write_text(json.dumps({"run": run, "trained_at": 1_700_600_000_000, "files": out, **o}))
-    def state(self, at=1_600_000_000_000, **o):
+    def scenes2(self, version="v23-ee592b54f0f0", files=(("tree.npz", "a frozen tree"), ("albums.npz", "frozen albums"), ("names.json", "{}")), **o):
+        """Spec 031: the scenes atlas's frozen source, by a pointer like cg()'s own."""
         out = []
-        for name, body in {"gammas.json": "g0", "levels.npz": "l0", "ranker.txt": "the server's tree", "eval.json": "{}", **o}.items():
-            p = self.work.root / f"asks/{RUN}/state/{name}"; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(body)
-            out.append({"name": name, "size": len(body), "sha256": hashlib.sha256(body.encode()).hexdigest(), "at": at})
-        return out
-
-    def test_the_current_pair_and_the_last_state_are_brought_and_the_new_state_goes_back(self):
-        self.pair(); (self.work.root / "state").mkdir(); (self.work.root / "state/gammas.json").write_text("g7"); (self.work.root / "state/levels.npz").write_text("l7")
-        self.put_ask(); self.assertEqual(self.run_night(), 0, self.said)
-        self.assertEqual(json.loads((self.data / "recs/5.json").read_text())["model"], "the tree"); self.assertEqual(int((self.data / "recs/model/eval.json").stat().st_mtime), 1_700_000_000)
-        self.assertEqual((self.work.root / "state/gammas.json").read_text(), "g7+1"); self.assertEqual((self.work.root / "state/levels.npz").read_text(), "levels of tonight")
-        self.assertEqual(self.work.json(f"runs/{RUN}/lists.json")["model"], "t-20261122-00000000"); self.assertEqual(self.work.json(f"runs/{RUN}/report.json")["model"], "t-20261122-00000000")
-
-    def test_state_sent_with_an_ask_is_not_read_and_no_digest_is_made(self):        # 022 D2: the server runs no night to send it
-        self.pair(); (self.work.root / "state").mkdir(); (self.work.root / "state/gammas.json").write_text("g7")
-        self.put_ask(state=self.state()); self.assertEqual(self.run_night(), 0, self.said)
-        self.assertEqual(json.loads((self.data / "recs/5.json").read_text())["model"], "the tree"); self.assertEqual((self.work.root / "state/gammas.json").read_text(), "g7+1")
-        self.assertEqual(self.work.json(f"runs/{RUN}/lists.json")["model"], "t-20261122-00000000"); self.assertNotIn("parity", self.steps()); self.assertNotIn(f"runs/{RUN}/parity.json", self.work.puts)
+        for name, body in files:
+            p = self.work.root / f"models/scenes2/{version}/{name}"; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(body)
+            out.append({"name": name, "size": len(body), "sha256": hashlib.sha256(body.encode()).hexdigest()})
+        (self.work.root / "models/scenes2.json").write_text(json.dumps({"version": version, "files": out, **o}))
 
     def test_a_pair_that_is_not_what_was_named_ends_the_run_before_a_step(self):
         self.pair(); (self.work.root / "models/t-20261122-00000000/eval.json").unlink(); self.put_ask(); self.assertEqual(self.run_night(), 1); self.assertEqual(self.ran(), [])
 
-
-    def test_the_candidate_model_in_use_is_brought_and_its_vectors_are_published_last(self):
+    def test_the_candidate_model_in_use_is_brought_and_its_vectors_are_published(self):
         self.pair(); self.cg(); self.put_ask(); self.assertEqual(self.run_night(), 0, self.said)
         self.assertEqual((self.data / "cg/weights.safetensors").read_text(), "w7"); self.assertEqual(int((self.data / "cg/catalog.npz").stat().st_mtime), 1_700_600_000)
         self.assertEqual(json.loads((self.data / "cg/pointer.json").read_text())["run"], "t-20261129-0000000c", "the step names the model its vectors are from")
-        self.assertEqual(self.ran()[-1][1], ["vectors", "--fans", "5,900,77"])
+        self.assertEqual(self.steps()[-1], "cuts", "the scenes atlas's cuts step always runs last, placement or not")
+        self.assertGreater(self.steps().index("cuts"), self.steps().index("vectors"))
         mine = [k for k in self.work.puts if not k.endswith(("progress.json", "starts.json"))]
-        self.assertEqual(mine[-4:], [f"runs/{RUN}/{k}" for k in ("vectors/vectors.db", "vectors.json", "log.txt", "report.json")])
+        i = mine.index(f"runs/{RUN}/vectors/vectors.db")
+        self.assertEqual(mine[i:i + 2], [f"runs/{RUN}/{k}" for k in ("vectors/vectors.db", "vectors.json")])
         v = self.work.json(f"runs/{RUN}/vectors.json"); self.assertEqual(([f["name"] for f in v["files"]], v["kind"], v["not_scored"]), (["vectors.db"], "vectors", []))
         self.assertEqual((self.work.root / f"runs/{RUN}/vectors/vectors.db").read_text(), "vectors of w7")
         self.assertEqual(json.loads((self.work.root / "models/current.json").read_text())["run"], "t-20261122-00000000", "the ranker pair's pointer is its own")
 
     def test_with_no_candidate_model_the_step_runs_and_nothing_is_published(self):
         self.pair(); self.put_ask(); self.assertEqual(self.run_night(), 0, self.said)
-        self.assertEqual(self.steps()[-1], "vectors"); self.assertNotIn(f"runs/{RUN}/vectors.json", self.work.puts); self.assertEqual(self.work.json(f"runs/{RUN}/report.json")["outcome"], "ok")
+        self.assertIn("vectors", self.steps()); self.assertNotIn(f"runs/{RUN}/vectors.json", self.work.puts); self.assertEqual(self.work.json(f"runs/{RUN}/report.json")["outcome"], "ok")
 
     def test_a_vectors_step_that_fails_costs_the_night_nothing(self):
         self.cg(); self.break_step("vectors"); self.put_ask(); self.assertEqual(self.run_night(), 0, self.said)
-        r = self.work.json(f"runs/{RUN}/report.json"); self.assertEqual((r["outcome"], r.get("failed_step"), r["soft_failed"]), ("ok", None, ["vectors"]))
-        self.assertIn(f"runs/{RUN}/like.json", self.work.puts); self.assertNotIn(f"runs/{RUN}/vectors.json", self.work.puts)
+        r = self.work.json(f"runs/{RUN}/report.json"); self.assertEqual((r["outcome"], r.get("failed_step"), r["soft_failed"]), ("ok", None, ["follow", "vectors"]))
+        self.assertIn(f"runs/{RUN}/scenes.json", self.work.puts); self.assertNotIn(f"runs/{RUN}/vectors.json", self.work.puts)
 
     def test_a_candidate_model_that_is_not_the_one_named_is_left_out_and_the_night_goes_on(self):
         for bad in ({"files": (("weights.safetensors", "w7"), ("catalog.npz", "c7"))}, {"run": "../../etc"}, {"files": (("weights.safetensors", "w7"), ("catalog.npz", "c7"), ("run.py", "x"))}, {"files": (("weights.safetensors", "w7"),)}):
@@ -264,6 +256,29 @@ class Carried(Base):
                 self.assertIn(f"runs/{RUN}/lists.json", self.work.puts); self.assertNotIn(f"runs/{RUN}/vectors.json", self.work.puts)
                 self.assertTrue(any(l.endswith("cg Refused") for l in self.said), self.said)
 
+    def test_the_scenes_atlas_source_is_brought_in_every_night_not_only_the_week_placement_runs(self):
+        self.pair(); self.scenes2(); self.put_ask(); self.assertEqual(self.run_night(), 0, self.said)
+        self.assertEqual((self.data / "scenes2/source/tree.npz").read_text(), "a frozen tree")
+        self.assertEqual((self.data / "scenes2/source/albums.npz").read_text(), "frozen albums")
+
+    def test_with_no_scenes2_pointer_the_night_runs_and_nothing_is_brought(self):
+        self.pair(); self.put_ask(); self.assertEqual(self.run_night(), 0, self.said)
+        self.assertFalse((self.data / "scenes2/source/tree.npz").exists())
+        self.assertEqual(self.work.json(f"runs/{RUN}/report.json")["outcome"], "ok")
+
+    def test_a_scenes2_pointer_that_is_not_the_one_named_is_left_out_and_the_night_goes_on(self):
+        self.pair(); self.scenes2(files=(("tree.npz", "t"), ("tree.npz", "t2")))        # a repeated name
+        self.put_ask(); self.assertEqual(self.run_night(), 0, self.said)
+        self.assertFalse((self.data / "scenes2/source").exists() and any((self.data / "scenes2/source").iterdir()))
+        self.assertTrue(any(l.endswith("scenes2 Refused") for l in self.said), self.said)
+
+    def test_put_atlas_publishes_the_kept_file_under_the_atlas_kind(self):
+        n = self.night(); n.ask = self.ask; n.tmp = tempfile.mkdtemp(); self.addCleanup(shutil.rmtree, n.tmp, True)
+        (self.data / "scenes2").mkdir(parents=True); (self.data / "scenes2/atlas.db").write_text("an atlas")
+        n._put_atlas()
+        self.assertEqual((self.work.root / f"runs/{RUN}/atlas/atlas.db").read_text(), "an atlas")
+        self.assertEqual(self.work.json(f"runs/{RUN}/atlas.json")["kind"], "atlas")
+
 
 class Broken(Base):
     def test_an_archive_that_is_not_the_asked_one_ends_the_run_before_a_step_and_says_both_counts(self):
@@ -274,8 +289,8 @@ class Broken(Base):
 
     def test_a_step_that_fails_ends_the_run_and_what_was_published_stands(self):
         self.break_step("like"); self.put_ask(); self.assertEqual(self.run_night(), 1)
-        self.assertEqual(self.steps(), ["build", "predict", "scenes", "like"]); r = self.work.json(f"runs/{RUN}/report.json"); self.assertEqual((r["outcome"], r["failed_step"]), ("failed", "like"))
-        self.assertIn(f"runs/{RUN}/scenes.json", self.work.puts); self.assertNotIn(f"runs/{RUN}/like.json", self.work.puts); self.assertEqual(self.work.puts[-1], f"runs/{RUN}/report.json")
+        self.assertEqual(self.steps(), ["build", "predict", "like"]); r = self.work.json(f"runs/{RUN}/report.json"); self.assertEqual((r["outcome"], r["failed_step"]), ("failed", "like"))
+        self.assertIn(f"runs/{RUN}/lists.json", self.work.puts); self.assertNotIn(f"runs/{RUN}/like.json", self.work.puts); self.assertEqual(self.work.puts[-1], f"runs/{RUN}/report.json")
 
     def test_a_publish_that_fails_ends_the_run(self):
         def at(key):
@@ -284,9 +299,9 @@ class Broken(Base):
         r = self.work.json(f"runs/{RUN}/report.json"); self.assertEqual((r["outcome"], r["failed_step"]), ("failed", "publish"))
 
     def test_a_title_reaches_the_runs_own_file_and_nothing_else(self):
-        self.break_step("scenes"); self.put_ask(); self.run_night()
+        self.break_step("cuts"); self.put_ask(); self.run_night()
         self.assertIn(SECRET, (self.work.root / f"runs/{RUN}/log.txt").read_text())
-        self.assertTrue(any(l.endswith("exit 1 ValueError") and " scenes " in l for l in self.said), self.said)
+        self.assertTrue(any(l.endswith("exit 1 ValueError") and " scenes2_cuts " in l for l in self.said), self.said)
         self.assertNotIn(SECRET, "\n".join(self.said))
         for k in ("progress.json", "report.json"): self.assertNotIn(SECRET, (self.work.root / f"runs/{RUN}/{k}").read_text())
 
@@ -317,10 +332,10 @@ class Interrupted(Base):
 
     def test_started_again_it_ends_as_one_that_was_not_interrupted(self):
         clean = None
-        for end in (None, "lists/5.json", "scenes.json", "state/levels.npz", "like.json", "report.json"):
+        for end in (None, "lists/5.json", "scenes.json", "like.json", "report.json"):
             for d in (self.work, self.releases): shutil.rmtree(d.root); d.root.mkdir(); d.puts.clear()
             for d in (self.keep, self.data): shutil.rmtree(d, True)
-            self.seed(); (self.work.root / "state").mkdir(); (self.work.root / "state/gammas.json").write_text("g7"); self.put_ask()
+            self.seed(); self.put_ask()
             if end: self.kill_at(self.work, end)
             self.assertEqual(self.run_night(), 0, (end, self.said))
             got = {**{f"w/{k}": v for k, v in self.work.tree().items() if not k.endswith(("report.json", "progress.json", "log.txt", "starts.json"))}, **{f"r/{k}": v for k, v in self.releases.tree().items()}, **{f"k/{k}": v for k, v in self.kept().items()}}

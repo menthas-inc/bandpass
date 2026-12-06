@@ -5,7 +5,8 @@
 # The Mac's own night (ml/service/nightly.sh, a snapshot of its crawl.db) went with that database on 2026-12-03. By hand: sh ml/service/nightly-server.sh [--train]
 # Each of these changes one thing (spec 022), and unset is a night as the server ran it:
 #   FANS=1,2    the listed fans, where there is no state to ask     UPTO=<id> VERSION=<n>   the last answer read, the release's number
-#   TRAIN=0     no training, whatever the day, argument or model    PUBLISH=<command>       run with build|lists|scenes|like once that is made
+#   TRAIN=0     no training, whatever the day, argument or model    PUBLISH=<command>       run with build|lists|scenes|like|atlas once that is made
+#   PLACE=0/1   the scenes atlas's weekly placement, off or on, whatever the day (unset: Sundays only)
 #   OMP_NUM_THREADS and its two siblings: 8
 set -eu
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"; cd "$ROOT"
@@ -36,8 +37,6 @@ step predict python ml/local/recs.py predict --fans "$FANS"
 # predict made them (night_report.py SOFT).
 step follow python ml/local/follow.py --fans "$FANS" || echo "the follow step failed: the lists stand"
 after lists
-step scenes python ml/research/lead/scenes/scenes.py person --fans "$FANS"
-after scenes
 # The two newest releases stay (the builder reads the last one as its base).
 nums="$(ls -d "$DATA"/dataset/v[0-9]* 2>/dev/null | sed -n 's|.*/v\([0-9][0-9]*\)$|\1|p' | sort -n)"
 echo "$nums" | awk -v n="$(echo "$nums" | grep -c .)" 'NR <= n - 2' | while read -r v; do rm -rf -- "$DATA/dataset/v$v"; echo "removed release v$v"; done
@@ -53,4 +52,17 @@ if step vectors python ml/jobs/cg.py vectors --fans "$FANS"; then
 else
   echo "the vectors step failed: the night stands"
 fi
+# Spec 031: the scenes atlas. Placement is weekly, and reads this same night's own vectors.db, just written above -
+# it must run after it, not where the old scenes step ran. Soft, like vectors: a failed placement leaves the atlas
+# as last week's placement left it, and the cuts step still runs from it. The atlas is published only the week
+# placement actually changed it; the cuts (every listed fan's own scenes file) are published every night.
+if [ "${PLACE:-}" = 1 ] || { [ -z "${PLACE:-}" ] && [ "$(date -u +%u)" = 7 ]; }; then
+  if step scenes2_place python ml/jobs/scenes2.py place; then
+    after atlas
+  else
+    echo "the weekly placement failed: the atlas stands"
+  fi
+fi
+step scenes2_cuts python ml/jobs/scenes2.py cuts --fans "$FANS" || echo "the fans' cuts failed: yesterday's stand"
+after scenes
 echo "$(date -u '+%F %T') nightly done"

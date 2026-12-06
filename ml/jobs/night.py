@@ -12,11 +12,10 @@ import glob, hashlib, json, os, re, shutil, signal, subprocess, sys, tempfile, t
 
 SHA = re.compile(r"^[0-9a-f]{64}$")
 MARK = ".bandpass-job"     # in the data folder: this one is the job's own and may be emptied
-CARRIED = {"gammas.json": "scenes/gammas.json", "levels.npz": "scenes/levels.npz"}
 PAIR = {"ranker.txt": "recs/model/ranker.txt", "eval.json": "recs/model/eval.json"}
 PAIR_MORE = {"ranker-base.txt": "recs/model/ranker-base.txt"}     # spec 025 slice 3: the week's ranker without a candidate model, in a pair of the new kind
-PASSED = ("BANDPASS_RECS", "BANDPASS_RANKER", "LIST_TRACKS")      # the settings a step is told, when they are set: which path it is on, and nothing that opens anything
-KINDS = ("build", "lists", "scenes", "like", "vectors")
+PASSED = ("BANDPASS_RECS", "BANDPASS_RANKER", "LIST_TRACKS", "PLACE")      # the settings a step is told, when they are set: which path it is on, and nothing that opens anything
+KINDS = ("build", "lists", "scenes", "like", "vectors", "atlas")
 # Spec 025: the candidate model in use, named by a pointer of its own (models/cg.json): the training writes the pair's pointer whole.
 CG = {"weights.safetensors": True, "catalog.npz": True, "near.bin": False, "health.json": False}      # name -> needed
 ERROR = re.compile(r"^(?:[A-Za-z_]\w*\.)*([A-Za-z_]\w{0,60}(?:Error|Exception|Interrupt|Exit))(?::|$)")
@@ -127,7 +126,7 @@ class Night:
         held = self._assemble()
         if held is not None:
             self.out(f"{self.ask['run']} archive exit 1"); self._report({"outcome": "failed", "failed_step": "archive", "archive": {"asked": self.ask["count"], "held": held}}); return 1
-        self.at = "state"; self._state(); self._cg()
+        self.at = "state"; self._state(); self._cg(); self._scenes2()
         self.at = "steps"; code = self._steps()
         return self._end(code)
 
@@ -154,7 +153,7 @@ class Night:
         for n in os.listdir(self.data):
             p = os.path.join(self.data, n)
             if n != MARK: shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
-        for d in ("night", "recs/model", "scenes", "like", "vectors", ".publish"): os.makedirs(os.path.join(self.data, d))
+        for d in ("night", "recs/model", "scenes", "like", "vectors", "scenes2/source", ".publish"): os.makedirs(os.path.join(self.data, d))
 
     def _bring(self):
         self._empty(); kept = os.path.join(self.keep, "dataset")
@@ -176,17 +175,12 @@ class Night:
         if whole(f.get("at")): os.utime(to, (f["at"] / 1000, f["at"] / 1000))     # the report reads `trained_at` off the file
 
     def _state(self):
-        """What a night starts from: the current pair and the last night's scenes state, written down under this run the first
-        time, so that a run started again starts from the same."""
+        """What a night starts from: the current pair, written down under this run the first time, so that a run
+        started again starts from the same."""
         start = self._json(self.work, self._key("start.json"))
         if start is None:
-            start = {"pair": self._json(self.work, "models/current.json"), "state": []}
-            for name, rel in CARRIED.items():
-                to = os.path.join(self.data, rel)
-                if self.work.get(f"state/{name}", to):
-                    start["state"].append({"name": name, "size": os.path.getsize(to), "sha256": sha(to)}); self.work.put(to, self._key(f"state/{name}"))
+            start = {"pair": self._json(self.work, "models/current.json")}
             self._put_json(self.work, self._key("start.json"), start)
-        for f in start["state"]: self._bring_file(self._key(f"state/{f['name']}"), f, CARRIED[f["name"]])
         pair = start["pair"]
         if pair is None: return
         self._pair(pair)
@@ -214,6 +208,23 @@ class Night:
             with open(os.path.join(to, "pointer.json"), "w") as f: json.dump({"run": cg["run"], "trained_at": cg.get("trained_at")}, f)     # the vectors name the model they are from
         except (Refused, BucketError, KeyError, TypeError, OSError) as e:
             shutil.rmtree(to, ignore_errors=True); self.out(f"{self.ask['run']} cg {type(e).__name__}")
+
+    def _scenes2(self):
+        """The scenes atlas's frozen source files into <data>/scenes2/source, from a pointer like _cg()'s (spec
+        031): a one-time upload to the bucket, never a volume mount. Absent is not an error — scenes2.py place()'s
+        own bootstrap just has nothing to bootstrap from yet, the same way a fresh server with no cg pointer falls
+        back to the base ranker."""
+        to = os.path.join(self.data, "scenes2", "source")
+        try:
+            p = self._json(self.work, "models/scenes2.json")
+            if p is None: return
+            names = [f.get("name") for f in p["files"]] if isinstance(p, dict) and isinstance(p.get("files"), list) and all(isinstance(f, dict) for f in p["files"]) else None
+            if names is None or not isinstance(p.get("version"), str) or not p["version"] or len(set(names)) != len(names):
+                raise Refused("the scenes atlas source is not one")
+            os.makedirs(to, exist_ok=True)
+            for f in p["files"]: self._bring_file(f"models/scenes2/{p['version']}/{f['name']}", f, f"scenes2/source/{f['name']}")
+        except (Refused, BucketError, KeyError, TypeError, OSError) as e:
+            shutil.rmtree(to, ignore_errors=True); self.out(f"{self.ask['run']} scenes2 {type(e).__name__}")
     # ---- the steps ----
     def _steps(self, command=None) -> int:
         env = {"PATH": self.path, "HOME": os.environ.get("HOME", "/root"), "DATA_DIR": self.data, **self._env(), **{k: os.environ[k] for k in PASSED if os.environ.get(k)}}
@@ -288,11 +299,10 @@ class Night:
             self.releases.put(os.path.join(here, "manifest.json"), f"{v}/manifest.json")
         self._keep(v)
     def _put_lists(self): self._fans("lists", "recs")
-    def _put_scenes(self):
-        self._fans("scenes", "scenes")
-        for name, rel in CARRIED.items(): self.work.put(os.path.join(self.data, rel), f"state/{name}")
+    def _put_scenes(self): self._fans("scenes", "scenes")
     def _put_like(self): self._files("like", [("like/index.db", "index.db")], [])
     def _put_vectors(self): self._files("vectors", [("vectors/vectors.db", "vectors.db")], [])
+    def _put_atlas(self): self._files("atlas", [("scenes2/atlas.db", "atlas.db")], [])
 
     def _keep(self, v):
         """The parts and the release onto the volume, now that the build has ended: parts first, their sealed list last."""
