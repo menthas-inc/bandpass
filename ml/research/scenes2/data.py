@@ -14,7 +14,8 @@ and their future in the days after it. The person's whole collection is kept apa
 - `graph-near-a`, `graph-near-b`: each model's 100 nearest (near.bin), on these rows; an album a model did not know has
   none. near.bin keeps no scores: every edge weighs 1.
 - `graph-both`: co-purchase, and for an album with under `both_under` buyers its `near-a` row instead (where near-a
-  has one), at the median co-purchase weight.
+  has one), at the median co-purchase weight. `graph-both-b` the same on `near-b`, `graph-both-30a` on `co-30` and
+  `near-a`: the leader a retrain later, and a month and a retrain earlier, for the stability measure.
 - `fans-a`, `fans-b`: two disjoint samples of validation fans (hist and fut as album rows), the person in both."""
 from __future__ import annotations
 import hashlib, json, os
@@ -99,8 +100,8 @@ def build(release, model_a, model_b, out, k_co=50, days=30, fans=2000, min_hist=
         C = purchases(); C = C[(C.t < upto) & of(C, "train")]
         nbr, w = knn_co(C.fan_id.to_numpy(), C.row.to_numpy(), len(U), k_co); return {"nbr": nbr, "w": w}
 
-    def both():
-        c, a = np.load(os.path.join(out, "graph-co.npz")), np.load(os.path.join(out, "graph-near-a.npz"))
+    def both(co_name="co", near_name="near-a"):
+        c, a = np.load(os.path.join(out, f"graph-{co_name}.npz")), np.load(os.path.join(out, f"graph-{near_name}.npz"))
         nbr, w = c["nbr"].copy(), c["w"].copy(); thin = (cat.count[rows] < both_under) & (a["nbr"][:, 0] >= 0)     # an album near-a never knew keeps its co-purchase row
         nbr[thin] = a["nbr"][thin, :k_co]; w[thin] = float(np.median(c["w"][c["nbr"] >= 0])) * (a["nbr"][thin, :k_co] >= 0)
         return {"nbr": nbr, "w": w}
@@ -123,7 +124,8 @@ def build(release, model_a, model_b, out, k_co=50, days=30, fans=2000, min_hist=
         "albums": lambda: {"id": U, "band": cat.band_of[rows], "label": cat.label_of[rows], "genre": cat.genre_of[rows], "buyers": cat.count[rows]},
         "graph-co": lambda: co(T), "graph-co-30": lambda: co(T - 30 * DAY),
         "graph-near-a": lambda: dict(zip(("nbr", "w"), near_rows(model_a, U))), "graph-near-b": lambda: dict(zip(("nbr", "w"), near_rows(model_b, U))),
-        "graph-both": both, "fans-a": None, "fans-b": None,
+        "graph-both": both, "graph-both-b": lambda: both("co", "near-b"), "graph-both-30a": lambda: both("co-30", "near-a"),
+        "fans-a": None, "fans-b": None,
     }
     built = []
     for name, make in pieces.items():

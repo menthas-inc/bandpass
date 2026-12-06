@@ -65,3 +65,16 @@ def best_match(a, b) -> np.ndarray:
 
 def kept(a, b, at: float = 0.75) -> int:
     return int((best_match(a, b) >= at).sum())
+
+
+def stability(parent_a, leaf_a, nodes_a, parent_b, leaf_b, nodes_b) -> dict:
+    """Two arms' trees (each its parent array, each album's leaf with -1 unplaced, and the person's cut): every leaf of
+    a by its best match in b, and each of the person's nodes in a, as its set of albums, against the person's in b."""
+    def person(parent, leaf, nodes):
+        t = Tree(parent, np.bincount(leaf[leaf >= 0], minlength=int(leaf.max()) + 1))
+        of = np.array([nodes.index(x) if (x := assign(t, nodes, l)) is not None else -1 for l in range(t.L)])
+        return np.where(leaf >= 0, of[np.maximum(leaf, 0)], -1)
+    la, lb = np.asarray(leaf_a), np.asarray(leaf_b)
+    leaves, mine = best_match(la, lb), best_match(person(parent_a, la, list(nodes_a)), person(parent_b, lb, list(nodes_b)))
+    return {"leaves_median": float(np.median(leaves)), "leaves_kept": float((leaves >= 0.75).mean()),
+            "person": [round(float(x), 3) for x in mine], "person_kept": int((mine >= 0.75).sum()), "person_half": int((mine >= 0.5).sum())}

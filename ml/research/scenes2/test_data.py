@@ -81,4 +81,9 @@ out2 = os.path.join(d, "out2"); S.build(rel, ma, mb, out2, **{**cfg, "both_under
 b2, c2 = np.load(os.path.join(out2, "graph-both.npz")), np.load(os.path.join(out2, "graph-co.npz"))
 assert (b2["nbr"][i40] == c2["nbr"][i40]).all() and (b2["nbr"][i40] >= 0).any(), b2["nbr"][i40]
 assert (b2["nbr"][0][:5] == na["nbr"][0][:5]).all()
+# 7. The two for stability: both-b takes the newer model's row (it knew 40); both-30a keeps co-30's row where near-a has none.
+bb, b30 = np.load(os.path.join(out2, "graph-both-b.npz")), np.load(os.path.join(out2, "graph-both-30a.npz"))
+nb, c30 = np.load(os.path.join(out2, "graph-near-b.npz")), np.load(os.path.join(out2, "graph-co-30.npz"))
+assert (bb["nbr"][i40] == nb["nbr"][i40][:5]).all() and (nb["nbr"][i40] >= 0).any(), bb["nbr"][i40]
+assert (b30["nbr"][i40] == c30["nbr"][i40]).all() and (b30["nbr"][0][:5] == na["nbr"][0][:5]).all(), b30["nbr"][i40]
 print("data: all passed")

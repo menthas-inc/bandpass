@@ -5,6 +5,7 @@ run again from its kept leaves at most, and an arm already done costs one file r
     uvx modal run --detach ml/research/scenes2/app.py::data_build --release v23 --model-a <run> --model-b <run>    task 4, once
     uvx modal run ml/research/scenes2/app.py::round_a --build <b> --line <$>          Round A, the 30 arms, sample a
     uvx modal run ml/research/scenes2/app.py::again --build <b> --keep rounds/A.json --sample b --line <$>    the next round on the kept arms
+    uvx modal run ml/research/scenes2/app.py::round_b --build <b> --line <$>          Round B: the leaders on sample b, and their stability
 
 The round's results go to rounds/<name>.json beside this file. Watch it: `python3 ml/research/watch.py <app id> <cap $>`."""
 import json
@@ -23,6 +24,7 @@ image = (modal.Image.debian_slim(python_version="3.12")
          .pip_install("numpy==2.5.4", "scipy==1.18.1", "igraph==1.0.0", "leidenalg==0.12.0", "pandas", "pyarrow")
          .env({"PYTHONUNBUFFERED": "1", "CG_DATA": "/app/cg/data.py"})
          .add_local_file(HERE.parent.parent / "cg" / "data.py", "/app/cg/data.py")
+         .add_local_file(HERE.parent.parent / "dataset" / "like_index.py", "/app/dataset/like_index.py")
          .add_local_dir(HERE, "/app/scenes2", ignore=["__pycache__", "rounds", "test_*.py", "*.md"]))
 
 GRAPHS = [("co", 25), ("co", 50), ("near-a", 25), ("near-a", 100), ("both", 50)]
@@ -118,6 +120,82 @@ def round_a(build: str, line: float, sample: str = "a"):
 @app.local_entrypoint()
 def again(build: str, keep: str, sample: str, line: float, name: str = "B"):
     go(name, [r["cfg"] for r in json.loads((HERE / keep).read_text())["kept"]], build, sample, line)
+
+
+@app.local_entrypoint()
+def ready(build: str, sample: str = "a", tree: str = "linkage"):
+    """Round A's arms of one tree builder whose leaves are already kept, now, beside a running round (its driver then finds
+    them done). Each arm's result is printed as it lands."""
+    import sys
+    sys.path.insert(0, str(HERE))
+    from keys import leaves_key
+    have = {e.path.rstrip("/").split("/")[-1] for e in vol.listdir(f"/scenes2/runs/{build}/leaves")}
+    arms = [c for c in ROUND_A if c["tree"] == tree and leaves_key(c) in have]
+    print(f"{len(arms)} arms with leaves kept", flush=True)
+    for c, r in zip(arms, arm.map(arms, kwargs={"build": build, "sample": sample}, return_exceptions=True)):
+        print(json.dumps({"cfg": c, **({"lift": round(r["lift"], 3), "cut": r["cut_size"], "person": r["person"]["counts"][:6], "kill": r["kill"]} if isinstance(r, dict) else {"failed": repr(r)[:200]})}), flush=True)
+
+
+# Round B: the leaders on the second fan sample, and the same arms a retrain (b) and a month and a retrain (30a) apart.
+L = lambda g, k, t="linkage": {"graph": g, "k": k, "leaves": 1000, "tree": t}
+ROUND_B = [L("both", 50), L("both-b", 50), L("both-30a", 50), L("near-a", 25), L("near-a", 25, "leiden"), L("near-b", 25), L("near-b", 25, "leiden")]
+PAIRS = [(L("both", 50), L("both-b", 50)), (L("both-30a", 50), L("both-b", 50)),
+         (L("near-a", 25), L("near-b", 25)), (L("near-a", 25, "leiden"), L("near-b", 25, "leiden"))]
+
+
+@app.function(image=image, volumes={VOL: vol}, memory=8_192, timeout=900)
+def compare(build: str, pairs: list, sample: str) -> list:
+    """Each pair's kept trees side by side: metrics.stability on their leaves and the person's cut."""
+    import sys
+    import numpy as np
+    sys.path.insert(0, "/app/scenes2")
+    from keys import key
+    from metrics import stability
+    vol.reload(); out = []
+    for a, b in pairs:
+        ta, tb = (np.load(f"{VOL}/scenes2/runs/{build}/{key(c, sample)}/tree.npz") for c in (a, b))
+        ra, rb = (json.load(open(f"{VOL}/scenes2/runs/{build}/{key(c, sample)}/result.json")) for c in (a, b))
+        out.append({"a": a, "b": b, **stability(ta["parent"], ta["leaf"], ra["person"]["nodes"], tb["parent"], tb["leaf"], rb["person"]["nodes"])})
+    return out
+
+
+@app.local_entrypoint()
+def round_b(build: str, line: float, sample: str = "b"):
+    go("B", ROUND_B, build, sample, line)
+    st = compare.remote(build, PAIRS, sample)
+    (HERE / "rounds" / "B-stability.json").write_text(json.dumps(st, indent=1))
+    for r in st: print(json.dumps(r), flush=True)
+
+
+@app.function(image=image, volumes={VOL: vol, "/keep": keep}, cpu=2, memory=(16_384, 49_152), timeout=3600)
+def review(build: str, cfg: dict, sample: str, name: str) -> tuple:
+    """Task 8: a review set of one arm's kept tree, named from the dataset's words and singles parts (the Like index's own reader)."""
+    import sys
+    import numpy as np
+    sys.path[:0] = ["/app/scenes2", "/app/dataset"]
+    from keys import key
+    from like_index import named
+    from reviewset import make
+    vol.reload()
+    d, r = f"{VOL}/scenes2/data/{build}", f"{VOL}/scenes2/runs/{build}/{key(cfg, sample)}"
+    t, res, al = np.load(f"{r}/tree.npz"), json.load(open(f"{r}/result.json")), np.load(f"{d}/albums.npz")
+    person = np.load(f"{d}/fans-{sample}.npz")["person"]; ids = al["id"]
+    W = named("/keep", "words", "album_id", ids[ids > 0])
+    S = named("/keep", "singles", "track_id", -ids[ids < 0])
+    names = {f"a{int(x.album_id)}": x for x in W.itertuples()} | {f"t{int(x.track_id)}": x for x in S.itertuples()}
+    names = {k: {"title": x.title, "artist": x.artist, "art": int(x.art_id) if x.art_id == x.art_id and x.art_id else 0}
+             for k, x in names.items() if isinstance(x.title, str) and isinstance(x.artist, str)}
+    print(f"named {len(names):,} of {len(ids):,}", flush=True)
+    return make(name, t["parent"], t["leaf"], person, res["person"]["nodes"], al["buyers"], ids, names, np.random.default_rng(0))
+
+
+@app.local_entrypoint()
+def review_set(build: str, graph: str, k: int, leaves: int, tree: str, sample: str = "a", name: str = ""):
+    name = name or f"{graph}{k}-{leaves}-{tree}"
+    S, answer = review.remote(build, {"graph": graph, "k": k, "leaves": leaves, "tree": tree}, sample, name)
+    out = HERE / "review" / "sets"; out.mkdir(parents=True, exist_ok=True)
+    (out / f"{name}.json").write_text(json.dumps(S, indent=1)); (out / f"{name}.key").write_text(json.dumps(answer, indent=1))
+    print(name, len(S["nodes"]), "screens,", sum(len(n["items"]) for n in S["nodes"]), "albums; about", S["minutes"], "minutes")
 
 
 @app.local_entrypoint()

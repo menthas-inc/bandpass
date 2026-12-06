@@ -5,7 +5,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from cut import Tree  # noqa: E402
-from metrics import lift, blob_share, blob_albums, largest_share, best_match, kept  # noqa: E402
+from metrics import lift, blob_share, blob_albums, largest_share, best_match, kept, stability  # noqa: E402
 
 # Two top scenes (4, 5) over four leaves; everyone's purchases spread evenly.
 T = Tree(np.array([4, 4, 5, 5, -1, -1]), np.array([100, 100, 100, 100]))
@@ -43,4 +43,12 @@ assert np.allclose(best_match(np.array([0, 0, -1]), np.array([3, 3, 3])), [2 / 3
 
 # 5. How many of a fan's nodes stay the same node (best-match Jaccard at least 0.75) under another tree.
 assert kept(a, b, 0.75) == 1 and kept(a, a, 0.75) == 2
+# 6. Two arms' trees compared: leaves by best match, and the person's nodes as album sets. Same tree, one album moved
+# from leaf 3 to leaf 0, and album 8 (unplaced in a) placed in leaf 1 in b, so it counts against: leaves 2/3, 2/3, 1,
+# 1/2; the person's nodes 4 and 5 meet theirs at 4/6 and 3/4.
+P = np.array([4, 4, 5, 5, -1, -1])
+la, lb = np.array([0, 0, 1, 1, 2, 2, 3, 3, -1]), np.array([0, 0, 1, 1, 2, 2, 3, 0, 1])
+st = stability(P, la, [4, 5], P, lb, [4, 5])
+assert np.allclose(st["person"], [4 / 6, 0.75], atol=1e-3) and st["person_kept"] == 1 and st["person_half"] == 2, st
+assert math.isclose(st["leaves_median"], 2 / 3) and st["leaves_kept"] == 0.25, st
 print("metrics: all passed")
