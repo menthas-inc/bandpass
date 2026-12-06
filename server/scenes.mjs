@@ -5,12 +5,11 @@
 // <data>/like/index.db's own `ent` table, through a second small read-only handle opened here (not a change to like.mjs),
 // reopened on its own inode swap the same way server/taste.mjs's `Night` reopens on the vectors file's.
 import fs from "node:fs";
+import zlib from "node:zlib";
 import { DatabaseSync } from "node:sqlite";
 import { Refused } from "./wire.mjs";
 
 const SLICE = 250;           // keys read between two looks at the deadline and the socket
-const RADIO_MAX = 20;
-const WORD = /[a-z0-9]+/g;
 
 const turn = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -58,8 +57,7 @@ class AtlasNight {
       this.index = [];
       for (const [id, nm] of names) {
         if (nm.flags.includes("not-a-scene")) continue;
-        const words = new Set(`${nm.name} ${nm.sentence} ${nm.aliases.join(" ")}`.toLowerCase().match(WORD) ?? []);
-        this.index.push({ id, name: nm.name, sentence: nm.sentence, aliases: nm.aliases, level: node.get(id)?.level ?? 0, words, tier: nm.flags.includes("blob") || nm.flags.includes("catchall") ? 1 : 0, size: node.get(id)?.size ?? 0 });
+        this.index.push({ id, name: nm.name, sentence: nm.sentence, aliases: nm.aliases, tier: nm.flags.includes("blob") || nm.flags.includes("catchall") ? 1 : 0, size: node.get(id)?.size ?? 0 });
       }
     } catch (e) { this.db.close(); throw e; }
   }
@@ -141,19 +139,15 @@ export class Atlas {
     } finally { if (!--n.users && n.stale) n.db.close(); }
   }
 
-  /** `words`: already split, lowercased, 1-8 of them, 1-32 characters each (the route's own job, never a caller's raw string).
-   *  Every word required; an ordinary match before a "blob"/"catchall" one, then `node.size`; top 20. One in-memory scan. */
-  search(words) {
-    const n = this.open();
-    const hits = n.index.filter((e) => words.every((w) => e.words.has(w)));
-    hits.sort((a, b) => a.tier - b.tier || b.size - a.size || a.id - b.id);
-    return { built_at: n.builtAt, matches: hits.slice(0, RADIO_MAX).map((e) => ({ id: e.id, name: e.name, sentence: e.sentence, level: e.level })) };
-  }
-
-  /** Spec 032: the search index whole, for a phone that searches on its own (nothing typed leaves it). */
+  /** Spec 032: the search index whole, for a client that searches on its own (nothing typed leaves it), made once a file:
+   *  its body, gzipped body, count, and a tag naming the file itself (its inode), so a night written again is never a 304. */
   names() {
     const n = this.open();
-    return { built_at: n.builtAt, scenes: n.index.map((e) => ({ id: e.id, name: e.name, sentence: e.sentence, aliases: e.aliases, tier: e.tier, size: e.size })) };
+    if (!n.namesOut) {
+      const body = Buffer.from(JSON.stringify({ built_at: n.builtAt, scenes: n.index.map((e) => ({ id: e.id, name: e.name, sentence: e.sentence, aliases: e.aliases, tier: e.tier, size: e.size })) }));
+      n.namesOut = { body, gz: zlib.gzipSync(body), count: n.index.length, etag: `"${n.builtAt}-${n.ino}"` };
+    }
+    return n.namesOut;
   }
 
   /** `nodeId`'s top 200 by buyers, each looked up live against `like/index.db`'s own `ent` table; a row with no card there is

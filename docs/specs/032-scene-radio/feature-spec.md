@@ -24,7 +24,8 @@ marked "warming up" since spec 030; this spec makes it real.
   shuffled, each from its lead track. A press on the row itself opens the scene's list, the same list screen For you
   and Like this use (its filters, its hearts, Play from any row, Not for me), under the scene's name and sentence.
 - **What a radio plays.** An album the person put in Not for me is never played or listed. Albums the person owns
-  stay in: a radio plays the scene, and Unheard only is there for discovery.
+  or wishes for stay in: a radio plays the scene, and Unheard only is there for discovery. Play puts owned albums after
+  the rest. The pool is the scene's 200 most bought, the same until the week's placement changes it.
 - **Plays say where they came from.** A play started from a scene is logged as coming from scene radio, as plays from
   For you and Like this are.
 
@@ -36,7 +37,8 @@ marked "warming up" since spec 030; this spec makes it real.
 - **The person has no scenes of their own yet** (no file, or none from their purchases): the empty list says so in
   one line, and search still works.
 - **Nothing matches:** "No scene matches “…”".
-- **The server does not answer:** one line with Retry; whatever was already shown stays.
+- **The server does not answer:** "Couldn't load scenes" with Retry; whatever was already shown stays.
+- **The token was refused:** the Sync section's line, "Not connected. That token no longer works."
 - **A scene with no albums to play** (every card gone or hidden): its list says so, and Play on its row plays nothing
   and says why.
 - **Loading:** the search box is drawn at once; the scenes fill in as they arrive.
@@ -55,7 +57,8 @@ marked "warming up" since spec 030; this spec makes it real.
   one-artist and catch-all ones, then the larger scene first. A scene flagged not-a-scene never appears. At most 50
   results.
 - AC-5 Results follow the box as it is typed, with no server call per keystroke.
-- AC-6 Play on a scene plays up to 200 of its albums, shuffled, each from its lead track, none of them in Not for me.
+- AC-6 Play on a scene plays up to 200 of its albums, shuffled with the ones the person owns after the rest, each from
+  its lead track, none of them in Not for me. While a scene plays, its row says so and its button pauses.
 - AC-7 A press on a scene row opens its list under the scene's name and its sentence, in the scene's own order (most
   bought first), with the list screen's usual filters and actions; Play on a row there plays from that row on.
 - AC-8 Every play started from a scene, from the Radio screen or from its list, is logged with the origin `scene@032`.

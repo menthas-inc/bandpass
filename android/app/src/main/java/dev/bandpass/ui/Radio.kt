@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicTextField
@@ -35,8 +37,14 @@ import dev.bandpass.R
 import dev.bandpass.feed.SceneHit
 import dev.bandpass.ui.theme.Tide
 
-/** Spec 032: the Radio screen as drawn. [line]: the state's one line (AC-9); [failed]: the server did not answer, with Retry. */
-data class RadioState(val text: String, val hits: List<SceneHit>, val line: String?, val failed: Boolean, val enabled: Boolean, val starting: Long? = null)
+/**
+ * Spec 032: the Radio screen as drawn. [line]: the state's one line (AC-9); [failed]: the scenes could not be loaded, with
+ * Retry; [nothing]: a query that matches no scene. [playing]: the scene the player is on, [sounding] whether it plays now.
+ */
+data class RadioState(
+    val text: String, val hits: List<SceneHit>, val line: String?, val failed: Boolean, val enabled: Boolean, val starting: Long? = null,
+    val nothing: Boolean = false, val playing: Long? = null, val sounding: Boolean = false,
+)
 
 /**
  * Spec 032: a search box over every scene, searched on the phone (AC-5, AC-10), and the rows it finds. The fan's own scenes
@@ -47,41 +55,45 @@ data class RadioState(val text: String, val hits: List<SceneHit>, val line: Stri
 fun RadioScreen(s: RadioState, onBack: () -> Unit, onType: (String) -> Unit, onRetry: () -> Unit, onOpen: (SceneHit) -> Unit, onPlay: (SceneHit) -> Unit) {
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = bottomRoom()) {
         item {
-            Row(Modifier.padding(start = 8.dp, end = 20.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconAction(R.drawable.ic_back, "Back", onBack)
-                Row(Modifier.weight(1f).height(sz("search")).clip(rad("pill")).background(Tide.surface1).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(painterResource(R.drawable.ic_search), null, tint = Tide.textMuted)
+            Row(Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) { IconAction(R.drawable.ic_back, "Back", onBack) }
+            Text("Radio", style = t("screenTitle"), modifier = pad.semantics { heading() })
+            val hint = if (s.enabled) Tide.textMuted else Tide.textDisabled
+            Row(pad.padding(top = 12.dp).height(sz("search")).clip(rad("pill")).background(Tide.surface1).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(painterResource(R.drawable.ic_search), null, tint = hint)
                     BasicTextField(s.text, onType, enabled = s.enabled, singleLine = true, textStyle = t("body").copy(color = Tide.text), cursorBrush = SolidColor(Tide.accent),
                         modifier = Modifier.weight(1f).fillMaxHeight().padding(start = 12.dp).semantics { contentDescription = "Search scenes" },
                         decorationBox = { inner ->
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
-                                if (s.text.isEmpty()) Text("Find a scene", style = t("body"), color = Tide.textMuted)
+                                if (s.text.isEmpty()) Text("Find a scene", style = t("body"), color = hint)
                                 inner()
                             }
                         })
                     if (s.text.isNotEmpty()) IconAction(R.drawable.ic_close, "Clear the search", { onType("") })
-                }
             }
-            Text("Radio", style = t("screenTitle"), modifier = pad.padding(top = 8.dp).semantics { heading() })
-            if (s.failed) StatusLine(Status.Failed, onRetry, failed = dev.bandpass.feed.Scenes.AWAY.trimEnd('.'))
+            if (s.failed) StatusLine(Status.Failed, onRetry, failed = dev.bandpass.feed.Scenes.AWAY)
             s.line?.let { Text(it, style = t("secondary"), color = Tide.textMuted, modifier = pad.padding(vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }) }
+            if (s.nothing) Placeholder("No scene matches “${s.text.trim()}”", "Clear the search") { onType("") }
         }
-        items(s.hits, key = { it.id }) { h -> SceneRow(h, s.starting == h.id, { onOpen(h) }, { onPlay(h) }) }
+        items(s.hits, key = { it.id }) { h -> SceneRow(h, s.starting == h.id, s.playing == h.id, s.playing == h.id && s.sounding, { onOpen(h) }, { onPlay(h) }) }
     }
 }
 
 @Composable
-private fun SceneRow(h: SceneHit, starting: Boolean, onOpen: () -> Unit, onPlay: () -> Unit) {
+private fun SceneRow(h: SceneHit, starting: Boolean, current: Boolean, sounding: Boolean, onOpen: () -> Unit, onPlay: () -> Unit) {
     val count = if (h.count == 1) "1 of your albums" else "${h.count} of your albums"
-    Row(Modifier.fillMaxWidth().background(if (h.mine) Tide.accentTint else androidx.compose.ui.graphics.Color.Transparent).defaultMinSize(minHeight = sz("row"))
+    Row(Modifier.fillMaxWidth().background(if (h.mine) Tide.accentTint else androidx.compose.ui.graphics.Color.Transparent).playingRow(current).defaultMinSize(minHeight = sz("row"))
         .clickable(role = Role.Button, onClickLabel = "open ${h.name}", onClick = onOpen).padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)
-        .semantics(mergeDescendants = true) { if (h.mine) contentDescription = "${h.name}, your scene, $count" },
+        .semantics(mergeDescendants = true) { if (h.mine) contentDescription = listOf(h.name, h.sentence, "your scene", count).filter { it.isNotEmpty() }.joinToString(", ") },
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(h.name, style = t("rowTitle"), color = Tide.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(h.name, style = t("rowTitle"), color = if (current) Tide.accent else Tide.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (h.sentence.isNotEmpty()) Text(h.sentence, style = t("secondary"), color = Tide.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (h.mine) Text(count, style = t("count"), color = Tide.textMuted)
         }
-        PlayButton(false, starting, h.name, onPlay)
+        // The list rows' own Play: the filled accent circle (ui/Feed.kt), Pause while this scene sounds.
+        Box(Modifier.padding(start = 8.dp).size(sz("minTouch")), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(44.dp).clip(CircleShape).background(Tide.accent))
+            PlayButton(sounding, starting, h.name, onPlay, size = 22.dp, tint = Tide.onAccent)
+        }
     }
 }

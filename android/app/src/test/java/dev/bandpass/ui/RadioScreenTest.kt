@@ -37,7 +37,7 @@ class RadioScreenTest {
     @Test fun ownScenesSayTheirCountAndEveryRowOpensAndPlays() {
         val events = ArrayList<String>()
         show(RadioState("", hits, null, failed = false, enabled = true), events)
-        compose.onNode(hasContentDescription("Detroit techno, your scene, 40 of your albums") and hasClickAction()).assertHeightIsAtLeast(48.dp).performClick()
+        compose.onNode(hasContentDescription("Detroit techno, Machine grooves, your scene, 40 of your albums") and hasClickAction()).assertHeightIsAtLeast(48.dp).performClick()
         compose.onNodeWithText("Groove house").performClick()
         compose.onNodeWithContentDescription("Play Detroit techno").performClick()
         compose.onNodeWithContentDescription("Play Groove house").assertHeightIsAtLeast(48.dp).performClick()
@@ -52,5 +52,19 @@ class RadioScreenTest {
         compose.onNodeWithContentDescription("Search scenes").assertIsNotEnabled()
         compose.onNodeWithText("Retry").performClick()
         assertEquals(listOf("retry"), events)
+    }
+
+    @Test fun nothingMatchingOffersToClearTheSearch() {
+        val events = ArrayList<String>()
+        show(RadioState("dub techn", emptyList(), null, failed = false, enabled = true, nothing = true), events)
+        compose.onNodeWithText("No scene matches “dub techn”").assertIsDisplayed()
+        compose.onNodeWithText("Clear the search").performClick()
+        assertEquals(listOf("type "), events)
+    }
+
+    @Test fun theSceneThatPlaysSaysPause() {
+        show(RadioState("", hits, null, failed = false, enabled = true, playing = 2, sounding = true), ArrayList())
+        compose.onNodeWithContentDescription("Pause Groove house").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Play Detroit techno").assertIsDisplayed()
     }
 }

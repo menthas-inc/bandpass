@@ -74,21 +74,6 @@ test("membership(): no atlas file is 404; a deadline already past or a caller go
   assert.equal(checks, 3, "once before the first key, then every 250 after (at 250 and 500)");
 });
 
-test("search(): a plain match ranks before a blob/catchall match sharing a word; a not-a-scene match never appears; an alias's words match in any order", (t) => {
-  const dir = folder(t);
-  atlasDb(fileIn(dir), {
-    nodes: TREE,
-    names: [
-      [10, "Ambient Dreams", "", ["chill", "dreamy textures"], []],
-      [11, "Dream Pop Blob", "", ["chill"], ["blob"]],
-      [12, "Not A Real Scene", "", ["chill"], ["not-a-scene"]],
-    ],
-  });
-  const atlas = new Atlas(fileIn(dir), likeIn(dir));
-  assert.deepEqual(atlas.search(["chill"]).matches.map((m) => m.id), [10, 11], "plain before blob; not-a-scene excluded although it shares the word");
-  assert.deepEqual(atlas.search(["textures", "dreamy"]).matches, [{ id: 10, name: "Ambient Dreams", sentence: "", level: 1 }], "the alias's own two words, asked in reverse order, still match, with the node's own level");
-});
-
 test("radio(): each album's card is looked up live against like/index.db, not cached from the atlas; a row with no card is dropped and counted; an unknown node answers empty", (t) => {
   const dir = folder(t);
   atlasDb(fileIn(dir), { nodes: TREE, names: [[2, "Leaf Scene", "a sentence", [], []]], radio: [[2, 0, 1, 50], [2, 1, 2, 30], [2, 2, 3, 10]] });
@@ -143,18 +128,6 @@ test("POST /scenes/album: a happy path, the fan's own cut from their scenes file
   assert.equal(over.status, 400); assert.deepEqual(await over.json(), { error: "keys" });
 });
 
-test("POST /scenes/search: a happy path, 9 words or a 33-character word refused 400 'q', 404 before any atlas is taken", async (t) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bandpass-scenes-route-")); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const { state, call } = await serve(t, { dataDir: dir }); const a = state.addFan("a", 42);
-  assert.equal((await call("POST", "/scenes/search", { q: "chill" }, a)).status, 404);
-  atlasDb(fileIn(dir), { nodes: TREE, names: [[10, "Ambient Dreams", "", ["chill"], []]] });
-  const r = await call("POST", "/scenes/search", { q: "Chill" }, a);
-  assert.equal(r.status, 200); assert.deepEqual((await r.json()).matches.map((m) => m.id), [10]);
-  for (const q of [Array.from({ length: 9 }, (_, i) => `w${i}`).join(" "), `${"x".repeat(33)}`, "", "   ", 7]) {
-    const bad = await call("POST", "/scenes/search", { q }, a); assert.equal(bad.status, 400, JSON.stringify(q)); assert.deepEqual(await bad.json(), { error: "q" });
-  }
-});
-
 test("POST /scenes/radio: a happy path, a non-integer id refused 400 'id', 404 before any atlas is taken", async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bandpass-scenes-route-")); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const { state, call } = await serve(t, { dataDir: dir }); const a = state.addFan("a", 42);
@@ -181,6 +154,13 @@ test("GET /scenes/names (spec 032): the search index whole, aliases and tier kep
   const tag = r.headers.get("etag"); assert.ok(tag);
   const again = await fetch(r.url, { headers: { Authorization: `Bearer ${a}`, "If-None-Match": tag } });
   assert.equal(again.status, 304);
+  // Gzipped for a client that takes it (the lead review: 378 KB to 112 KB on the real index); fetch unzips it itself.
+  const zipped = await fetch(r.url, { headers: { Authorization: `Bearer ${a}`, "Accept-Encoding": "gzip" } });
+  assert.equal(zipped.headers.get("content-encoding"), "gzip"); assert.equal((await zipped.json()).scenes.length, 2);
+  // The same night written again (a rerun, a rollback) is another file: another tag, so a phone holding the old copy takes the new (the security review).
+  atlasDb(fileIn(dir), { nodes: TREE, names: [[10, "Ambient Dreams Renamed", "", [], []]] });
+  const swapped = await fetch(r.url, { headers: { Authorization: `Bearer ${a}`, "If-None-Match": tag } });
+  assert.equal(swapped.status, 200); assert.notEqual(swapped.headers.get("etag"), tag); assert.equal((await swapped.json()).scenes[0].name, "Ambient Dreams Renamed");
 });
 
 test("nothing of a key, a search word or a scene name ever reaches the log line (AC-11, BP-6)", async (t) => {
@@ -189,19 +169,19 @@ test("nothing of a key, a search word or a scene name ever reaches the log line 
   likeIndex(likeIn(dir), { ents: [{ id: 1, item: 1, title: "A Secret Title" }], buys: [[1, 5, 1]] });
   const { state, call, lines } = await serve(t, { dataDir: dir }); const a = state.addFan("a", 42);
   await call("POST", "/scenes/album", { keys: ["a1"] }, a);
-  await call("POST", "/scenes/search", { q: "topword" }, a);
   await call("POST", "/scenes/radio", { id: 2 }, a);
+  await call("GET", "/scenes/names", undefined, a);
   const own = lines.filter((l) => l.includes("/scenes/"));
   assert.equal(own.length, 3, own.join("\n"));
   for (const l of own) assert.doesNotMatch(l, /a1|topword|A Secret Name|A Secret Title/, l);
-  assert.ok(own.some((l) => /keys=1 placed=0/.test(l))); assert.ok(own.some((l) => /words=1 matches=1/.test(l))); assert.ok(own.some((l) => /albums=1 dropped=0/.test(l)));
+  assert.ok(own.some((l) => /keys=1 placed=0/.test(l))); assert.ok(own.some((l) => /scenes=1$/.test(l))); assert.ok(own.some((l) => /albums=1 dropped=0/.test(l)));
 });
 
 test("WRITES_A_MINUTE alone refuses a fan's 61st write in a minute, counted across /scenes/*, /like and /taste together", async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bandpass-scenes-route-")); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   atlasDb(fileIn(dir), { nodes: TREE, albums: [[1, 2, 5, 1]] });
   const { state, call } = await serve(t, { dataDir: dir }); const a = state.addFan("a", 42);
-  const asks = [["/scenes/album", { keys: ["a1"] }], ["/scenes/search", { q: "chill" }], ["/scenes/radio", { id: 2 }], ["/like", { seeds: [["a", 1]] }], ["/taste", { keys: ["a1"] }]];
+  const asks = [["/scenes/album", { keys: ["a1"] }], ["/scenes/radio", { id: 2 }], ["/like", { seeds: [["a", 1]] }], ["/taste", { keys: ["a1"] }]];
   for (let i = 0; i < 60; i++) { const [p, body] = asks[i % asks.length]; assert.notEqual((await call("POST", p, body, a)).status, 429, `write ${i}`); }
   const [p, body] = asks[60 % asks.length]; assert.equal((await call("POST", p, body, a)).status, 429);
 });

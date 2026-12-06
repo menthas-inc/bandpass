@@ -39,21 +39,24 @@ third state for them (no scene, filtered out of every scene, whatever fits the s
 retry loop. The same key can answer `"unplaced"` for weeks and then `"placed"` after a Sunday placement run; it can
 also stay `"unknown"` indefinitely if it never crosses the atlas's own thresholds.
 
-## `POST /scenes/search` — find a scene by name
+## `GET /scenes/names` — every scene, to search on the client (spec 032)
 
-Body `{ "q": "<=200 chars" }`. The server lowercases and splits on non-alphanumerics, keeps 1 to 8 tokens of 1 to
-32 characters each (longer or more is `400 "q"`, the text never echoed back), and requires every token to match
-somewhere in a scene's name, sentence or aliases, in any order. Answer:
+Replaced `POST /scenes/search` (removed 2026-12-06: whole-word match, no caller, and a POST per keystroke would spend
+the 60-a-minute write budget sync shares). A metered read like `GET /scenes`. Answer:
 
 ```json
-{ "built_at": 1765000000000, "matches": [
-  { "id": 11724, "name": "Hypnotic groove techno", "sentence": "", "level": 0 }
+{ "built_at": 1765000000000, "scenes": [
+  { "id": 11724, "name": "Hypnotic groove techno", "sentence": "...", "aliases": ["..."], "tier": 0, "size": 812 }
 ] }
 ```
 
-Up to 20 matches, an ordinary scene ranked above a "blob"/"catchall" one, ties broken by the scene's own size. `id`
-is a node id usable directly with `/scenes/radio`; it is not necessarily one of the fan's own 20 cut scenes — a
-search can surface a scene the fan has never bought into.
+Every named scene not flagged not-a-scene (about 1,330; 378 KB, 112 KB gzipped, sent gzipped to a client that says
+`Accept-Encoding: gzip`). `tier` 1 is a scene flagged `blob` (one label or one artist) or `catchall`; `size` is the
+node's album count. The same for every fan; nothing per-fan. `ETag` names the night's file (`"<built_at>-<inode>"`),
+so a client keeps its copy and asks with `If-None-Match`: `304` while it is current. A client searches it itself
+(032: every typed word the start of a word of the name, sentence or aliases, in any order) and sends nothing typed.
+A fan's own scene whose id is not in this index (an unnamed node) matches on its own name from `GET /scenes`. The
+list filter reuses this index and the `scene/{id}` list on the phone.
 
 ## `POST /scenes/radio` — a scene's own top albums
 
@@ -61,13 +64,13 @@ Body `{ "id": <integer node id> }` (anything else is `400 "id"`). Answer:
 
 ```json
 { "built_at": 1765000000000, "id": 11724, "name": "Hypnotic groove techno", "dropped": 2, "albums": [
-  { "key": "a123", "title": "...", "artist": "...", "art": "...", "track": null }
+  { "key": "a123", "title": "...", "artist": "...", "band": 77, "art": "...", "track": null }
 ] }
 ```
 
 Up to 200 albums ranked by buyers, each card looked up live against today's `like/index.db` (not baked into last
 week's atlas — a title or art change shows up the same night, same as everywhere else cards are drawn). `artist`,
-`art` and `track` are each omitted, not `null`, when the index has nothing for that field; a row whose album has no
+`band` (032), `art` and `track` are each omitted, not `null`, when the index has nothing for that field; a row whose album has no
 card at all today is left out of the list and counted in `dropped`, not shown blank. A node id the atlas does not
 have at all (never existed, or the atlas was rebuilt without it) answers `{ "albums": [], "dropped": 0, "name":
 null }`, not a `404` — `404 none` is reserved for "no atlas is in service yet".

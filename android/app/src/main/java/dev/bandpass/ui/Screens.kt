@@ -250,11 +250,11 @@ private fun ListTile(name: String, spoken: String, lines: List<String>, covers: 
     }
 }
 
-/** Radio is still to come: a list tile's frame with a large dashed wave where the covers go, nothing to press. */
+/** Radio (spec 032): a list tile's frame with a large wave where the covers go; dashed and with nothing to press while not connected. */
 @Composable
 private fun RadioTile(modifier: Modifier, live: Boolean, onClick: () -> Unit) {
     // Spec 032 AC-1: connected, it opens Radio; not connected, it says so and has nothing to press.
-    val line = if (live) "your scenes" else "not connected"
+    val line = if (live) "play a scene" else "not connected"
     Column(modifier.fillMaxHeight().clip(rad("row")).background(Tide.surface1).then(if (live) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
         .semantics(mergeDescendants = true) { contentDescription = "Radio, $line" }.padding(12.dp)) {
         Canvas(Modifier.fillMaxWidth().aspectRatio(1.56f / 1.18f).padding(horizontal = 8.dp)) {

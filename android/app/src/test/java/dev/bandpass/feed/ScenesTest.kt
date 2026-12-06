@@ -62,12 +62,23 @@ class ScenesTest {
         assertEquals(listOf(row(2)), Scenes.playable(listOf(row(1), row(2)), setOf("a1")))
     }
 
+    /** The lead review: a scene's best-bought albums are the ones the fan most likely owns, so owned albums play after the rest. */
+    @Test fun ownedAlbumsPlayAfterTheRest() {
+        val rows = List(10) { row(it + 1) }
+        val owned = setOf("a2", "a5", "a9")
+        val out = Scenes.playable(rows, hidden = emptySet(), owned = owned, random = Random(3))
+        assertEquals(10, out.size)
+        assertEquals(owned, out.takeLast(3).map { it.key }.toSet())
+        assertTrue(out.take(7).none { it.key in owned })
+    }
+
     @Test fun eachStateHasItsOwnLine() {
         assertEquals(Scenes.NOT_YET, Scenes.line(atlas = false, mine = null, query = "house", hits = 0))
-        assertEquals(null, Scenes.line(atlas = null, mine = null, query = "", hits = 0))                       // not known yet: the box is drawn, nothing said
+        assertEquals(Scenes.LOADING, Scenes.line(atlas = null, mine = null, query = "", hits = 0))            // asked, not answered yet
+        assertEquals(null, Scenes.line(atlas = true, mine = null, query = "", hits = 0))                        // the fan's own not answered yet: no false "none" (UX review)
         assertEquals(Scenes.NONE_OWN, Scenes.line(atlas = true, mine = emptyList(), query = "", hits = 0))
         assertEquals(null, Scenes.line(atlas = true, mine = listOf(MyScene(1, "A", 1)), query = "", hits = 1))
-        assertEquals("No scene matches “dub techn”", Scenes.line(atlas = true, mine = emptyList(), query = " dub techn ", hits = 0))
+        assertEquals(null, Scenes.line(atlas = true, mine = emptyList(), query = " dub techn ", hits = 0))      // nothing matching is the list's placeholder, not this line
         assertEquals(null, Scenes.line(atlas = true, mine = emptyList(), query = "dub", hits = 3))
     }
 

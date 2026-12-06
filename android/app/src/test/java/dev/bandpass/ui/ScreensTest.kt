@@ -339,7 +339,7 @@ class ScreensTest {
     @Test fun connectedRadioOpensRadio() {
         var opened = ""
         compose.setContent { HomeScreen(HomeState("Updated 12 min ago", 3, listOf(null, null, null), owned = 1, wished = 1, radio = true), onFeed = {}, onPlayFeed = {}, onAdmin = {}, onRadio = { opened = "radio" }) }
-        compose.onNode(androidx.compose.ui.test.hasContentDescription("Radio, your scenes") and androidx.compose.ui.test.hasClickAction()).assertHeightIsAtLeast(48.dp).performClick()
+        compose.onNode(androidx.compose.ui.test.hasContentDescription("Radio, play a scene") and androidx.compose.ui.test.hasClickAction()).assertHeightIsAtLeast(48.dp).performClick()
         assertEquals("radio", opened)
     }
 

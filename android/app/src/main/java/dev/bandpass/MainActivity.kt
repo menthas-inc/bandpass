@@ -164,6 +164,7 @@ import dev.bandpass.bandcamp.SeedLink
 import dev.bandpass.feed.Like
 import dev.bandpass.feed.LikeList
 import dev.bandpass.feed.LikeOutcome
+import dev.bandpass.feed.RecStanding
 import dev.bandpass.feed.LikeSeed
 import dev.bandpass.feed.LikeShown
 import dev.bandpass.ui.statusText
@@ -242,11 +243,16 @@ internal object SceneHold {
     val atlas = MutableStateFlow<Boolean?>(null)
     val mine = MutableStateFlow<List<MyScene>?>(null)
     val failed = MutableStateFlow(false)
+    /** The token was refused: said as the Sync section says it (the UX review). */
+    val refused = MutableStateFlow(false)
+    var mineTag = ""
     val query = MutableStateFlow("")
     /** The scene list last opened, and whether its last ask failed. */
     val list = MutableStateFlow<SceneRadio?>(null)
     val listFailed = MutableStateFlow(false)
     var wanted = -1L
+    /** The scene Play last started. */
+    var playing = -1L
     val selection = MutableStateFlow(RecSelection())
 }
 
@@ -560,6 +566,7 @@ private fun App() {
     val sceneAtlas by SceneHold.atlas.collectAsState()
     val myScenes by SceneHold.mine.collectAsState()
     val scenesFailed by SceneHold.failed.collectAsState()
+    val scenesRefused by SceneHold.refused.collectAsState()
     val sceneQuery by SceneHold.query.collectAsState()
     val sceneList by SceneHold.list.collectAsState()
     val sceneListFailed by SceneHold.listFailed.collectAsState()
@@ -568,7 +575,7 @@ private fun App() {
     /** AC-10: the index once an open, asked with the kept copy's tag, and the fan's own scenes beside it. */
     fun loadScenes() = scope.launch {
         val sync = Bandpass.sync(context)
-        SceneHold.failed.value = false
+        SceneHold.failed.value = false; SceneHold.refused.value = false
         when (val r = sync.scenes { s, t -> s.sceneNames(t, SceneHold.tag) }) {
             is Answer.Ok -> when (val v = r.value) {
                 is Tagged.Fresh -> { SceneHold.index.value = v.value; SceneHold.tag = v.tag; SceneHold.atlas.value = true }
@@ -576,15 +583,23 @@ private fun App() {
                 Tagged.None -> { SceneHold.index.value = null; SceneHold.tag = ""; SceneHold.atlas.value = false }
             }
             Answer.Unreachable -> SceneHold.failed.value = true
-            Answer.Refused -> Unit
+            Answer.Refused -> { SceneHold.refused.value = true; return@launch }
         }
-        when (val r = sync.scenes { s, t -> s.sceneMine(t) }) {
-            is Answer.Ok -> SceneHold.mine.value = (r.value as? Tagged.Fresh)?.value.orEmpty()
+        when (val r = sync.scenes { s, t -> s.sceneMine(t, SceneHold.mineTag) }) {
+            is Answer.Ok -> when (val v = r.value) {
+                is Tagged.Fresh -> { SceneHold.mine.value = v.value; SceneHold.mineTag = v.tag }
+                Tagged.Same -> if (SceneHold.mine.value == null) { SceneHold.mineTag = ""; SceneHold.mine.value = emptyList() }
+                Tagged.None -> { SceneHold.mine.value = emptyList(); SceneHold.mineTag = "" }
+            }
             Answer.Unreachable -> SceneHold.failed.value = true
-            Answer.Refused -> Unit
+            Answer.Refused -> SceneHold.refused.value = true
         }
     }
-    suspend fun sceneRadio(id: Long): SceneRadio? = when (val r = Bandpass.sync(context).scenes { s, t -> s.sceneRadio(t, id) }) { is Answer.Ok -> r.value; else -> null }
+    suspend fun sceneRadio(id: Long): SceneRadio? = when (val r = Bandpass.sync(context).scenes { s, t -> s.sceneRadio(t, id) }) {
+        is Answer.Ok -> r.value
+        Answer.Refused -> { SceneHold.refused.value = true; null }
+        Answer.Unreachable -> null
+    }
     /** AC-7: a scene's list, asked on its screen's open and its Retry; an answer for a scene no longer wanted is dropped. */
     fun openScene(id: Long) = scope.launch {
         SceneHold.wanted = id; SceneHold.listFailed.value = false
@@ -593,16 +608,20 @@ private fun App() {
         if (SceneHold.wanted != id) return@launch
         if (got != null) SceneHold.list.value = got else SceneHold.listFailed.value = true
     }
-    /** AC-6: Play on a scene: its rows shuffled, none in Not for me; owned stay. */
+    /** AC-6: Play on a scene: its rows shuffled, none in Not for me; owned stay, played after the rest. The ring is the last press's alone. */
     fun playScene(h: SceneHit) = scope.launch {
         startingScene = h.id
-        val list = try { sceneRadio(h.id) } finally { startingScene = null }
-        val rows = list?.let { Scenes.playable(it.rows, hiddenItems) }
-        when {
-            rows == null -> snackbar.brief(Scenes.AWAY)
-            rows.isEmpty() -> snackbar.brief(Scenes.NOTHING)
-            else -> play(recRefs(rows, Origins.SCENE), "Playing from ${h.name}", rows.first().key)
-        }
+        try {
+            val list = sceneRadio(h.id)
+            if (startingScene != h.id) return@launch          // another scene was pressed since: that press plays
+            val owned = db.mine().flow().first().filter { it.owned }.mapTo(HashSet()) { it.key }
+            val rows = list?.let { Scenes.playable(it.rows, hiddenItems, owned) }
+            when {
+                rows == null -> snackbar.brief(if (SceneHold.refused.value) Like.line(LikeOutcome.None.Refused)!! else Scenes.AWAY)
+                rows.isEmpty() -> snackbar.brief(Scenes.NOTHING)
+                else -> { SceneHold.playing = h.id; play(recRefs(rows, Origins.SCENE), "Playing from ${h.name}", rows.first().key) }
+            }
+        } finally { if (startingScene == h.id) startingScene = null }
     }
     val app = context.applicationContext
     /** A thin seed's buyers (AC-24): the list the phone already holds, else its first page, one call at the press pace; never kept. */
@@ -980,10 +999,15 @@ private fun App() {
                 if (connected == null) { LaunchedEffect(Unit) { nav.popBackStack() }; return@composable }
                 LaunchedEffect(Unit) { loadScenes() }
                 val hits = remember(sceneIndex, myScenes, sceneQuery) { Scenes.search(sceneIndex?.scenes.orEmpty(), myScenes.orEmpty(), sceneQuery) }
+                // The scene on the player: Play started it and the player is still on a scene's play.
+                val onScene = SceneHold.playing.takeIf { player?.ref?.origin == Origins.SCENE }
+                val line = if (scenesRefused) Like.line(LikeOutcome.None.Refused) else Scenes.line(sceneAtlas, myScenes, sceneQuery, hits.size)
                 RadioScreen(
-                    RadioState(sceneQuery, hits, Scenes.line(sceneAtlas, myScenes, sceneQuery, hits.size), scenesFailed, enabled = sceneAtlas != false, starting = startingScene),
+                    RadioState(sceneQuery, hits, line, scenesFailed && !scenesRefused, enabled = sceneAtlas == true, starting = startingScene,
+                        nothing = sceneAtlas == true && hits.isEmpty() && Scenes.words(sceneQuery).isNotEmpty(), playing = onScene, sounding = player?.playing == true),
                     onBack = { nav.popBackStack() }, onType = { SceneHold.query.value = it }, onRetry = { loadScenes() },
-                    onOpen = { h -> nav.navigate("scene/${h.id}") }, onPlay = { h -> playScene(h) },
+                    onOpen = { h -> nav.navigate("scene/${h.id}") },
+                    onPlay = { h -> if (onScene == h.id) controller?.run { if (isPlaying) pause() else play() } else playScene(h) },
                 )
             }
             // Spec 032 AC-7: a scene's list, For you's screen under the scene's name and sentence. Owned albums stay in (feature spec).
@@ -998,7 +1022,8 @@ private fun App() {
                 val playingKey = player?.ref?.releaseKey
                 val view = recsView(list?.rows.orEmpty(), sceneSelection, emptySet(), playingKey)
                 RecList(
-                    RecsState(name, Scenes.standing(list, sceneListFailed, named?.sentence.orEmpty(), view.drawable), view, sceneSelection, hiddenCount, announce = true, key = "scene/$id"),
+                    RecsState(name, if (scenesRefused) RecStanding(Like.line(LikeOutcome.None.Refused), list = false) else Scenes.standing(list, sceneListFailed, named?.sentence.orEmpty(), view.drawable),
+                        view, sceneSelection, hiddenCount, announce = true, key = "scene/$id"),
                     heart = { r -> heartOf(r.key, r.type, r.itemId, r.bandId, r.title)() },
                     onShare = { r -> share(TrackRef(r.bandId, r.type, r.itemId, r.trackId, r.title, r.artist, lead = true)) },
                     playing = playingKey, starting = starting,

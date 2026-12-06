@@ -30,7 +30,7 @@ const SUPPLIED_A_DAY = 100;       // per fan, of requests that supply buyers
 const LIKE_MS = 4_000;            // the server's own deadline, a second inside the device's five
 const TASTE_KEYS_A_DAY = 200_000; // per fan (026 AC-11): a 20,000-item collection is ten asks of 2,000
 const TASTE_A_FAN = 2;            // in flight a fan: each device asks one run at a time, and the reads are on the one thread the syncs are answered on
-const SCENES_A_FAN = 2;           // in flight a fan, shared across /scenes/album, /scenes/search and /scenes/radio (spec 031, matching /taste's)
+const SCENES_A_FAN = 2;           // in flight a fan, shared across /scenes/album and /scenes/radio (spec 031, matching /taste's)
 const LIKE_A_FAN = 3;             // in flight a fan (027 AC-9; 020 allowed one)
 const LIKE_WALKS = 4;             // at once, whoever asks: each walk holds its own arrays (about 18 MB at 1.75 M entities)
 const DAY = 86_400_000;
@@ -113,15 +113,6 @@ function fanCutSet(dataDir, fanId) {
     return new Set(Array.isArray(j?.nodes) ? j.nodes.map((n) => n?.id).filter(Number.isInteger) : []);
   } catch { return new Set(); }
 }
-const SEARCH_WORD = /[a-z0-9]+/g;
-/** `q`, split and bounded (1-8 words of 1-32 characters): `400 "q"` outside those bounds, the value never echoed. */
-function searchWords(q) {
-  if (typeof q !== "string" || q.length < 1 || q.length > 200) throw new HttpError(400, "q");
-  const words = q.toLowerCase().match(SEARCH_WORD) ?? [];
-  if (words.length < 1 || words.length > 8 || words.some((w) => w.length > 32)) throw new HttpError(400, "q");
-  return words;
-}
-
 // ---- the operator's page, hosted (spec 028) ----
 /**
  * The page's sign-in, or a 404: without a password hash and a signing secret set, no /ops address exists (AC-4). The server
@@ -182,12 +173,14 @@ export const ROUTES = [
   { method: "GET", path: "/recs", auth: "fan", metered: true, run: (ctx, _, __, fanId, req) => fanFile(ctx, "recs", fanId, req) },
   { method: "GET", path: "/scenes", auth: "fan", metered: true, run: (ctx, _, __, fanId, req) => fanFile(ctx, "scenes", fanId, req) },
   // Spec 032: the atlas's search index, the same for every fan; the phone searches it itself, so nothing typed is sent.
+  // Made once a night, gzipped for a client that takes it; a 304 costs nothing.
   { method: "GET", path: "/scenes/names", auth: "fan", metered: true, run: ({ atlas }, _, note, __, req) => {
     if (!atlas) throw new HttpError(404, "none");
-    const out = atlas.names(), etag = `"${out.built_at}"`;
-    if (req.headers["if-none-match"] === etag) return new Raw(304, { ETag: etag });
-    note(`scenes=${out.scenes.length}`);
-    return new Raw(200, { "Content-Type": "application/json; charset=utf-8", ETag: etag }, JSON.stringify(out));
+    const out = atlas.names();
+    if (req.headers["if-none-match"] === out.etag) return new Raw(304, { ETag: out.etag });
+    note(`scenes=${out.count}`);
+    const zip = /\bgzip\b/.test(req.headers["accept-encoding"] ?? "");
+    return new Raw(200, { "Content-Type": "application/json; charset=utf-8", ETag: out.etag, Vary: "Accept-Encoding", ...(zip ? { "Content-Encoding": "gzip" } : {}) }, zip ? out.gz : out.body);
   } },
   { method: "POST", path: "/crawl/responses", auth: "upload", limit: MAX_UPLOAD, run: ({ archive }, body, note) => {
     if (!body || !Array.isArray(body.rows)) throw new HttpError(400, "rows");
@@ -312,18 +305,6 @@ export const ROUTES = [
     try {
       const out = await atlas.membership(keys, fanCutSet(dataDir, fanId), { deadline: Date.now() + LIKE_MS, closed: () => req.socket.destroyed });
       note(`keys=${keys.length} placed=${out.keys.filter((k) => k.status === "placed").length}`);
-      return out;
-    } finally { const left = scenesAsking.get(fanId) - 1; if (left > 0) scenesAsking.set(fanId, left); else scenesAsking.delete(fanId); }
-  } },
-  { method: "POST", path: "/scenes/search", auth: "fan", limit: MAX_LIKE, run: ({ atlas, scenesAsking }, body, note, fanId) => {
-    const words = searchWords(body && typeof body === "object" ? body.q : undefined);
-    if (!atlas) throw new HttpError(404, "none");
-    const mine = scenesAsking.get(fanId) ?? 0;
-    if (mine >= SCENES_A_FAN) throw new HttpError(409, "two requests are already running");
-    scenesAsking.set(fanId, mine + 1);
-    try {
-      const out = atlas.search(words);
-      note(`words=${words.length} matches=${out.matches.length}`);
       return out;
     } finally { const left = scenesAsking.get(fanId) - 1; if (left > 0) scenesAsking.set(fanId, left); else scenesAsking.delete(fanId); }
   } },

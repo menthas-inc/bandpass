@@ -41,17 +41,19 @@ object Scenes {
         return (own + others).take(MAX)
     }
 
+    const val LOADING = "Finding scenes…"
     const val NOT_YET = "Scenes are being built. They arrive after the next night."
     const val NONE_OWN = "Your own scenes arrive after the night that reads your purchases. Search finds every scene."
-    const val AWAY = "The server did not answer."
+    const val AWAY = "Couldn't load scenes"
     const val NOTHING = "Nothing in this scene to play."
 
-    /** AC-9: the Radio screen's one line. [atlas]: false when the server has none, null while not known. */
+    /** AC-9: the Radio screen's one line. [atlas]: false when the server has none, null while asked; [mine] null while asked.
+     *  Nothing matching is the list's own placeholder, not this line. */
     fun line(atlas: Boolean?, mine: List<MyScene>?, query: String, hits: Int): String? = when {
         atlas == false -> NOT_YET
-        atlas == null -> null
-        words(query).isNotEmpty() -> if (hits == 0) "No scene matches “${query.trim()}”" else null
-        mine.isNullOrEmpty() -> NONE_OWN
+        atlas == null -> LOADING
+        words(query).isNotEmpty() || mine == null -> null
+        mine.isEmpty() -> NONE_OWN
         else -> null
     }
 
@@ -64,6 +66,9 @@ object Scenes {
     }
 
     /** AC-6: what Play on a scene plays: rows that can play, none in Not for me, shuffled, at most [PLAY]. Owned stay in. */
-    fun playable(rows: List<RecRow>, hidden: Set<String>, random: Random = Random): List<RecRow> =
-        rows.filter { it.drawable && it.key !in hidden }.shuffled(random).take(PLAY)
+    fun playable(rows: List<RecRow>, hidden: Set<String>, owned: Set<String> = emptySet(), random: Random = Random): List<RecRow> {
+        val (have, rest) = rows.filter { it.drawable && it.key !in hidden }.partition { it.key in owned }
+        // Owned stay in, after the rest: a scene's most bought are the ones the fan most likely has (the lead review).
+        return (rest.shuffled(random) + have.shuffled(random)).take(PLAY)
+    }
 }

@@ -83,9 +83,12 @@ class SceneSyncTest {
             mode = Triple(status, """{"error":"x"}""", null); assertEquals("$status", want, server.sceneNames(token, ""))
         }
         mode = Triple(200, "nonsense", null); assertEquals(Answer.Unreachable, server.sceneNames(token, ""))
+        // A tag that could not be sent back in a header is kept as none (the security review: it would throw on the next ask).
+        mode = Triple(200, names, "\"bad tag\u00e9\""); assertEquals(Answer.Ok(Tagged.Fresh("", index)), server.sceneNames(token, ""))
         mode = Triple(200, """{"v":2,"built_at":1,"nodes":[{"id":3,"name":"Detroit techno","count":40}]}""", null)
-        assertEquals(Answer.Ok(Tagged.Fresh("", listOf(MyScene(3, "Detroit techno", 40)))), server.sceneMine(token)); assertEquals("/scenes", seen.last().path)
-        mode = Triple(404, """{"error":"no list yet"}""", null); assertEquals(Answer.Ok(Tagged.None), server.sceneMine(token))
+        assertEquals(Answer.Ok(Tagged.Fresh("", listOf(MyScene(3, "Detroit techno", 40)))), server.sceneMine(token, "")); assertEquals("/scenes", seen.last().path)
+        mode = Triple(304, "", null); assertEquals(Answer.Ok(Tagged.Same), server.sceneMine(token, "\"7-1\"")); assertEquals("\"7-1\"", seen.last().tag)
+        mode = Triple(404, """{"error":"no list yet"}""", null); assertEquals(Answer.Ok(Tagged.None), server.sceneMine(token, ""))
         mode = Triple(200, """{"built_at":1,"id":2,"name":"Leaf","dropped":0,"albums":[{"key":"a1","title":"First","band":7,"track":9}]}""", null)
         assertEquals(Answer.Ok(SceneRadio(2, "Leaf", listOf(RecRow(1, 1, 7, "First", "", 0, 9, "", false)))), server.sceneRadio(token, 2))
         assertEquals("POST", seen.last().method); assertEquals("/scenes/radio", seen.last().path); assertEquals("""{"id":2}""", seen.last().body)

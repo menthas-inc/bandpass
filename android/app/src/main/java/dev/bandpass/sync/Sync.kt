@@ -449,7 +449,7 @@ interface Server {
     /** Spec 032: the atlas's search index, asked with the kept copy's [tag]. */
     suspend fun sceneNames(token: String, tag: String): Answer<Tagged<SceneIndex>> = Answer.Unreachable
     /** Spec 032: the fan's own scenes. */
-    suspend fun sceneMine(token: String): Answer<Tagged<List<MyScene>>> = Answer.Unreachable
+    suspend fun sceneMine(token: String, tag: String): Answer<Tagged<List<MyScene>>> = Answer.Unreachable
     /** Spec 032: a scene's radio list. */
     suspend fun sceneRadio(token: String, id: Long): Answer<SceneRadio> = Answer.Unreachable
 }
@@ -514,7 +514,7 @@ class HttpServer(private val base: String) : Server {
     }
 
     override suspend fun sceneNames(token: String, tag: String) = got(token, "/scenes/names", tag, SCENES_BYTES) { Wire.sceneNames(it) }
-    override suspend fun sceneMine(token: String) = got(token, "/scenes", "", RECS_BYTES) { Wire.sceneMine(it) }
+    override suspend fun sceneMine(token: String, tag: String) = got(token, "/scenes", tag, RECS_BYTES) { Wire.sceneMine(it) }
     override suspend fun sceneRadio(token: String, id: Long): Answer<SceneRadio> = asked(token, "/scenes/radio", "{\"id\":$id}").let { (status, text) ->
         when (status) {
             200 -> text?.let { Wire.sceneRadio(it) }?.let { Answer.Ok(it) } ?: Answer.Unreachable
@@ -539,7 +539,7 @@ class HttpServer(private val base: String) : Server {
                     404 -> Answer.Ok(Tagged.None)
                     200 -> {
                         val bytes = c.inputStream.use { it.readNBytes(max + 1) }
-                        (if (bytes.size <= max) read(String(bytes)) else null)?.let { Answer.Ok(Tagged.Fresh(c.getHeaderField("ETag").orEmpty(), it)) } ?: Answer.Unreachable
+                        (if (bytes.size <= max) read(String(bytes)) else null)?.let { Answer.Ok(Tagged.Fresh(tag(c.getHeaderField("ETag")), it)) } ?: Answer.Unreachable
                     }
                     else -> Answer.Unreachable
                 }

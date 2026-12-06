@@ -48,14 +48,15 @@ None added. The app already holds `INTERNET` and talks to the same server origin
 - `server/main.mjs`: route `{ method: "GET", path: "/scenes/names", auth: "fan", metered: true }` answering a `Raw` with
   the ETag and the 304, `404 none` without an atlas. It does not take the `/scenes/*` in-flight cap: it is one
   in-memory read, metered like `GET /scenes`.
-- Order matters in the route table: `/scenes/names` is an exact path, so it cannot collide with `GET /scenes`.
+- Routes match by exact path, so `/scenes/names` and `GET /scenes` cannot collide. `POST /scenes/search` (031) is removed: no caller, whole-word match (the lead review).
+- The answer is made once a file (body, gzipped body, tag `"<built_at>-<inode>"`), and the 304 is checked before anything else.
 
 ## Phone track
 
 - `sync/Sync.kt`
   - `Wire.sceneNames(text)`: the index, or null for another shape (an entry of another shape left out; ids positive
     whole numbers, words cut to the usual `TEXT`, at most 5,000 entries). `Wire.sceneMine(text)`: the fan's own
-    scenes, `v` must be 2. `Wire.sceneRadio(text)`: rows as `RecRow` in the server's order (`a<id>` an album,
+    scenes, `v` must be 2, asked with its own kept tag. `Wire.sceneRadio(text)`: rows as `RecRow` in the server's order (`a<id>` an album,
     `t<id>` a track sold on its own), a row with no title left out, at most 200.
   - `Server.sceneNames(token, tag)`, `sceneMine(token)`, `sceneRadio(token, id)` with an `HttpServer` override each:
     `sceneNames` on `recs()`'s GET-with-tag pattern, `sceneMine` likewise, `sceneRadio` through `asked()`.
@@ -64,7 +65,7 @@ None added. The app already holds `INTERNET` and talks to the same server origin
   words split on `[^a-z0-9]+` after lowercasing; every query word a prefix of some word of the scene; the person's own
   first in the night's order, then name-or-alias hits before sentence-only ones, then tier, then size; at most 50. An own
   scene whose id is not in the index matches on its own name. `Scenes.radio(rows, hidden, shuffle)`: Not for me out,
-  owned kept, shuffled for Play (AC-6).
+  owned kept but shuffled after the rest (the lead review: a scene's most bought are the ones the fan most likely owns), for Play (AC-6).
 - `play/TrackRef.kt`: `Origins.SCENE = "scene@032"` (AC-8).
 - `ui/Radio.kt` (new): `RadioScreen`: the search pill from `SearchScreen.kt`, then rows. An own scene row sits on
   `Tide.accentTint` with its count; every row has a Play button and opens the scene's list on a press. The states
@@ -72,7 +73,7 @@ None added. The app already holds `INTERNET` and talks to the same server origin
 - `MainActivity.kt`: routes `radio` and `scene/{id}`. The scene's list is `RecList` with `RecsState(heading = name,
   standing = RecStanding(note = sentence, ...), key = "scene/<id>")`, its rows through the existing `recsView`
   (so Unheard only, Not for me, hearts, Play from a row all come free). Owned albums stay: the scene's rows are passed
-  with an empty `mine` set (feature spec: owned kept).
+  with an empty `mine` set, so owned and wishlisted albums both stay listed.
 - `ui/Screens.kt`: `RadioTile` live when connected (opens `radio`), "Not connected" otherwise (AC-1).
 
 ## Failure modes
@@ -81,8 +82,9 @@ None added. The app already holds `INTERNET` and talks to the same server origin
 | --- | --- |
 | No atlas (`404 none` on names) | "Scenes are being built. They arrive after the next night." Box disabled. |
 | No own scenes (`404` on `/scenes`, or `v` not 2, or no nodes) | One line under the box: "Your scenes arrive after the next night." Search works. |
-| Server unreachable / 429 | "The server did not answer." with Retry; what was shown stays. |
-| Token refused | The sync's own refusal (as Like this): the tile reads "Not connected" on the next draw. |
+| Server unreachable / 429 | "Couldn't load scenes" with Retry; what was shown stays. |
+| Asked, not answered | "Finding scenes…"; no "none of your own" line before the fan's own scenes have answered. |
+| Token refused | The Sync section's own line, "Not connected. That token no longer works.", on Radio and the scene list, as Like this says it. |
 | Radio answer with no playable rows | The list says "Nothing in this scene to play."; Play from Radio says the same in the snackbar line. |
 | Answer of another shape | Treated as unreachable; nothing of it is used. |
 
