@@ -10,8 +10,8 @@ import { startRemoteLog } from "@/src/dev/remoteLog";
 import { serverOrigin } from "@/src/sync/client";
 import { Sync } from "@/src/sync/heard";
 import { helloFan, syncListener } from "@/src/sync/wire";
-import { ServerLists, likeSource, recsSource, tasteSource } from "@/src/sync/lists";
-import { PORT_TASTE, TasteRelay } from "@/src/worker/taste";
+import { ServerLists, likeSource, recsSource, sceneSource, tasteSource } from "@/src/sync/lists";
+import { PORT_SCENES, PORT_TASTE, TasteRelay } from "@/src/worker/taste";
 
 const OFFSCREEN_URL = "/offscreen.html";
 let creating: Promise<void> | null = null;
@@ -69,6 +69,8 @@ export default defineBackground(() => {
   // 026: the taste scores for a list a page is sorting, asked of the server for the connected fan and held in memory for their night.
   // With no server, or not connected, it answers that and asks nobody. 027: the hub's Like this orders read the same map.
   const taste = new TasteRelay({ ownId: browser.runtime.id, ...tasteSource(lists, () => (sync ? sync.refused() : Promise.resolve())) });
+  // 033: the same relay for where a list's keys sit in the fan's own scenes, asked as the list loads; memory only.
+  const scenes = new TasteRelay({ ownId: browser.runtime.id, kind: "scenes", perMinute: 10, ...sceneSource(lists, () => (sync ? sync.refused() : Promise.resolve())) });
   const hub = new RecommendHub({ fetchLocal: recsSource(lists), ...(lists && sync ? { likeServer: likeSource(lists, () => sync.refused()) } : {}), taste: (keys) => taste.scores(keys), store, broadcastFeeds: (m) => worker.sendFeeds(m), broadcastPopups: (m) => worker.sendPopups(m), now: Date.now });
   worker.attachRecommend(hub);
   void hub.start().catch(() => undefined);
@@ -78,6 +80,7 @@ export default defineBackground(() => {
   }
   browser.runtime.onConnect.addListener((port) => {
     if (port.name === PORT_TASTE) return taste.accept(port as never);
+    if (port.name === PORT_SCENES) return scenes.accept(port as never);
     // A page's hello names the fan logged in there: a sync when the last one is more than a minute old.
     if (sync && port.sender?.id === browser.runtime.id) port.onMessage.addListener((m: unknown) => { const fan = helloFan(m); if (fan !== null) sync.hello(fan); });
     worker.accept(port as unknown as Parameters<PlayerWorker["accept"]>[0]);

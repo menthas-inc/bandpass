@@ -30,8 +30,12 @@ const cards = Array.from({ length: 5 }, (_, i) => h(CollectionCard, { key: i, ti
 function App() {
   const [order, setOrder] = React.useState('supporters');
   const [rev, setRev] = React.useState(false);
+  // 033: the fan's own scenes over what is read, under the row's filters.
+  const [on, setOn] = React.useState(['s100']);
+  const scenes = { more: 3, waiting: false, rows: [['s100', 'Hypnotic dub techno', 18], ['s101', 'Ambient drone', 11], ['s102', 'Leftfield house', 7], ['none', 'Not in your scenes', 4]].map(([id, label, count]) => ({ id, label, count, on: on.includes(id) })) };
+  const onScene = (id, v) => setOn(id === 'clear' ? [] : id === 'more' ? on : v ? on.concat(id) : on.filter((x) => x !== id));
   return h('div', null,
-    h(CollectionControls, { orders, order, reversed: rev, onOrder: (id) => { if (id === order) setRev(!rev); else { setOrder(id); setRev(false); } }, filters, status: '84 shown · 1,200 read of 3,918', lines: [{ text: 'Sorted over the 1,200 read so far', action: { label: 'Read the rest', onPress: () => {} } }] }),
+    h(CollectionControls, { orders, order, reversed: rev, onOrder: (id) => { if (id === order) setRev(!rev); else { setOrder(id); setRev(false); } }, filters, status: '84 shown · 1,200 read of 3,918', scenes, onScene, lines: [{ text: 'Sorted over the 1,200 read so far', action: { label: 'Read the rest', onPress: () => {} } }] }),
     h('div', { style: { height: 12 } }),
     h(CollectionFrame, { onShowHost: () => {}, onMore: () => {}, moreLabel: 'Show 100 more', skipTarget: 'end' }, ...cards));
 }

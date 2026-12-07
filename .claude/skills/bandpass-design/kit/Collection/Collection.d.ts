@@ -25,7 +25,14 @@ export interface CollectionControlsProps {
   lines?: CollectionLine[];
   /** The polite live region's text: the order applied, a read finished or stopped, the shown count. */
   announce?: string;
+  /** 033: "Your scenes" on its own last line, the row's filter toggles named with their counts. Absent, not drawn. */
+  scenes?: SceneGroupProps;
+  /** 033: a scene's toggle (`s<node>` or `none`), or `more` (draw the rest) or `clear` (None: every one off). */
+  onScene?: (id: string, on: boolean, e: Event) => void;
 }
+/** 033: the fan's own scenes over a list. `rows` in their drawn order, `Not in your scenes` (`none`) last; `more` how many are folded
+ *  under More scenes; `waiting` the first answer is out: the head and one line's height are held. */
+export interface SceneGroupProps { rows: Array<{ id: string; label: string; count: number; on: boolean }>; more: number; waiting: boolean }
 /**
  * The row between the tabs and the grid, the grid's width (zone B; the feed's rail does not fit beside the fan page's
  * 1,256 px grid at 1,440 px). A block Bandpass owns: our ground, the ochre top edge. The orders are one radio group

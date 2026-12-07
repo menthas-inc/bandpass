@@ -195,6 +195,36 @@ describe("RailController (003 AC-2, AC-3, AC-8, AC-9, AC-15, AC-17)", () => {
     expect(controller.reasonFor(cards0[4]!.key)).toBe("3 fans who own 2 of yours");
     expect(controller.reasonFor(cards0[0]!.key)).toBeUndefined();
   });
+  // 033 W6: the feed tab's "Your scenes": asked on arrival, live, never dirtying Rebuild.
+  describe("Your scenes (033 slice A)", () => {
+    const settle = async (n = 20) => { for (let i = 0; i < n; i++) await tick(); };
+    it("asks the cards' keys at once, draws the group, hides what a scene refuses live without dirtying Rebuild, and says so in the receipt", async () => {
+      const cards0 = stories(list); const asks: string[][] = [];
+      const load = vi.fn(async (keys: readonly string[], onCuts: (c: ReadonlyMap<string, number>) => void, onMine: (m: Array<{ id: number; name: string }>) => void) => {
+        asks.push([...keys]); onMine([{ id: 100, name: "Deep house" }]);
+        onCuts(new Map(keys.map((k, i) => [k, i < 3 ? 100 : 0]))); return "done" as const;
+      });
+      controller = make({ scenes: { offered: () => true, load } });
+      await controller.start(); await settle();
+      expect(asks.length).toBe(1); expect(asks[0]!.length).toBeGreaterThan(3);
+      const g = controller.railProps().scenes!;
+      expect(g.rows[0]).toMatchObject({ id: "s100", label: "Deep house", count: 3, on: false });
+      const shownBefore = controller.railProps().shown!;
+      controller.railProps().onScene!("s100", true, new Event("click")); await settle();
+      expect(controller.railProps().shown).toBeLessThan(shownBefore);
+      expect(cards0.filter((c) => c.li.style.display === "none").length).toBeGreaterThan(0);
+      expect(controller.railProps().dirty).toBe(false);
+      expect(controller.receiptProps()!.filtersLabel).toBe("in Deep house");
+      controller.railProps().onScene!("clear", false, new Event("click")); await settle();
+      expect(controller.railProps().shown).toBe(shownBefore);
+    });
+    it("not offered: no group, nothing asked", async () => {
+      const load = vi.fn();
+      controller = make({ scenes: { offered: () => false, load } });
+      await controller.start(); await settle();
+      expect(controller.railProps().scenes).toBeUndefined(); expect(load).not.toHaveBeenCalled();
+    });
+  });
   describe("Your taste (026 slice B)", () => {
     type Load = typeof loadTaste;
     /** Scores for the cards at these positions of the fixture's list, by the key the controller asks for. */

@@ -29,6 +29,8 @@ export interface RankContext {
   taste?: ReadonlyMap<string, number>;
   /** 2026-11-20: a track card's album, when known: a card is unheard only while neither it nor its album is heard. */
   albumOf?: (key: string) => number | undefined;
+  /** 033: the scene filter's verdict on a card's key (false hides it); absent, it keeps every card. */
+  scene?: (key: string) => boolean;
 }
 export interface RankOptions { fanCut?: number; /** The order's other direction (2026-10-07): fewest first, oldest first, last first; unknown values stay last, ties stay by position. */ reversed?: boolean; /** Which shuffle Random shows. */ seed?: number }
 export interface FanRow { id: number; name: string; count: number; on: boolean; avatarUrl?: string }
@@ -173,6 +175,7 @@ export function rank(cards: StoryCard[], walked: WalkedStory[], selection: Selec
     if (selection.otherOff && r.card.fanId && !topIds.has(r.card.fanId)) hidden.add(el);
     if (selection.newOnly && heardWithAlbum((k) => ctx.seen[k] !== undefined, r.card.key, ctx.albumOf?.(r.card.key)) && !playsCard(ctx.playing, r.card.key)) hidden.add(el);
     if (selection.releasesOnly && !RELEASE_STORY_TYPES.has(r.card.storyType)) hidden.add(el);
+    if (ctx.scene && !ctx.scene(r.card.key)) hidden.add(el);
   }
 
   // One card per item (the person, 2026-09-14): a release announced and then bought, or bought by two fans, is one story. The

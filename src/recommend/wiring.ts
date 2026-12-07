@@ -18,6 +18,8 @@ import type { Result } from "../host/http";
 import type { WishlistItem } from "../host/wishlist";
 import { artUrl, LikeEngineSchema, LikeOrderSchema, type GenerateSettings, type LikeEngine, type LikeOrder, type LikeSeed, type WorkerToFeed } from "../messages";
 import { TASTE } from "../taste/client";
+import { sceneFilter, type SceneLoad } from "../scenes/filter";
+import type { SceneGroupProps } from "@kit/Collection/Collection";
 import { parseSeedLink, type SeedHit, type SeedLink } from "../host/search";
 import { feedSlug, likeHash, likeHref, readLikeLink } from "../host/likeLink";
 import type { LikeReadResult, LikeReadUpTo } from "./likeRead";
@@ -79,6 +81,8 @@ const RECEIPT_SERVER = "Built on the Bandpass server from purchases fans have ma
 
 export interface RecommendDeps {
   doc: Document; fanId: number; getURL(p: string): string; now?(): number;
+  /** 033: Your scenes over the list on screen, asked as it is drawn; `offered`: a build with a server and Recommendations on. Absent, not drawn. */
+  scenes?: { offered(): boolean; load: SceneLoad };
   /** `origin` (012): the algorithm that listed the run. */
   /** `startTrackId`: a track pressed in the card's list; without it a press on the playing card is play/pause. */
   play(card: StoryCard, source: StoryCard[], origin?: string, startTrackId?: number): Promise<void>;
@@ -165,6 +169,8 @@ export interface RailSlice {
   /** Unheard only; absent on Like this, which has no chips (019 live pass: the switch was drawn there, dead). */
   newOnly: boolean; newCount: number; onNewOnly?: (on: boolean) => void;
   shown: number; total: number; dirty: boolean;
+  /** 033: Your scenes over the list on screen, For you's or Like this's. */
+  scenes?: SceneGroupProps; onScene?: (id: string, on: boolean, e: Event) => void;
 }
 export interface RecommendHandle { rail(): RailSlice; root(): ShadowRoot | null; stop(): void; /** The bar's own heart changed a release's wishlist state: the card's control follows (2026-09-10 night). */ noteWishlisted(key: string, on: boolean): void }
 
@@ -306,8 +312,19 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   };
   // 2026-11-20: a track rec reads heard by its album too, once its release is known.
   const heardRec = (key: string) => heardWithAlbum((k) => seen[k] !== undefined, key, releases.get(key)?.albumId);
+  // 033: one scene filter for the list on screen; another list (For you, or another Like this list) starts with none on (AC-11).
+  const sf = d.scenes ? sceneFilter({ load: d.scenes.load, render: () => queueMicrotask(render) }) : null;
+  const sceneOn = (): boolean => sf !== null && d.scenes!.offered();
+  let sceneList = "";
+  const syncScenes = () => {
+    if (!sceneOn()) return;
+    const id = likeActive() ? `like/${likeRecord?.link.id ?? ""}` : "recs";
+    if (id !== sceneList) { sceneList = id; sf!.reset(); }
+    sf!.list(listed().filter((r) => r.item).map((r) => r.key));
+  };
   const passes = (r: Rel): boolean => {
     if (!r.item || negatives.items.includes(r.key)) return false;
+    if (sceneOn() && !sf!.keeps(r.key)) return false;
     // 019: the Like list has no chips (feature-spec Out of scope).
     if (likeActive()) return true;
     // The playing card stays until play moves on, as the feed's rule (the person, 2026-10-07); the playing-change listener re-renders.
@@ -318,7 +335,10 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
     return true;
   };
   const listed = (): Rel[] => (likeActive() ? likeRecord?.releases ?? [] : record?.releases ?? []);
-  const visibleReleases = () => listed().filter(passes);
+  const visibleReleases = () => { syncScenes(); return listed().filter(passes); };
+  /** 033: the rail's Your scenes and the receipt's clause. */
+  const sceneSlice = () => (sceneOn() && sf!.group() ? { scenes: sf!.group()!, onScene: (id: string, on: boolean) => sf!.press(id, on) } : {});
+  const sceneSaid = (shown: number, of: number): string => { const c = sceneOn() ? sf!.clause(shown, of) : null; return c ? ` · ${c}` : ""; };
   const cards = (): StoryCard[] => visibleReleases().map((r) => cardOf(r.key, r.item!));
   /** The origin of the release cards: the Like list's, else For you's one code, New to me on or off (023 AC-6). */
   const releaseOrigin = (): string => (likeActive() ? likeOrigin(likeOrder.engine, likeOrder.order) : LOCAL_ORIGIN);
@@ -727,7 +747,8 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
       return {
         tabs, recsActive: true, recs: null, like: likeSlice(), accent: LIKE,
         // While a search runs the line above the list names it; then the seed line of the list drawn.
-        receipt: likeBusy && asking?.seed.title ? { message: `Finding music like ${asking.seed.title}`, accent: LIKE } : likeRecord ? { message: seedLine(likeRecord.link), accent: LIKE } : null,
+        receipt: likeBusy && asking?.seed.title ? { message: `Finding music like ${asking.seed.title}`, accent: LIKE } : likeRecord ? { message: seedLine(likeRecord.link) + sceneSaid(all.length, listed().filter((r) => r.item).length), accent: LIKE } : null,
+        ...sceneSlice(),
         applyLabel: "Find similar", applyDisabled: !likeDraft.trim() || likeBusy !== null,
         ...(undo ? { undo: { label: undo.label, onUndo: () => { void undo?.run(); } } } : {}),
         onApply: () => { void findSimilar(); }, onCancel: () => undefined, onReset: resetLike,
@@ -747,7 +768,8 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
       // 023 AC-3: the list's own lines. No source, no knob, nothing of the browser's graph: none of it shapes the server's list.
       recs: active ? { built: built(), ...(newer ? { newer: NEWER } : {}), state: genState === "running" ? "generating" : genState === "failed" ? "failed" : "idle", ...(failedReason ? { failedReason } : {}), hiddenCount: negatives.items.length, onClearHidden: () => { void clearNegatives(d.fanId).then(async () => { negatives = await readNegatives(d.fanId); render(); }); } } : null,
       accent: active ? RECS : null,
-      receipt: active ? { message: RECEIPT_SERVER, accent: RECS } : null,
+      receipt: active ? { message: RECEIPT_SERVER + sceneSaid(all.length, listed().filter((r) => r.item).length), accent: RECS } : null,
+      ...(active ? sceneSlice() : {}),
       applyLabel: active ? "Refresh list" : "Rebuild feed",
       applyDisabled: active && genState === "running",
       ...(active && undo ? { undo: { label: undo.label, onUndo: () => { void undo?.run(); } } } : {}),
@@ -876,6 +898,6 @@ export function startRecommend(d: RecommendDeps): RecommendHandle {
   return {
     rail, root: () => shadow,
     noteWishlisted: (key, on) => { if (on) wishlisted.add(key); else wishlisted.delete(key); render(); },
-    stop: () => { stopped = true; readCtl?.abort(); clearLikeTimer(); stopWaiting(); endUndo(); endOrdering(); if (genTimer) clearTimeout(genTimer); clearPending(); for (const c of cleanups.splice(0)) { try { c(); } catch { /* best effort */ } } detach(); },
+    stop: () => { stopped = true; sf?.stop(); readCtl?.abort(); clearLikeTimer(); stopWaiting(); endUndo(); endOrdering(); if (genTimer) clearTimeout(genTimer); clearPending(); for (const c of cleanups.splice(0)) { try { c(); } catch { /* best effort */ } } detach(); },
   };
 }

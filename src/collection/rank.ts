@@ -29,6 +29,8 @@ export interface RankContext {
   lists: Map<string, number[]>;
   /** 026: the fan's taste score, 0 to 1000, by `tasteKey`; absent or empty, nothing is scored. */
   taste?: ReadonlyMap<string, number>;
+  /** 033: the scene filter's keep, by `tasteKey`; it joins the filters on but is not one (nothing stored, no solo count). */
+  scene?: (key: string) => boolean;
 }
 export interface CollRanked<T extends RankItem> {
   ordered: T[];
@@ -66,7 +68,7 @@ export function rankCollection<T extends RankItem>(items: readonly T[], ctx: Ran
   };
   const counts = Object.fromEntries(Object.entries(keeps).map(([f, keep]) => [f, items.filter(keep).length])) as Record<CollFilter, number>;
   const on = Object.entries(keeps).filter(([f]) => sel.filters[f as CollFilter]).map(([, keep]) => keep);
-  const kept = items.map((item, index) => ({ item, index })).filter(({ item }) => on.every((keep) => keep(item)));
+  const kept = items.map((item, index) => ({ item, index })).filter(({ item }) => on.every((keep) => keep(item)) && (!ctx.scene || ctx.scene(tasteKey(item))));
 
   const dir = sel.reversed ? -1 : 1;
   // 026 AC-2: an album by its own score, a track of an album by its album's, a track sold on its own by its own.

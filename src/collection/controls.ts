@@ -10,6 +10,7 @@ import { COLL_FILTERS, COLL_ORDERS, type CollFilter, type CollOrder, type CollSe
 import { ownShadow } from "../player/shortcuts";
 import { TASTE } from "../taste/client";
 import type { TasteWhy } from "../sync/lists";
+import type { SceneGroup } from "../scenes/filter";
 
 export const ORDER_LABELS: Record<CollOrder, string> = { purchase: "Purchase order", supporters: "Supporters", following: "Bought by fans you follow", random: "Random", taste: TASTE.label };
 export const ORDER_NAMES: Record<CollOrder, { forward: string; reversed: string }> = {
@@ -46,9 +47,12 @@ export interface RowState {
   buyers: { running: boolean; done: number; of: number } | null;
   knownLists: number;
   announce: string;
+  /** 033: the fan's scenes over what is read, and where the list is filtered to ("in Dub techno"); absent, no scenes. */
+  scenes?: SceneGroup | null;
+  where?: string | null;
 }
 /** Every handler gets the press's event, so the caller acts only on the person's own (security review). */
-export interface RowHandlers { onOrder(id: CollOrder, e: Event): void; onFilter(id: CollFilter, on: boolean, e: Event): void; onRead(e: Event): void; onStop(e: Event): void; onBuyers(e: Event): void; onStopBuyers(e: Event): void; onClear(e: Event): void; /** 026: Try again, after the server did not answer. */ onTaste(e: Event): void }
+export interface RowHandlers { onOrder(id: CollOrder, e: Event): void; onFilter(id: CollFilter, on: boolean, e: Event): void; onRead(e: Event): void; onStop(e: Event): void; onBuyers(e: Event): void; onStopBuyers(e: Event): void; onClear(e: Event): void; /** 033: a scene toggle, More or None. */ onScene?(id: string, on: boolean, e: Event): void; /** 026: Try again, after the server did not answer. */ onTaste(e: Event): void }
 
 const n = (x: number) => x.toLocaleString("en-US");
 /** The phases in which nothing has been sorted. */
@@ -88,10 +92,11 @@ export function controlsProps(s: RowState, h: RowHandlers): CollectionControlsPr
     else if (t === "away" || t === "too-many") lines.push({ text: TASTE.failed(t), action: { label: TASTE.retry, onPress: (e: Event) => h.onTaste(e) } });
     else if (t !== "idle") lines.push({ text: TASTE.failed(t) });
   }
-  if (s.read > 0 && s.shown === 0 && filtered) lines.push({ text: "Nothing left under these filters", action: { label: "Clear filters", onPress: (e: Event) => h.onClear(e) } });
+  if (s.read > 0 && s.shown === 0 && (filtered || s.where)) lines.push({ text: "Nothing left under these filters", action: { label: "Clear filters", onPress: (e: Event) => h.onClear(e) } });
   const shownOf = s.read === 0 ? "" : s.complete ? `${n(s.shown)} of ${n(s.read)} shown` : of ? `${n(s.shown)} shown · ${n(s.read)} read of ${of}` : `${n(s.shown)} shown · ${n(s.read)} read so far`;
   // 026 AC-3: a sorted list says how many of its items were scored, so a sort over a few of many does not pass for a sort of all.
-  const status = tasteSorted && s.taste!.scored ? `${TASTE.sorted(s.taste!.scored, s.taste!.of)} · ${shownOf}` : shownOf;
+  const shownWhere = shownOf && s.where ? `${shownOf} ${s.where}` : shownOf;
+  const status = tasteSorted && s.taste!.scored ? `${TASTE.sorted(s.taste!.scored, s.taste!.of)} · ${shownWhere}` : shownWhere;
   return {
     orders: wish ? [DATE_ADDED, ...(s.taste ? [{ id: "taste" as const, label: ORDER_LABELS.taste, names: ORDER_NAMES.taste }] : [])]
       : [...COLL_ORDERS, ...(s.taste ? ["taste" as const] : [])].map((id) => ({ id, label: ORDER_LABELS[id], names: ORDER_NAMES[id], ...(id === "random" ? { shuffle: true } : {}) })),
@@ -105,6 +110,7 @@ export function controlsProps(s: RowState, h: RowHandlers): CollectionControlsPr
     filters: wish ? [] : COLL_FILTERS.map((id) => ({ id, label: FILTER_LABELS[id], on: s.selection.filters[id], ...(s.counts && s.read > 0 ? { count: s.counts[id] } : {}) })),
     onFilter: (id, on, e) => h.onFilter(id as CollFilter, on, e),
     status, lines, announce: s.announce,
+    ...(s.scenes ? { scenes: s.scenes, onScene: (id: string, on: boolean, e: Event) => h.onScene?.(id, on, e) } : {}),
   };
 }
 

@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { bandCards, bandColumn, extrasMountPoint, openFeatured, findMusicGrid, gridCards, interceptBandPlay, isBandHost, observeGrid, playingTrackOf, readTralbumPage, trackTitleCells, reorderGrid, loadPendingArt, treatBandCard } from "./bandpage";
+import { bandCards, bandColumn, extrasMountPoint, openFeatured, findMusicGrid, gridCards, interceptBandPlay, isBandHost, observeGrid, playingTrackOf, readTralbumPage, trackTitleCells, reorderGrid, loadPendingArt, treatBandCard, hideGridCards } from "./bandpage";
 
 const fx = (f: string) => readFileSync(path.resolve(process.cwd(), "src/host/__fixtures__", f), "utf8");
 const ORIGIN = "https://robsoulrecordings.bandcamp.com";
@@ -123,6 +123,25 @@ describe("017: the grid in another order", () => {
     expect(clicked).toEqual(["first"]);                       // the same node: its listeners came along
     restore();
     expect([...grid.children]).toEqual(before);
+  });
+});
+
+describe("033: cards the scene filter refuses, hidden in place", () => {
+  afterEach(() => { document.body.innerHTML = ""; });
+  it("hides exactly the cards given, marked as Bandpass's so the page's reading still sees them, and restores each as it was", () => {
+    const grid = mountGrid();
+    const cards = gridCards(grid, ORIGIN);
+    const all = bandCards(document, grid, ORIGIN).map((c) => c.key);
+    cards[1]!.li.style.display = "list-item";
+    const before = cards.map((c) => c.li.getAttribute("style"));
+    const restore = hideGridCards(grid, [cards[0]!.li, cards[1]!.li, document.createElement("li")]);
+    expect(cards.map((c) => c.li.style.display)).toEqual(["none", "none", ""]);
+    expect(cards[0]!.li.getAttribute("data-bandpass-hidden")).toBe("");
+    expect(gridCards(grid, ORIGIN).map((c) => c.key)).toEqual(cards.map((c) => c.key));
+    expect(bandCards(document, grid, ORIGIN).map((c) => c.key)).toEqual(all);
+    restore();
+    expect(cards.map((c) => c.li.getAttribute("style"))).toEqual(before);
+    expect(grid.querySelector("[data-bandpass-hidden]")).toBeNull();
   });
 });
 

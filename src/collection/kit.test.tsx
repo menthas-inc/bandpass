@@ -127,3 +127,32 @@ describe("CollectionCard and CollectionFrame (013 H8)", () => {
     expect(wrap.style.marginLeft).toBe(`-${HOST.ccGridBleed}px`);
   });
 });
+
+// 033 W5: the row's "Your scenes" group: toggles with their counts in their names, None while any is on, More, a held line while waiting.
+describe("CollectionControls' Your scenes (033)", () => {
+  afterEach(cleanup);
+  const scenes = { rows: [{ id: "s1", label: "Hypnotic groove techno", count: 18, on: true }, { id: "s2", label: "Deep house", count: 1, on: false }, { id: "none", label: "Not in your scenes", count: 9, on: false }], more: 4, waiting: false };
+  it("one group of checkboxes named for their counts, None and More, 44 px hits, tokens only; a press says its id", () => {
+    const onScene = vi.fn();
+    const { container } = render(<CollectionControls orders={orders} order="purchase" filters={[]} status="" scenes={scenes} onScene={onScene} />);
+    const group = screen.getByRole("group", { name: "Your scenes" });
+    const boxes = within(group).getAllByRole("checkbox");
+    expect(boxes.map((b) => [b.getAttribute("aria-label"), b.getAttribute("aria-checked")])).toEqual([["Hypnotic groove techno, 18 albums", "true"], ["Deep house, 1 album", "false"], ["Not in your scenes, 9 albums", "false"]]);
+    fireEvent.click(boxes[1]!); expect(onScene).toHaveBeenLastCalledWith("s2", true, expect.anything());
+    fireEvent.click(within(group).getByRole("button", { name: "None" })); expect(onScene).toHaveBeenLastCalledWith("clear", false, expect.anything());
+    fireEvent.click(within(group).getByRole("button", { name: "More scenes (4)" })); expect(onScene).toHaveBeenLastCalledWith("more", true, expect.anything());
+    for (const b of container.querySelectorAll<HTMLElement>("button")) expect(Number.parseFloat(b.style.minHeight), b.textContent ?? "").toBeGreaterThanOrEqual(44);
+    for (const c of colours(container as HTMLElement)) expect(tokens.has(c), c).toBe(true);
+  });
+  it("no None with none on; waiting draws the head and holds a line's height; no scenes prop, no group", () => {
+    render(<CollectionControls filters={[]} status="" scenes={{ ...scenes, rows: scenes.rows.map((r) => ({ ...r, on: false })) }} onScene={() => undefined} />);
+    expect(screen.queryByRole("button", { name: "None" })).toBeNull();
+    cleanup();
+    render(<CollectionControls filters={[]} status="" scenes={{ rows: [], more: 0, waiting: true }} onScene={() => undefined} />);
+    const group = screen.getByRole("group", { name: "Your scenes" });
+    expect(Number.parseFloat((group.lastElementChild as HTMLElement).style.minHeight)).toBeGreaterThanOrEqual(44);
+    cleanup();
+    render(<CollectionControls filters={[]} status="" />);
+    expect(screen.queryByRole("group", { name: "Your scenes" })).toBeNull();
+  });
+});

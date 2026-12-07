@@ -5,7 +5,7 @@ import { IDBFactory } from "fake-indexeddb";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { SYNC_STATE, SYNC_TOKEN } from "./client";
-import { LocalNote, ServerLists, clearLists, likeSource, listNote, recsSource, tasteSource } from "./lists";
+import { LocalNote, ServerLists, clearLists, likeSource, listNote, recsSource, sceneSource, tasteSource } from "./lists";
 import { tasteBody } from "./client";
 import { Sync } from "./heard";
 
@@ -198,6 +198,34 @@ describe("006: lists from the server", () => {
       expect(await tasteSource(late.lists(), refused).taste(["a10"])).toEqual({ ok: false, why: "away" });    // "not-connected" here would mark fan 8's token refused
       await connect(9);
       expect(await tasteSource(tasteServer(() => json({ built_at: B, scores: [["a10", 1]] })).lists(), refused).taste(["a10"])).toEqual({ ok: true, builtAt: B, scores: [["a10", 1]] });
+    });
+
+    // 033 W1: where each key sits in the fan's own scenes, through the same relay: every key answered, its cut node or 0 for none.
+    it("033: scenes posts the sorted keys to /scenes/album and gives every answered key its cut, 0 for under none", async () => {
+      await connect();
+      const s = tasteServer(() => json({ built_at: B, keys: [{ key: "a10", status: "placed", leaf: 9931, cut: 11724 }, { key: "t7", status: "unplaced" }, { key: "a11", status: "unknown" }, { key: "a12", status: "placed", leaf: 40 }] }));
+      expect(await s.lists().scenes(["t7", "a12", "a10", "a11"])).toEqual({ ok: true, builtAt: B, scores: [["a10", 11724], ["t7", 0], ["a11", 0], ["a12", 0]] });
+      expect(s.calls[0]).toMatchObject({ url: `${SERVER}/scenes/album`, method: "POST", auth: `Bearer ${TOKEN}`, cookie: null, body: '{"keys":["a10","a11","a12","t7"]}', credentials: "omit" });
+      for (const [status, why] of [[401, "not-connected"], [404, "none"], [429, "too-many"], [409, "away"]] as const)
+        expect(await tasteServer(() => json({ error: "x" }, status)).lists().scenes(["a10"]), String(status)).toEqual({ ok: false, why });
+    });
+    it("033: a scenes answer with a key not asked, another status, a cut that is not a whole positive number, or 2,001 rows is no answer", async () => {
+      await connect();
+      const row = { key: "a10", status: "placed", leaf: 1, cut: 2 };
+      for (const keys of [[row, { ...row, key: "a99" }], [{ ...row, status: "lost" }], [{ ...row, cut: 0 }], [{ ...row, cut: "2" }], [{ ...row, cut: 1.5 }], [{ ...row, key: "Untrue" }], Array.from({ length: 2_001 }, () => row), "none"])
+        expect(await tasteServer(() => json({ built_at: B, keys })).lists().scenes(["a10"]), JSON.stringify(keys).slice(0, 60)).toEqual({ ok: false, why: "away" });
+    });
+    it("033: sceneSource relays scenes and reads the fan's own scenes from GET /scenes; another shape is none", async () => {
+      const f = fakeServer(); await connect();
+      f.files["/scenes/album"] = undefined;
+      f.files["/scenes"] = { text: JSON.stringify({ v: 2, built_at: B, nodes: [{ id: 11724, name: "Hypnotic groove techno", sentence: "", level: 0, count: 34 }, { id: 7, name: "x".repeat(121), count: 1 }] }), etag: '"s"' };
+      const src = sceneSource(new ServerLists({ server: SERVER, fetch: f.fetchFn }), async () => undefined);
+      expect(await src.mine()).toEqual([{ id: 11724, name: "Hypnotic groove techno" }]);   // a name past 120 is left out, the rest stand
+      for (const text of [JSON.stringify({ v: 1, built_at: B, nodes: [] }), JSON.stringify({ v: 2, built_at: B, nodes: Array.from({ length: 51 }, (_, i) => ({ id: i + 1, name: "n" })) }), "[]"]) {
+        f.files["/scenes"] = { text, etag: `"${text.length}"` };
+        expect(await src.mine(), text.slice(0, 40)).toEqual([]);
+      }
+      expect(await sceneSource(null, async () => undefined).mine()).toEqual([]);
     });
   });
 

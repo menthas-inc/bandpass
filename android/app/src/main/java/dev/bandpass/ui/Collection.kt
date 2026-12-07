@@ -63,6 +63,8 @@ data class CollectionState(
     val taste: dev.bandpass.feed.TasteNote = dev.bandpass.feed.TasteNote(),
     /** The last read reached the end: the list is what Bandcamp's pages list, whatever its summary counts. */
     val whole: Boolean = false,
+    /** Spec 033: the fan's scenes over the list; null, none drawn. */
+    val scenes: SceneUi? = null,
 )
 
 internal fun ListSelection.orderLabel(position: String): String = when (order) {
@@ -171,6 +173,7 @@ private fun Controls(s: CollectionState, onSelect: ((ListSelection) -> ListSelec
     ListControls(sel, s.tab.position, onSelect) {
         if (s.tab == CollectionTab.Wishlist) ListChip("Purchasable", s.counts.purchasable, sel.purchasable) { onSelect { it.copy(purchasable = !it.purchasable) } }
         ListChip("Albums only", s.counts.albums, sel.albumsOnly) { onSelect { it.copy(albumsOnly = !it.albumsOnly) } }
+        s.scenes?.let { SceneChips(it) }
     }
 }
 

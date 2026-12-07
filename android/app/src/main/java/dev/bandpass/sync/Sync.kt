@@ -306,6 +306,21 @@ object Wire {
         })
     }.getOrNull()
 
+    /** Spec 033: the answer to `POST /scenes/album`: each asked key's scene cut, 0 for one under none of the fan's scenes. */
+    fun scenePage(text: String, asked: Set<String>): TastePage? = runCatching {
+        val o = Json.parseToJsonElement(text).jsonObject
+        val builtAt = whole(o["built_at"])?.takeIf { it in 1..BUILT_MAX } ?: return null
+        val rows = (o["keys"] as? JsonArray)?.takeIf { it.size <= MAX_TASTE } ?: return null
+        TastePage(builtAt, rows.associate { e ->
+            val x = e as? JsonObject ?: return null
+            if (text(x["status"]) !in SCENE_STATUS) return null
+            val cut = x["cut"]?.let { c -> whole(c)?.takeIf { it in 1..Int.MAX_VALUE }?.toInt() ?: return null } ?: 0
+            if (x["leaf"] != null && (whole(x["leaf"]) ?: 0) < 1) return null
+            (text(x["key"])?.takeIf { it in asked } ?: return null) to cut
+        })
+    }.getOrNull()
+    private val SCENE_STATUS = setOf("placed", "unplaced", "unknown")
+
     // ---- spec 032: scene radio. The index and the fan's own scenes are reads; the radio is asked by a scene id in the body. ----
     private const val MAX_SCENES = 5_000
     /** A string field of a scene's: cleaned and cut, or null when it is not a string. */
@@ -449,6 +464,8 @@ interface Server {
     suspend fun like(token: String, seeds: List<Pair<String, Long>>, buyers: List<Long>): Liked = Liked.Away
     /** Spec 026: this fan's scores for [keys] (item keys, 2,000 at most). */
     suspend fun taste(token: String, keys: List<String>): Tasted = Tasted.Away
+    /** Spec 033: each of [keys]'s scene cut, 0 under none. */
+    suspend fun sceneAlbum(token: String, keys: List<String>): Tasted = Tasted.Away
     /** Spec 032: the atlas's search index, asked with the kept copy's [tag]. */
     suspend fun sceneNames(token: String, tag: String): Answer<Tagged<SceneIndex>> = Answer.Unreachable
     /** Spec 032: the fan's own scenes. */
@@ -505,10 +522,13 @@ class HttpServer(private val base: String) : Server {
     }
 
     /** Spec 026: the fan's scores for a list's keys. Keys the server would refuse are not sent. */
-    override suspend fun taste(token: String, keys: List<String>): Tasted {
-        val (status, text) = asked(token, "/taste", Wire.tasteBody(keys) ?: return Tasted.Away)
+    override suspend fun taste(token: String, keys: List<String>): Tasted = tasted(token, "/taste", keys, Wire::tastePage)
+    /** Spec 033: as [taste], on the scenes atlas; the keys sorted, so the body says nothing of the list's order. */
+    override suspend fun sceneAlbum(token: String, keys: List<String>): Tasted = tasted(token, "/scenes/album", keys.sorted(), Wire::scenePage)
+    private suspend fun tasted(token: String, path: String, keys: List<String>, page: (String, Set<String>) -> TastePage?): Tasted {
+        val (status, text) = asked(token, path, Wire.tasteBody(keys) ?: return Tasted.Away)
         return when (status) {
-            200 -> text?.let { Wire.tastePage(it, keys.toSet()) }?.let { Tasted.Ok(it) } ?: Tasted.Away
+            200 -> text?.let { page(it, keys.toSet()) }?.let { Tasted.Ok(it) } ?: Tasted.Away
             401 -> Tasted.Refused
             404 -> Tasted.None
             429 -> Tasted.TooMany
@@ -735,12 +755,15 @@ class HeardSync(
      * standing is [like]'s: never asked with no token, with another account's, or while the token stands refused; a 401 is
      * the sync's own refusal; an answer that lands after a disconnect is dropped. A build with no server has no such order.
      */
-    suspend fun taste(keys: List<String>): Tasted {
+    suspend fun taste(keys: List<String>): Tasted = tasted { s, t -> s.taste(t, keys) }
+    /** Spec 033: the scene cuts of a list's keys, asked as the list arrives, with [taste]'s standing. */
+    suspend fun sceneAlbum(keys: List<String>): Tasted = tasted { s, t -> s.sceneAlbum(t, keys) }
+    private suspend fun tasted(ask: suspend (Server, String) -> Tasted): Tasted {
         val s = server ?: return Tasted.Refused
         val state = store.state() ?: return Tasted.Refused
         if (quiet || state.error == SyncState.REFUSED || state.error == SyncState.OTHER) return Tasted.Refused
         val token = store.token() ?: return Tasted.Refused
-        val r = s.taste(token, keys)
+        val r = ask(s, token)
         if (r == Tasted.Refused) lock.withLock { quiet = true; store.state()?.let { store.save(it.copy(error = SyncState.REFUSED)) } }
         return if (store.state()?.fanId == state.fanId) r else Tasted.Refused
     }

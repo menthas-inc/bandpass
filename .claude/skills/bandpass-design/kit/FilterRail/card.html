@@ -22,10 +22,14 @@ const { FilterRail } = NS;
 function Demo(){
   const [s,set]=React.useState({order:'follow',range:'30d',filters:D.filters,fans:D.fans,other:true,newOnly:true,dirty:false});
   const up=(o)=>set(Object.assign({},s,o,{dirty:true}));
+  // 033: Your scenes, applied live like the filters (never dirties Rebuild feed).
+  const [on,setOn]=React.useState(['s100']);
+  const scenes={more:3,waiting:false,rows:[['s100','Hypnotic dub techno',18],['s101','Ambient drone',11],['s102','Leftfield house',7],['none','Not in your scenes',4]].map(([id,label,count])=>({id,label,count,on:on.includes(id)}))};
   return h(FilterRail,{orders:D.orders,order:s.order,ranges:D.ranges,range:s.range,filters:s.filters,
     fans:s.fans,otherFans:D.otherFans,otherCount:D.otherCount,otherOn:s.other,
     newOnly:s.newOnly,newCount:D.newCount,onNewOnly:(on)=>up({newOnly:on}),
-    shown:84,total:312,dirty:s.dirty,
+    shown:84,total:312,dirty:s.dirty,scenes,
+    onScene:(id,v)=>setOn(id==='clear'?[]:id==='more'?on:v?on.concat(id):on.filter(x=>x!==id)),
     onFan:(id,on)=>up({fans:s.fans.map(f=>f.id===id?Object.assign({},f,{on:on}):f)}),
     onFansAll:(on)=>up({fans:s.fans.map(f=>Object.assign({},f,{on:on})),other:on}),
     onFanOnly:(id)=>up({fans:s.fans.map(f=>Object.assign({},f,{on:f.id===id})),other:false}),

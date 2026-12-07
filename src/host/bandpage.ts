@@ -27,6 +27,7 @@ export function findMusicGrid(root: ParentNode): HTMLElement | null { return roo
 
 const clean = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim().slice(0, 400);
 function hidden(li: HTMLElement): boolean {
+  if (li.hasAttribute("data-bandpass-hidden")) return false;   // 033: hidden by Bandpass's scene filter, still the page's card
   try { return li.ownerDocument.defaultView?.getComputedStyle(li).display === "none"; } catch { return li.style.display === "none"; }
 }
 
@@ -272,6 +273,15 @@ export function reorderGrid(grid: HTMLElement, lis: readonly HTMLElement[]): () 
   const queue = lis.filter((li) => moving.has(li));
   for (const el of original.map((el) => (moving.has(el as HTMLElement) ? queue.shift()! : el))) grid.appendChild(el);
   return () => { for (const el of original) if (el.parentElement === grid) grid.appendChild(el); };
+}
+
+/** 033: the scene filter's hidden cards stay in the grid, hidden in place and marked as Bandpass's, so `gridCards` and the
+    featured releases' reading still see them (`hidden` passes over the mark). Only the grid's own cards; each restored as it was. */
+const OURS_HIDDEN = "data-bandpass-hidden";
+export function hideGridCards(grid: HTMLElement, lis: readonly HTMLElement[]): () => void {
+  const was = lis.filter((li) => li.parentElement === grid && !li.hasAttribute(OURS_HIDDEN)).map((li) => [li, li.style.display] as const);
+  for (const [li] of was) { li.setAttribute(OURS_HIDDEN, ""); li.style.display = "none"; }
+  return () => { for (const [li, d] of was) { li.removeAttribute(OURS_HIDDEN); li.style.display = d; if (li.getAttribute("style") === "") li.removeAttribute("style"); } };
 }
 
 /** 017: jQuery lazyload walks the grid in its first order and stops at the first card below the fold (research/band), so a

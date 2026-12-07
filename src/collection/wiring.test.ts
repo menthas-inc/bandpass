@@ -306,6 +306,51 @@ describe("the collection tab (013 H10)", () => {
     expect(row().textContent).toContain("3 of 3 shown");
   });
 
+  describe("033 W8: Your scenes on the collection tab", () => {
+    beforeEach(async () => { await fakeBrowser.storage.local.set({ settings: { enabled: true, background: true, recommend: true, buyAtMinimum: true } }); });
+    const scenesFake = () => {
+      const asks: string[][] = [];
+      const load = vi.fn(async (keys: readonly string[], onCuts: (c: ReadonlyMap<string, number>) => void, onMine: (m: { id: number; name: string }[]) => void) => {
+        asks.push([...keys]);
+        onMine([{ id: 100, name: "Dub techno" }, { id: 101, name: "Ambient" }]);
+        // a1..a9 under Dub techno, a10..a19 under Ambient, the rest under none.
+        onCuts(new Map(keys.map((k) => { const n = Number(k.slice(1)); return [k, n < 10 ? 100 : n < 20 ? 101 : 0]; })));
+        return "done" as const;
+      });
+      return { asks, load };
+    };
+    const shownKeys = () => (fan.setStandIn.mock.calls.at(-1)![1] as Array<{ key: string }>).map((c) => c.key);
+
+    it("asks what is read; a scene on draws Bandpass's grid of what is read under it, starts no read and stores nothing; None gives Bandcamp's grid back", async () => {
+      page(165); const src = source(165); const s = scenesFake();
+      start(src, { taste: { offered: true, load: vi.fn() }, scenes: s.load });
+      await tick(10);
+      expect(src.calls).toEqual([null, "100"]);
+      expect(s.asks.flat().length).toBe(165);
+      expect(row().textContent).toContain("Your scenes");
+      expect(standIn()).toBeNull();
+      press(row(), /^Dub techno, 9 albums/);
+      await tick();
+      expect(standIn()).not.toBeNull();
+      expect(shownKeys()).toEqual(["a9", "a8", "a7", "a6", "a5", "a4", "a3", "a2", "a1"]);
+      expect(row().textContent).toContain("in Dub techno");
+      expect(src.calls).toEqual([null, "100"]);
+      expect(await getCollSelection(1)).toEqual(DEFAULT_COLL_SELECTION);
+      press(row(), "None");
+      await tick();
+      expect(standIn()).toBeNull();
+    });
+
+    it("nothing drawn and nothing asked where Recommendations is off", async () => {
+      await fakeBrowser.storage.local.set({ settings: { enabled: true, background: true, recommend: false, buyAtMinimum: true } });
+      page(165); const src = source(165); const s = scenesFake();
+      start(src, { taste: { offered: true, load: vi.fn() }, scenes: s.load });
+      await tick(10);
+      expect(s.load).not.toHaveBeenCalled();
+      expect(row().textContent).not.toContain("Your scenes");
+    });
+  });
+
   describe("026 A8: Your taste on the collection tab", () => {
     type Pending = { keys: string[]; onScores: (s: ReadonlyMap<string, number>) => void; end: (how: string) => void; signal?: AbortSignal };
     let asks: Pending[];

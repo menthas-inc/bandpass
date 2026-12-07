@@ -140,3 +140,35 @@ describe("TasteRelay", () => {
     expect(await relay.scores(["a100"])).toEqual({ ok: false, why: "not-connected" });
   });
 });
+
+// 033 W2: the same relay, for where keys sit in the fan's own scenes. Its own message type; each request says the fan's own scenes first.
+describe("TasteRelay, kind scenes", () => {
+  it("answers type scenes only, says the fan's scenes first, then the runs; a held key is not asked again; a taste message is not its", async () => {
+    const asked: string[][] = []; let mines = 0;
+    const relay = new TasteRelay({ ownId: OWN, fan: async () => 9, refused: async () => undefined, kind: "scenes",
+      mine: async () => { mines++; return [{ id: 11724, name: "Hypnotic groove techno" }]; },
+      taste: async (ks) => { asked.push(ks); return { ok: true, builtAt: B, scores: ks.map((k) => [k, k === "a2" ? 11724 : 0] as [string, number]) }; } });
+    const p = new FakePort(); relay.accept(p as never);
+    p.receive({ type: "taste", id: 1, keys: ["a2"] }); await relay.idle();
+    expect(p.sent).toEqual([]); expect(asked).toEqual([]);
+    p.receive({ type: "scenes", id: 2, keys: ["a2", "a3"] }); await relay.idle();
+    expect(p.sent).toEqual([{ type: "scenes", id: 2, mine: [{ id: 11724, name: "Hypnotic groove techno" }] }, { type: "scenes", id: 2, scores: [["a2", 11724], ["a3", 0]], builtAt: B, done: true }]);
+    p.receive({ type: "scenes", id: 3, keys: ["a3"] }); await relay.idle();
+    expect(asked).toEqual([["a2", "a3"]]);   // a3 held at 0, not asked again
+    expect(p.sent.at(-1)).toEqual({ type: "scenes", id: 3, scores: [["a3", 0]], builtAt: B, done: true });
+    expect(mines).toBe(1);   // held ten minutes
+  });
+});
+
+describe("TasteRelay, paced (033)", () => {
+  it("asks the server at most perMinute times in any minute, across every port, waiting out the rest", async () => {
+    let t = 0; const slept: number[] = []; const at: number[] = [];
+    const relay = new TasteRelay({ ownId: OWN, fan: async () => 9, refused: async () => undefined, kind: "scenes", perMinute: 2, now: () => t,
+      sleep: async (ms) => { slept.push(ms); t += ms; },
+      taste: async (ks) => { at.push(t); t += 100; return { ok: true, builtAt: B, scores: ks.map((k) => [k, 0] as [string, number]) }; } });
+    const p = new FakePort(); relay.accept(p as never);
+    p.receive({ type: "scenes", id: 1, keys: ["a1"] }); p.receive({ type: "scenes", id: 2, keys: ["a2"] }); p.receive({ type: "scenes", id: 3, keys: ["a3"] });
+    await relay.idle();
+    expect(at).toEqual([0, 100, 60_000]); expect(slept).toEqual([59_800]);
+  });
+});

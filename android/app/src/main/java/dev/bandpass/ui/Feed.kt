@@ -81,6 +81,8 @@ data class FeedState(
     val hidden: Int = 0,
     /** Spec 026: where the order Your taste stands. */
     val taste: TasteNote = TasteNote(),
+    /** Spec 033: the fan's scenes over the list; null, none drawn. */
+    val scenes: SceneUi? = null,
 )
 
 private fun Selection.orderLabel() = if (reversed) order.backward else order.forward
@@ -327,6 +329,7 @@ private fun FeedSheet(s: FeedState, onSelect: ((Selection) -> Selection) -> Unit
             SwitchRow("Purchasable", c.purchasable, sel.purchasable) { onSelect { it.copy(purchasable = !it.purchasable) } }
             SwitchRow("Albums only", c.albums, sel.albumsOnly) { onSelect { it.copy(albumsOnly = !it.albumsOnly) } }
             HiddenLine(s.hidden, onClearHidden)
+            s.scenes?.let { SceneSection(it) }
             if (s.view.fans.isNotEmpty()) {
                 Row(pad.padding(top = 20.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Who bought", style = t("secondary"), color = Tide.textMuted, modifier = Modifier.weight(1f).semantics { heading() })

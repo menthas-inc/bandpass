@@ -596,3 +596,20 @@ describe("019 Like this: the third tab, the deep-blue accent, the field", () => 
     for (const c of colours(container as HTMLElement)) expect(likeTokens.has(rgba(c))).toBe(true);
   });
 });
+
+// 033 W5: the rail's "Your scenes": its own checkbox rows, last in the scrolling middle, a long name cut and whole in its title.
+describe("FilterRail's Your scenes (033)", () => {
+  afterEach(cleanup);
+  const scenes = { rows: [{ id: "s1", label: "Hypnotic groove techno with a name long enough to be cut in the rail", count: 18, on: true }, { id: "none", label: "Not in your scenes", count: 9, on: false }], more: 2, waiting: false };
+  it("draws a Your scenes group of checkboxes named for their counts, with None and More; a long name keeps its whole self in title", () => {
+    const onScene = vi.fn();
+    render(<FilterRail shown={3} total={3} onNewOnly={() => undefined} onApply={() => undefined} scenes={scenes} onScene={onScene} />);
+    const group = screen.getByRole("group", { name: "Your scenes" });
+    const boxes = within(group).getAllByRole("checkbox");
+    expect(boxes.map((b) => b.getAttribute("aria-label"))).toEqual(["Hypnotic groove techno with a name long enough to be cut in the rail, 18 albums", "Not in your scenes, 9 albums"]);
+    expect(boxes[0]!.getAttribute("title")).toBe(scenes.rows[0]!.label);
+    fireEvent.click(boxes[1]!); expect(onScene).toHaveBeenLastCalledWith("none", true, expect.anything());
+    fireEvent.click(within(group).getByRole("button", { name: "None" })); expect(onScene).toHaveBeenLastCalledWith("clear", false, expect.anything());
+    fireEvent.click(within(group).getByRole("button", { name: "More scenes (2)" })); expect(onScene).toHaveBeenLastCalledWith("more", true, expect.anything());
+  });
+});

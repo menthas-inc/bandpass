@@ -30,10 +30,10 @@ function Order({ o, chosen, reversed, onOrder, onKey, refFn, hintId }) {
   );
 }
 
-function Filter({ f, onFilter }) {
+function Filter({ f, onFilter, name }) {
   const on = !!f.on;
   return (
-    <button type="button" role="checkbox" aria-checked={on ? 'true' : 'false'} onClick={(e) => onFilter?.(f.id, !on, e)}
+    <button type="button" role="checkbox" aria-checked={on ? 'true' : 'false'} aria-label={name} onClick={(e) => onFilter?.(f.id, !on, e)}
       style={{ ...RESET, display: 'inline-flex', alignItems: 'center', gap: 7, minHeight: 44, padding: '0 10px 0 8px', cursor: 'pointer',
         borderLeft: `3px solid ${on ? BP.ochre : 'transparent'}`, background: on ? BP.passband : 'transparent' }}>
       <span aria-hidden="true" style={{ width: 11, height: 11, flexShrink: 0, background: on ? BP.ochre : 'transparent', boxShadow: `inset 0 0 0 1px ${on ? BP.ochre : BP.muted}` }}></span>
@@ -47,7 +47,7 @@ function Filter({ f, onFilter }) {
 /** The row: the mark, the orders as one radio group (arrow keys rove; the chosen order pressed again flips), the filters
  *  with their solo counts, the state line, and the lines that carry a press (Read all, Stop, Read the rest, Ask for the next 800). */
 let uid = 0;
-export function CollectionControls({ orders = [], order, reversed = false, onOrder, filters = [], onFilter, status = '', lines = [], announce = '' }) {
+export function CollectionControls({ orders = [], order, reversed = false, onOrder, filters = [], onFilter, status = '', lines = [], announce = '', scenes, onScene }) {
   const refs = React.useRef([]);
   const hintId = React.useRef(`bp-order-hint-${++uid}`).current;
   const key = (i) => (e) => {
@@ -78,7 +78,24 @@ export function CollectionControls({ orders = [], order, reversed = false, onOrd
           </span>
         ))}
       </div>
+      {scenes ? <Scenes scenes={scenes} onScene={onScene} /> : null}
       <div role="status" aria-live="polite" style={SR_ONLY}>{announce}</div>
+    </div>
+  );
+}
+
+/** 033: "Your scenes", on its own last line: the row's own filter toggles, each named with its count; None while any is on; More scenes.
+ *  `waiting` holds the head and one line's height while the first answer is out, so its arrival moves nothing under a press. */
+export const sceneName = (r) => `${r.label}, ${r.count} ${r.count === 1 ? 'album' : 'albums'}`;
+function Scenes({ scenes, onScene }) {
+  const any = scenes.rows.some((r) => r.on);
+  return (
+    <div role="group" aria-label="Your scenes" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0 4px' }}>
+      <span style={{ font: `500 12px/1.3 ${BP.ui}`, color: BP.muted, display: 'inline-flex', alignItems: 'center', minHeight: 44, paddingRight: 6 }}>Your scenes</span>
+      {any ? <button type="button" onClick={(e) => onScene?.('clear', false, e)} style={plain}>None</button> : null}
+      {scenes.rows.map((r) => <Filter key={r.id} f={r} name={sceneName(r)} onFilter={onScene} />)}
+      {scenes.more ? <button type="button" onClick={(e) => onScene?.('more', true, e)} style={plain}>{`More scenes (${scenes.more})`}</button> : null}
+      {scenes.waiting ? <span aria-hidden="true" style={{ display: 'inline-block', minHeight: 44, width: 1 }}></span> : null}
     </div>
   );
 }

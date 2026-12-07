@@ -41,17 +41,40 @@ function Chip({ children, on, onClick }) {
 /* The switches above the sections: what you have not heard, what artists put out, and the three
    story filters (not owned, purchasable, albums only), one per row with its count, so neither label is cut.
    One block since 2026-09-09: they all hide and reveal cards live, so they read as one kind of control. */
-function Switch({ label, title, on, count, onClick }) {
+/* 033: `name` replaces the accessible name (a scene's holds its count); `cut` is a scene's row: 44 px tall, a long name cut with an
+   ellipsis on one line and whole in `title`. */
+function Switch({ label, title, on, count, onClick, name, cut }) {
   const [hov, setHov] = React.useState(false);
   return (
-    <button type="button" role="checkbox" aria-checked={!!on} onClick={onClick}
+    <button type="button" role="checkbox" aria-checked={!!on} aria-label={name} onClick={onClick}
       onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
       title={title}
-      style={{ ...RESET, display: 'flex', alignItems: 'center', gap: 9, padding: '9px 11px 9px 8px', cursor: 'pointer', borderBottom: RULE(), borderLeft: `3px solid ${on ? accent().ochre : 'transparent'}`, background: on ? accent().passband : (hov ? accent().passbandSoft : 'transparent') }}>
+      style={{ ...RESET, display: 'flex', alignItems: 'center', gap: 9, padding: '9px 11px 9px 8px', cursor: 'pointer', borderBottom: RULE(), ...(cut ? { minHeight: 44 } : {}), borderLeft: `3px solid ${on ? accent().ochre : 'transparent'}`, background: on ? accent().passband : (hov ? accent().passbandSoft : 'transparent') }}>
       <span style={{ ...CHECK(on), width: 13, height: 13 }}></span>
-      <span style={{ flexGrow: 1, font: `${on ? 500 : 400} 13px/1.3 ${BP.ui}`, color: on ? BP.ink : BP.muted }}>{label}</span>
+      <span style={{ flexGrow: 1, font: `${on ? 500 : 400} 13px/1.3 ${BP.ui}`, color: on ? BP.ink : BP.muted, ...(cut ? { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } : {}) }}>{label}</span>
       {count != null ? <span style={{ ...numeric, color: on ? accent().ochre : BP.muted }}>{count}</span> : null}
     </button>
+  );
+}
+
+/* 033: the fan's own scenes over the list, last in the filters: the rail's own checkbox rows, a name cut and whole in its title, the
+   count in each row's name; None in the head while any is on; More scenes under the eight. `waiting` holds one row's height. */
+const sceneName = (r) => `${r.label}, ${r.count} ${r.count === 1 ? 'album' : 'albums'}`;
+function Scenes({ scenes, onScene }) {
+  const any = scenes.rows.some((r) => r.on);
+  const link = { ...RESET, font: `500 12px/1 ${BP.ui}`, color: BP.ink, cursor: 'pointer', textDecoration: 'underline', textDecorationColor: accent().ochre, textUnderlineOffset: 3, minHeight: 44, padding: '0 11px' };
+  return (
+    <div role="group" aria-label="Your scenes">
+      {/* Who bought's head: the name, and None at its end while any is on (44 px to press). */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 44, padding: '0 11px', borderTop: RULE() }}>
+        <span style={{ ...micro, color: accent().ochre, whiteSpace: 'nowrap' }}>Your scenes</span>
+        {any ? <button type="button" onClick={(e) => onScene?.('clear', false, e)}
+          style={{ marginLeft: 'auto', ...micro, fontFamily: BP.ui, color: BP.ink, background: 'transparent', border: 0, padding: 0, minHeight: 44, cursor: 'pointer' }}>None</button> : null}
+      </div>
+      {scenes.rows.map((r) => <Switch key={r.id} label={r.label} title={r.label} name={sceneName(r)} cut on={!!r.on} count={r.count} onClick={(e) => onScene?.(r.id, !r.on, e)} />)}
+      {scenes.more ? <button type="button" onClick={(e) => onScene?.('more', true, e)} style={{ ...link, display: 'block', width: '100%', textAlign: 'left' }}>{`More scenes (${scenes.more})`}</button> : null}
+      {scenes.waiting ? <div aria-hidden="true" style={{ minHeight: 44 }}></div> : null}
+    </div>
   );
 }
 
@@ -181,7 +204,7 @@ export function FilterRail({
   shown = 0, total = 0, dirty = false,
   scanning, onCancel, undo, onMarkAllSeen, announce, background,
   /* 009 (2026-09-10 rework), 023: the tabs, only while recommendations are on; the For you or Like this body under them. */
-  tabs, recs, like, applyLabel, applyDisabled = false, accent: accentProp,
+  tabs, recs, like, applyLabel, applyDisabled = false, accent: accentProp, scenes, onScene,
   onOrder, onRange, onFilter, onFan, onFansAll, onFanOnly, onOther, onReset, onApply,
 }) {
   setAccent(accentProp ?? null);
@@ -227,6 +250,7 @@ export function FilterRail({
             {filters.map((f) => <Switch key={f.id} label={f.label} on={!!f.on} count={f.count} onClick={() => onFilter?.(f.id, !f.on)} />)}
           </div>
         ) : null}
+        {scenes ? <Scenes scenes={scenes} onScene={onScene} /> : null}
         {orders.length ? <div style={{ padding: '11px 11px 4px' }}><span style={{ ...micro, color: accent().ochre }}>Order</span></div> : null}
         {orders.length ? <div role="radiogroup" aria-label="Order" aria-describedby={orderGroup?.line ? 'bp-order-line' : undefined}>{orders.map((o, i) => {
           const on = o.id === order;

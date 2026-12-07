@@ -47,6 +47,8 @@ data class Facts(
     val hidden: Set<String> = emptySet(),
     /** Spec 026: the fan's scores by taste key ([Taste.key]), as held in memory; empty until asked for. */
     val taste: Map<String, Int> = emptyMap(),
+    /** Spec 033: the scenes on, kept by taste key. */
+    val scenes: SceneOn = SceneOn(),
 )
 
 data class FanRow(val id: Long, val count: Int, val on: Boolean)
@@ -123,7 +125,8 @@ object Ranking {
             val tooOld = i.newestStoryDate < floor
             if (tooOld) older++
             !tooOld && !(sel.unheardOnly && wasHeard) && !(sel.releasesOnly && "nr" !in i.kinds.split(',')) &&
-                !(sel.notOwned && i.key in facts.owned) && !(sel.purchasable && !i.purchasable) && !(sel.albumsOnly && i.type != "a") && !fansHide
+                !(sel.notOwned && i.key in facts.owned) && !(sel.purchasable && !i.purchasable) && !(sel.albumsOnly && i.type != "a") && !fansHide &&
+                facts.scenes.keeps(Taste.key(i.key, i.type, i.albumId))
         }
         val counts = Counts(
             unheard = items.count { !heard(it.key, it.albumId, facts.heard) || it.key == facts.playing },

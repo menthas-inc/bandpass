@@ -16,7 +16,9 @@ data class ListSelection(
 )
 data class Known(val owned: Set<String> = emptySet(), val heard: Set<String> = emptySet(), val followedFans: Set<Long> = emptySet(), val buyers: Map<String, List<Long>> = emptyMap(),
     /** Spec 026: the fan's scores by taste key, as held in memory. */
-    val taste: Map<String, Int> = emptyMap())
+    val taste: Map<String, Int> = emptyMap(),
+    /** Spec 033: the scenes on, kept by taste key; the other filters' counts are over the whole list. */
+    val scenes: SceneOn = SceneOn())
 data class ListCounts(val albums: Int, val purchasable: Int, val notOwned: Int, val unheard: Int, val hidden: Int = 0)
 data class ListRanked<T>(val items: List<T>, val total: Int, val counts: ListCounts, val following: Map<String, Int>, val unknown: Int)
 
@@ -40,7 +42,8 @@ object ListRanking {
         }
         val dir = if (sel.reversed) -1 else 1
         val kept = items.withIndex().filter { (_, i) ->
-            !(sel.albumsOnly && i.type != "a") && !(sel.purchasable && !i.purchasable) && !(sel.notOwned && i.key in known.owned) && !(sel.unheardOnly && Ranking.heard(i.key, i.albumId, known.heard)) && !(sel.hiddenOnly && !i.hidden)
+            !(sel.albumsOnly && i.type != "a") && !(sel.purchasable && !i.purchasable) && !(sel.notOwned && i.key in known.owned) && !(sel.unheardOnly && Ranking.heard(i.key, i.albumId, known.heard)) && !(sel.hiddenOnly && !i.hidden) &&
+                known.scenes.keeps(Taste.key(i.key, i.type, i.albumId))
         }
         val sorted = if (sel.order == ListOrder.Position) (if (sel.reversed) kept.reversed() else kept) else kept.sortedWith { a, b ->
             val va = value(a.value); val vb = value(b.value)

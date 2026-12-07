@@ -283,5 +283,36 @@ describe("startBandPage (011 A8)", () => {
       expect(labels()).toEqual(["Bandcamp's order", "Random", "Your taste"]);
       expect(off.load).not.toHaveBeenCalled();
     });
+    describe("033 W9: Your scenes on a band's page", () => {
+      const scenes = () => vi.fn(async (keys: readonly string[], onCuts: (c: ReadonlyMap<string, number>) => void, onMine: (m: { id: number; name: string }[]) => void) => {
+        onMine([{ id: 100, name: "Dub techno" }, { id: 101, name: "Ambient" }]);
+        const cut: Record<string, number> = { a1428626305: 100, a3301830414: 101 };
+        onCuts(new Map(keys.map((k) => [k, cut[k] ?? 0]))); return "done" as const;
+      });
+      const box = (name: RegExp) => [...rowShadow(rowHost()!)!.querySelectorAll<HTMLElement>("[role='checkbox'], button")].find((b) => name.test(b.getAttribute("aria-label") ?? b.textContent ?? ""))!;
+      it("asks the grid's keys on arrival; a scene hides the cards it refuses in place, a track under none stays, the play's run skips what is hidden; None shows them as they were", async () => {
+        const grid = findMusicGrid(document)!; const pristine = [...grid.children].map((c) => c.getAttribute("style"));
+        const load = scenes();
+        handles = startBandPage(document, { enabled: true, background: false }, { fanId: FAN, origin: ORIGIN }, (p) => p, { connect: () => port as never, near: () => "near", trusted: () => true, taste: taste() as never, scenes: load } as never);
+        await tick(10);
+        expect(load).toHaveBeenCalledTimes(1);
+        expect([...load.mock.calls[0]![0]]).toEqual(["a1428626305", "t1203017367", "a3301830414"]);
+        const before = [...grid.children].map((c) => c.getAttribute("style"));   // after the cards' treatment (011) set theirs
+        expect(rowText()).toContain("Your scenes");
+        box(/^Dub techno, 1 album/).click(); await tick();
+        expect(li("album-3301830414").style.display).toBe("none");
+        expect(li("album-1428626305").style.display).toBe("");
+        expect(li("track-1203017367").style.display).toBe("");
+        expect(keys()).toEqual(PAGE);
+        expect(rowText()).toContain("in Dub techno");
+        li("album-1428626305").querySelector("div.art img")!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 })); await tick(10);
+        expect(port.last<{ run: Array<{ key: string }> }>("play").run.map((r) => r.key)).toEqual(["a4166876003", "a1428626305", "t1203017367"]);
+        box(/^None$/).click(); await tick();
+        expect([...grid.children].map((c) => c.getAttribute("style"))).toEqual(before);
+        box(/^Ambient, 1 album/).click(); await tick();
+        handles!.stop(); handles = null;
+        expect([...grid.children].map((c) => c.getAttribute("style"))).toEqual(pristine);
+      });
+    });
   });
 });

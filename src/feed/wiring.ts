@@ -1,7 +1,7 @@
 // Glue inside the content script: the scheduler executor, the art marks, the
 // rail, the receipt above the story list, and the seen observer, all behind the two switches.
 import { FEED_ORIGIN, TASTE_ORIGIN } from "../recommend/metrics";
-import { loadTaste, tasteOffered } from "../taste/client";
+import { loadScenes, loadTaste, tasteOffered } from "../taste/client";
 import { browser } from "wxt/browser";
 import type { PageData } from "../host/pagedata";
 import { findStoryList, findNewReleases, newReleases, isShown, containStories } from "../host/feed";
@@ -65,6 +65,8 @@ export interface FeedDataHooks {
   trusted?(e: Event): boolean;
   /** 026: Your taste: whether this build offers the order (it has a server), and the ask over the worker's port; tests hand in a fake. */
   taste?: { offered: boolean; load: typeof loadTaste };
+  /** 033: the scene ask, for tests; absent, the worker's. */
+  scenes?: import("../scenes/filter").SceneLoad;
 }
 
 export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" | "background">, pageData: PageData, getURL: (p: string) => string = (p) => p, hooks: FeedDataHooks = {}): FeedDataHandles {
@@ -355,6 +357,8 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
       collection,
       enqueue: async (task) => { await updateState((s) => (s.queue.some((t) => taskKey(t) === taskKey(task)) ? raise(s, taskKey(task), task.priority) : enqueue(s, task))); },
       taste: { offered: () => tasteDeps.offered && recommendOn, load: tasteDeps.load },
+      // 033: Your scenes, under the same gate: a build with a server and Recommendations on.
+      scenes: { offered: () => tasteDeps.offered && recommendOn, load: hooks.scenes ?? loadScenes },
     });
     tasteApplied = () => controller.tasteApplied();
     cleanups.push(onSettingsChanged((s) => { const on = s.enabled && s.recommend; if (on === recommendOn) return; recommendOn = on; controller.tasteOfferChanged(); }));
@@ -389,13 +393,16 @@ export function startFeedData(doc: Document, settings: Pick<Settings, "enabled" 
       const rail = slice?.recsActive
         ? { width, background: backgroundRow(), tabs: slice.tabs, recs: slice.recs, like: slice.like, accent: slice.accent, applyLabel: slice.applyLabel, applyDisabled: slice.applyDisabled, ...(slice.undo ? { undo: slice.undo } : {}), onApply: slice.onApply, onCancel: slice.onCancel, onReset: slice.onReset, filters: slice.filters, onFilter: slice.onFilter, newOnly: slice.newOnly, newCount: slice.newCount, onNewOnly: slice.onNewOnly, shown: slice.shown, total: slice.total, dirty: slice.dirty,
             // 026 C1, 027 AC-14: the Like this tab's own Order group; For you's slice carries none.
-            ...(slice.orders ? { orders: slice.orders, order: slice.order, orderReversed: slice.orderReversed, onOrder: slice.onOrder, orderGroup: slice.orderGroup } : {}) }
+            ...(slice.orders ? { orders: slice.orders, order: slice.order, orderReversed: slice.orderReversed, onOrder: slice.onOrder, orderGroup: slice.orderGroup } : {}),
+            // 033: For you's and Like this's Your scenes.
+            ...(slice.scenes ? { scenes: slice.scenes, onScene: slice.onScene } : {}) }
         : { ...base, width, background: backgroundRow(), tabs: slice?.tabs ?? null, accent: null, applyLabel: "Rebuild feed" as const };
       return { rail: { ...rail, ...(announce !== undefined ? { announce } : {}) } };
     };
     rail = mountRail(doc, RailView, railProps, getURL);
     recommend = startRecommend({
       doc, fanId, getURL,
+      scenes: { offered: () => tasteDeps.offered && recommendOn, load: hooks.scenes ?? loadScenes },
       // The run keeps every shown recommendation, loaded or not; each plays from its first track (2026-09-10 night).
       play: (card, source, origin, startTrackId) => client.play(card, source, { expand: true, featured: true, anyTrack: true, ...(origin ? { origin } : {}), ...(startTrackId ? { startTrackId } : {}) }), playing: () => (view?.current && view.playing ? view.current : undefined), current: () => view?.current ?? undefined, releaseUrl: (key) => client.releaseUrl(key),
       pause: () => client.command({ command: "pause" }),

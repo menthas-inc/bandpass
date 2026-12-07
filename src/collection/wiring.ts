@@ -21,7 +21,8 @@ import { newSeed } from "../shuffle";
 import { mountStandIn } from "./grid";
 import { planRead, readCollection, type ReadPlan } from "./read";
 import { DEFAULT_COLL_SELECTION, isDefaultCollSelection, rankCollection, type CollFilter, type CollOrder, type CollRanked, type CollSelection } from "./rank";
-import { TASTE, loadTaste, tasteKey, tasteOffered } from "../taste/client";
+import { TASTE, loadScenes, loadTaste, tasteKey, tasteOffered } from "../taste/client";
+import { sceneFilter, type SceneLoad } from "../scenes/filter";
 import { getSettings, onSettingsChanged } from "../storage/settings";
 import type { TasteWhy } from "../sync/lists";
 import { getCollSelection, onCollSelectionChanged, setCollSelection } from "./selection";
@@ -41,6 +42,8 @@ export interface CollectionDeps {
   buyers?: Omit<BuyersDeps, "onProgress" | "onEnd">;
   /** 026: Your taste: whether this build offers it (it has a server), and the ask over the worker's port; tests hand in a fake. */
   taste?: { offered: boolean; load: typeof loadTaste };
+  /** 033: the scenes ask over the worker's port, offered where Your taste is; tests hand in a fake. */
+  scenes?: SceneLoad;
   /** 026 C4: the same row and grid on the wishlist tab (`startWishlist`): Date added and Your taste, no filter, the wishlist read on the press of Your
       taste and held for the visit (no copy, no stored selection), and the row drawn only where Your taste is offered. Absent, the collection tab. */
   surface?: "wishlist";
@@ -103,6 +106,9 @@ export function startCollection(d: CollectionDeps): CollectionHandle {
   // page's own cards light their chip for it (wishlist/wiring.ts).
   const heard = watchHeard(viewer, (fromSync) => { if (!fromSync && selection.filters.unheard) apply(); });
   cleanups.push(() => heard.stop());
+  // ---- 033: Your scenes, over what is read: asked as it is held, applied as any filter, never stored and never a reason to read ----
+  const sf = sceneFilter({ load: d.scenes ?? loadScenes, render: () => apply() });
+  cleanups.push(() => sf.stop());
 
   const collectionActive = () => (wish ? activeGrid(container)?.tab === "wishlist" && !isWishlistSearchActive(container) : activeGrid(container)?.tab === "collection" && !isCollectionSearchActive(container));
 
@@ -114,7 +120,7 @@ export function startCollection(d: CollectionDeps): CollectionHandle {
     wishlisted: (k) => wishlisted.has(k),
     onPlay: (card, e) => { if (trusted(e)) d.fan.play(card); },
     onWishlist: (card, e) => { if (trusted(e)) void toggleWishlist(card); },
-    onShowHost: gate(() => { setSelection(DEFAULT_COLL_SELECTION, true); }),
+    onShowHost: gate(() => { sf.reset(); setSelection(DEFAULT_COLL_SELECTION, true); }),
     onMore: gate(() => {
       shownCount += SCHEDULER.fanCollShowStep;
       const total = ranked?.shown ?? 0;
@@ -149,11 +155,13 @@ export function startCollection(d: CollectionDeps): CollectionHandle {
         ...(wish ? { surface: "wishlist" as const } : {}),
         selection, applied, ...(tasteOn() ? { taste: { state: taste.state, scored: scoredCount(), of: items.length } } : {}), count, read: phase === "reading" ? readCount : items.length, complete, shown: ranked?.shown ?? items.length, counts: ranked?.counts ?? null, phase,
         buyers: buyers ? { running: buyers.running, done: buyers.done, of: buyers.of } : null, knownLists: ranked?.knownLists ?? 0, announce,
+        ...(tasteOn() ? { scenes: sf.group(), where: sf.where() } : {}),
       }, {
         onOrder: (id, e) => gate(() => pressOrder(id))(e), onFilter: (id, on, e) => gate(() => pressFilter(id, on))(e),
         onRead: gate(() => { void decide(true); }), onStop: gate(() => { reading?.abort(); }),
         onBuyers: gate(() => { void askBuyers(); }), onStopBuyers: gate(() => { void buyers?.run?.stop(); }),
-        onClear: gate(() => setSelection({ ...selection, filters: { ...DEFAULT_COLL_SELECTION.filters } }, true)),
+        onClear: gate(() => { sf.reset(); setSelection({ ...selection, filters: { ...DEFAULT_COLL_SELECTION.filters } }, true); }),
+        onScene: (id, on, e) => gate(() => { sf.press(id, on); })(e),
         onTaste: gate(() => { void askTaste(); }),
       }));
     } catch (e) { debug(`row render failed: ${(e as Error).name}`); }
@@ -201,17 +209,18 @@ export function startCollection(d: CollectionDeps): CollectionHandle {
     else { taste.state = end; announce = TASTE.failed(end); }
     apply(scoredCount() && end === "done" ? "head" : undefined);
   };
-  const rankCtx = () => ({ owned, heard, followedFans, lists, taste: taste.scores });
+  const rankCtx = () => ({ owned, heard, followedFans, lists, taste: taste.scores, scene: sf.keeps });
   const headingFor = (r: CollRanked<CollectionPageItem>) => `${n(r.shown)} of ${n(items.length)}, sorted by ${ORDER_NAMES[applied.order][applied.reversed ? "reversed" : "forward"].toLowerCase()}${applied.order === "taste" ? `; ${n(scoredCount())} of ${n(items.length)} scored` : ""}`;
 
   /** Ranks what is held and puts the right grid up: Bandcamp's for purchase order with no filter, Bandpass's otherwise. Fenced: a throw gives Bandcamp's grid back. */
   function apply(focus?: "head" | "host" | "end"): void {
     if (stopped) return;
     try {
+      if (tasteOn() && items.length) sf.list(items.map(tasteKey));
       ranked = rankCollection(items, rankCtx(), effective());
       // Only with something read: Bandcamp's grid is never swapped for an empty block while a read runs (live pass 2026-10-15).
       // The wishlist's grid stands only while its tab is the one shown (Bandcamp's own hiding does not reach it), and gives the block back when it is not.
-      const wantStandIn = !isDefaultCollSelection(effective()) && items.length > 0 && (!wish || collectionActive());
+      const wantStandIn = (!isDefaultCollSelection(effective()) || sf.active()) && items.length > 0 && (!wish || collectionActive());
       if (wantStandIn) {
         place();   // the block's width, before it is hidden
         const shown = ranked.ordered.slice(0, shownCount);

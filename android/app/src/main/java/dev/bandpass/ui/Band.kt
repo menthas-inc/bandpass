@@ -74,6 +74,8 @@ data class BandState(
     val selection: ListSelection, val owned: Set<String>, val slow: Reading? = null, val moreToRead: Int = 0,
     /** Spec 026: where the order Your taste stands. */
     val taste: dev.bandpass.feed.TasteNote = dev.bandpass.feed.TasteNote(),
+    /** Spec 033: the fan's scenes over the list; null, none drawn. */
+    val scenes: SceneUi? = null,
 )
 
 /** A photo or cover by its image id. */
@@ -139,6 +141,7 @@ fun BandScreen(
                     ListChip("Unheard", s.counts.unheard, s.selection.unheardOnly) { onSelect { it.copy(unheardOnly = !it.unheardOnly) } }
                     ListChip("Albums only", s.counts.albums, s.selection.albumsOnly) { onSelect { it.copy(albumsOnly = !it.albumsOnly) } }
                     ListChip("Not owned", s.counts.notOwned, s.selection.notOwned) { onSelect { it.copy(notOwned = !it.notOwned) } }
+                    s.scenes?.let { SceneChips(it) }
                 }
                 TasteLine(s.taste, onTasteRetry)
                 s.slow?.let { ProgressLine(it, onStop) }

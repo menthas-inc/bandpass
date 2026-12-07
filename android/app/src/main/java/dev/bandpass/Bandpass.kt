@@ -23,6 +23,7 @@ object Bandpass {
     @Volatile private var sync: HeardSync? = null
     @Volatile private var negatives: dev.bandpass.data.Negatives? = null
     @Volatile private var taste: dev.bandpass.feed.TasteScores? = null
+    @Volatile private var sceneCuts: dev.bandpass.feed.TasteScores? = null
     @Volatile private var fanPicks: dev.bandpass.data.FanPicks? = null
 
     fun db(context: Context) = Db.get(context)
@@ -78,6 +79,11 @@ object Bandpass {
     /** 026: the fan's taste scores, asked of the server through the sync's own standing and held in memory for as long as the app runs. */
     fun taste(context: Context): dev.bandpass.feed.TasteScores = taste ?: synchronized(this) {
         taste ?: context.applicationContext.let { app -> dev.bandpass.feed.TasteScores { keys -> sync(app).taste(keys) } }.also { taste = it }
+    }
+
+    /** 033: each list's scene cuts, asked of `POST /scenes/album` with the taste's standing, held in memory as the taste scores are. */
+    fun sceneCuts(context: Context): dev.bandpass.feed.TasteScores = sceneCuts ?: synchronized(this) {
+        sceneCuts ?: context.applicationContext.let { app -> dev.bandpass.feed.TasteScores { keys -> sync(app).sceneAlbum(keys) } }.also { sceneCuts = it }
     }
 
     /** One sync from a trigger (the app's open, the refresh job). A failure is the admin screen's line and the next trigger's to retry; a cancellation is passed on. */

@@ -33,8 +33,16 @@ export type Tasted = { ok: true; builtAt: number; scores: Array<[string, number]
 /** The server's scores, checked whole before any is used (026 AC-10): the night they are from, and a whole number 0 to 1000 a key. Numbers only: nothing of this is ever drawn as text. */
 const TasteAnswerSchema = z.object({ built_at: Whole.check(z.maximum(4_102_444_800)), scores: z.array(z.tuple([z.string().check(z.regex(MARK_KEY)), Whole.check(z.maximum(1_000))])).check(z.maxLength(MAX_TASTE_KEYS)) });
 const TASTE_STATUS: Record<number, TasteWhy> = { 401: "not-connected", 404: "none", 429: "too-many" };
+/** 033: where each asked key sits in the fan's own scenes (031's POST /scenes/album), checked whole: every key one asked, a cut a whole node id. */
+const SceneAnswerSchema = z.object({ built_at: Whole.check(z.maximum(4_102_444_800)), keys: z.array(z.object({ key: z.string().check(z.regex(MARK_KEY)), status: z.enum(["placed", "unplaced", "unknown"]), leaf: z.optional(Pos), cut: z.optional(Pos) })).check(z.maxLength(MAX_TASTE_KEYS)) });
+/** 033: one of the fan's own scenes, by its node id and name; the name is drawn as text, never markup. */
+export interface SceneName { id: number; name: string }
+const MAX_MINE = 50;
+/** GET /scenes, version 2: a node of another shape (a name past 120 characters) is left out; a file of another shape, or of more than 50 nodes, is none. */
+const MineSchema = z.object({ v: z.literal(2), built_at: Whole, nodes: z.array(z.unknown()).check(z.maxLength(MAX_MINE)) });
+const MineNodeSchema = z.object({ id: Pos, name: z.string().check(z.minLength(1), z.maxLength(120)) });
 
-export type ListKind = "recs";
+export type ListKind = "recs" | /** 033: the fan's own scenes. */ "scenes";
 export type Listed = { ok: true; data: unknown; /** The server did not answer: this is the copy kept from before. */ fromCache: boolean } | { ok: false; why: "none" | "unreachable" | /** 023: the token stands refused; nothing was asked. */ "refused" };
 /** A line for the person in place of a list, as it is to be shown. */
 export class LocalNote extends Error {}
@@ -95,6 +103,24 @@ export class ServerLists {
       const asked = new Set(keys);
       if (!p.success || !p.data.scores.every(([k]) => asked.has(k))) { if (import.meta.env.DEV) console.debug(`[bandpass] taste: the server's answer was refused${p.success ? "" : `, ${p.error.issues.length} issues`}`); return { ok: false, why: "away" }; }
       return { ok: true, builtAt: p.data.built_at, scores: p.data.scores };
+    } catch { return { ok: false, why: "away" }; }
+  }
+  /**
+   * 033: where each key sits in the connected fan's own scenes: every key answered, by its cut node id, or 0 when it falls under none (not
+   * placed, not known, or placed outside the fan's scenes). The keys go sorted, with nothing else of the list. As `taste` otherwise.
+   */
+  async scenes(keys: string[]): Promise<Tasted> {
+    const got = await browser.storage.local.get([SYNC_TOKEN, SYNC_STATE]);
+    const token: unknown = got[SYNC_TOKEN]; const st = SyncStateSchema.safeParse(got[SYNC_STATE]);
+    if (typeof token !== "string" || !st.success || st.data.error === "refused") return { ok: false, why: "not-connected" };
+    try {
+      const r = await (this.d.fetch ?? globalThis.fetch.bind(globalThis))(`${this.d.server}/scenes/album`, { method: "POST", credentials: "omit", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(this.d.likeMs ?? 5_000),
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: tasteBody([...keys].sort()) });
+      if (r.status !== 200) return { ok: false, why: TASTE_STATUS[r.status] ?? "away" };
+      const p = SceneAnswerSchema.safeParse(await r.json());
+      const asked = new Set(keys);
+      if (!p.success || !p.data.keys.every((k) => asked.has(k.key))) { if (import.meta.env.DEV) console.debug(`[bandpass] scenes: the server's answer was refused${p.success ? "" : `, ${p.error.issues.length} issues`}`); return { ok: false, why: "away" }; }
+      return { ok: true, builtAt: p.data.built_at, scores: p.data.keys.map((k) => [k.key, k.cut ?? 0]) };
     } catch { return { ok: false, why: "away" }; }
   }
   private async kept(key: string): Promise<Kept | undefined> {
@@ -170,13 +196,13 @@ export function likeSource(lists: ServerLists | null, refused: () => Promise<voi
  * `refused` is the sync's, which alone writes a token's standing; the relay calls it when the server says 401. A 409 (two asks of this fan's already
  * running: the phone asking at the same moment) and every status with no code of its own are the server away, which the surfaces draw with Try again.
  */
-export function tasteSource(lists: ServerLists | null, refused: () => Promise<void>): { fan(): Promise<number | null>; taste(keys: string[]): Promise<Tasted>; refused(): Promise<void> } {
+export function tasteSource(lists: ServerLists | null, refused: () => Promise<void>, ask: "taste" | "scenes" = "taste"): { fan(): Promise<number | null>; taste(keys: string[]): Promise<Tasted>; refused(): Promise<void> } {
   return {
     fan: async () => (lists ? lists.fan() : null),
     taste: async (keys) => {
       if (!lists) return { ok: false, why: "not-connected" };
       const fan = await lists.fan();
-      const r = await lists.taste(keys);
+      const r = await lists[ask](keys);
       // As `likeSource`: what lands after a disconnect, or once another fan is connected, was the old connection's and is dropped, so the relay never
       // files one fan's scores under another. It reads as the server not answering, never as "not-connected": that word from here is a 401, which the
       // relay hands to the sync, and the old token's 401 must not mark the new fan's token refused.
@@ -184,6 +210,18 @@ export function tasteSource(lists: ServerLists | null, refused: () => Promise<vo
       return r;
     },
     refused,
+  };
+}
+
+/** 033: the scene relay's source: `tasteSource` asking where keys sit, and the fan's own scenes (none when there is no file, or one of another shape). */
+export function sceneSource(lists: ServerLists | null, refused: () => Promise<void>): ReturnType<typeof tasteSource> & { mine(): Promise<SceneName[]> } {
+  return {
+    ...tasteSource(lists, refused, "scenes"),
+    mine: async () => {
+      const r = lists ? await lists.get("scenes") : null;
+      const p = r?.ok ? MineSchema.safeParse(r.data) : null;
+      return p?.success ? p.data.nodes.flatMap((n) => { const one = MineNodeSchema.safeParse(n); return one.success ? [{ id: one.data.id, name: one.data.name }] : []; }) : [];
+    },
   };
 }
 

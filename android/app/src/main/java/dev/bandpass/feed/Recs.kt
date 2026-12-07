@@ -25,6 +25,8 @@ data class RecFacts(
     val playing: String? = null,
     /** The bands the person has something from, owned or wished, or follows: New to me leaves these out. */
     val bands: Set<Long> = emptySet(),
+    /** Spec 033: the scenes on, kept by item key. */
+    val scenes: SceneOn = SceneOn(),
 )
 
 /** Spec 026 AC-9: a Like this list's order: the engine's own, or the fan's taste, which runs both ways. */
@@ -65,7 +67,7 @@ object Recs {
         val left = drawable.filter { it.key !in facts.mine && it.key !in facts.hidden }
         fun unheard(r: RecRow) = r.key !in facts.heard || r.key == facts.playing
         fun newToMe(r: RecRow) = r.bandId !in facts.bands
-        val kept = left.filter { (!sel.unheardOnly || unheard(it)) && (!sel.newToMe || newToMe(it)) && (!sel.newOnly || it.isNew) }
+        val kept = left.filter { (!sel.unheardOnly || unheard(it)) && (!sel.newToMe || newToMe(it)) && (!sel.newOnly || it.isNew) && facts.scenes.keeps(it.key) }
         return RecView(kept.map { RecEntry(it, it.key in facts.heard) }, left.size, drawable.size, RecCounts(left.count(::unheard), left.count(::newToMe), left.count { it.isNew }))
     }
 

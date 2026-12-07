@@ -74,6 +74,8 @@ data class RecsState(
     val taste: dev.bandpass.feed.TasteNote = dev.bandpass.feed.TasteNote(),
     /** 2026-12-06: orders the phone applies to the list itself (a scene's: Most supporters, Newest, Random), and which is on. */
     val choices: List<String>? = null, val chosen: Int = 0,
+    /** Spec 033: the fan's scenes over the list; null, none drawn. */
+    val scenes: SceneUi? = null,
 )
 
 /**
@@ -216,6 +218,7 @@ private fun RecSheet(s: RecsState, onSelect: ((RecSelection) -> RecSelection) ->
             SwitchRow("New to me", c.newToMe, sel.newToMe) { onSelect { it.copy(newToMe = !it.newToMe) } }
             SwitchRow("New releases only", c.newOnly, sel.newOnly) { onSelect { it.copy(newOnly = !it.newOnly) } }
             HiddenLine(s.hidden, onClearHidden)
+            s.scenes?.let { SceneSection(it) }
         }
     }
 }

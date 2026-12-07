@@ -13,6 +13,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-12-07 · Your scenes: a filter on every list of albums, web and phone
+**Surface:** Host page (the feed's rail on the feed, For you and Like this tabs; the row above a fan's collection and wishlist grid; a band's or a label's row) and the Android app (the chip rows of Owned, Wishlist, a band's screen and another fan's page; the feed's and the lists' filter sheets)
+**Was:** No list could be narrowed by scene; the scenes atlas (031) was reachable only through Radio (032).
+**Is:** A "Your scenes" group under each list's filters: the fan's own scenes that the list holds, largest first, eight drawn and More scenes for the rest, Not in your scenes last, each with its count over the list. On the rail and in the sheets they are switch rows under a head like Who bought, None at its end while any is on; in the web's rows and the phone's chip rows, checkbox toggles and chips after the filters. Several at once keep an album under any of them. The status says where the list is ("18 of 60 in Hypnotic dub techno"). On a band's page the refused cards are hidden in place and shown again exactly; elsewhere Bandpass's own grid or list stands in, as for any filter. A drawn scene keeps its place as the list grows.
+**Why:** Spec 033, the parent session's brief, and the person's answers: asked on arrival on every list, a Not in your scenes toggle, several at once, discover not now.
+**Design system impact:** `FilterRail` and `CollectionControls` gain `scenes` and `onScene` (`.d.ts`, `.jsx`, `card.html`; the generated `_ds_bundle.js` is not rebuilt here, so the cards show the group once it is); the phone adds `SceneChips` and `SceneSection` from `ListChip`, `SwitchRow` and the sheet head, no new token. Pictures: `docs/specs/033-scene-filter/shots/`.
+
 ### 2026-12-06 · Radio's rows breathe, the fan's scenes under a label, a tower icon; grid cells keep their last line
 **Surface:** Android app (Radio, Home's Radio tile, a scene's list sheet, the Owned and band grids)
 **Was:** Radio's rows were tight under the box, title and sentence nearly the same weight, and every own row on `accentTint`, which read as every row being active. The tile drew a wave. A grid cell's 20 dp clip cut the first letters of its last line ("Track").

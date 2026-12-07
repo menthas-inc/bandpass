@@ -1,7 +1,7 @@
 // 026 A7: what every surface that sorts by taste shares: the key an item is asked and looked up by, the ask over the worker's
 // port, and the one comparator.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { TASTE, loadTaste, tasteKey, tasteOrder } from "./client";
+import { TASTE, loadScenes, loadTaste, tasteKey, tasteOrder } from "./client";
 
 class FakePort {
   sent: Array<{ type: string; id: number; keys: string[] }> = []; closed = false; private cbs: Array<(m: unknown) => void> = [];
@@ -117,5 +117,19 @@ describe("the words (AC-1, AC-3, States)", () => {
     expect(TASTE.failed("none")).toBe("Your taste is built overnight. Nothing to sort by yet.");
     expect(TASTE.failed("not-connected")).toBe("Your taste needs the Bandpass server.");
     expect(TASTE.retry).toBe("Try again");
+  });
+});
+
+// 033 W3: the same ask for where keys sit in the fan's own scenes: a cut is any whole node id (0 for none), and the fan's scenes come first.
+describe("loadScenes", () => {
+  it("asks type scenes, takes any whole cut from 0, drops a negative, a fraction or a key not asked, and hands over the fan's scenes checked again", async () => {
+    const port = new FakePort(); const cuts: Array<Array<[string, number]>> = []; const mines: unknown[] = [];
+    const p = loadScenes(["a2", "a1"], (s) => { cuts.push([...s]); }, (m) => { mines.push(m); }, { connect: () => port });
+    expect(port.sent).toEqual([{ type: "scenes", id: 1, keys: ["a2", "a1"] }]);
+    port.receive({ type: "scenes", id: 1, mine: [{ id: 11724, name: "Hypnotic groove techno" }, { id: -1, name: "x" }, { id: 5, name: "y".repeat(121) }, { id: 6, name: 7 }] });
+    port.receive({ type: "scenes", id: 1, scores: [["a1", 11724], ["a2", 0], ["a9", 3], ["a2", -4], ["a1", 1.5]], builtAt: B, done: true });
+    expect(await p).toBe("done");
+    expect(mines).toEqual([[{ id: 11724, name: "Hypnotic groove techno" }]]);
+    expect(cuts).toEqual([[["a1", 11724], ["a2", 0]]]);
   });
 });

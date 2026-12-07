@@ -37,7 +37,10 @@ data class FanPageState(val name: String, val username: String, val imageId: Lon
     val held: Int = rows.size, val counts: ListCounts = ListCounts(0, 0, 0, 0), val selection: ListSelection = ListSelection(),
     val taste: dev.bandpass.feed.TasteNote = dev.bandpass.feed.TasteNote(), val slow: Reading? = null, val moreToRead: Int = 0,
     /** The download: how many have landed, while it runs; [total] how many the night counted public (0 when it did not say). */
-    val reading: Int? = null, val total: Int = 0)
+    val reading: Int? = null, val total: Int = 0,
+    /** Spec 033: the fan's scenes over the list; null, none drawn. */
+    val scenes: SceneUi? = null,
+)
 
 /**
  * A fan from Fans to follow: who they are, Follow on Bandcamp (Bandpass never follows for the person), and their purchases newest first (downloaded whole on the first open, a loading page meanwhile)
@@ -82,6 +85,7 @@ fun FanPageScreen(s: FanPageState, playing: String?, starting: String?, now: Lon
                 ListChip("Albums only", s.counts.albums, s.selection.albumsOnly) { onSelect { it.copy(albumsOnly = !it.albumsOnly) } }
                 ListChip("Not owned", s.counts.notOwned, s.selection.notOwned) { onSelect { it.copy(notOwned = !it.notOwned) } }
                 if (s.counts.hidden > 0 || s.selection.hiddenOnly) ListChip("Private", s.counts.hidden, s.selection.hiddenOnly) { onSelect { it.copy(hiddenOnly = !it.hiddenOnly) } }
+                s.scenes?.let { SceneChips(it) }
             }
             TasteLine(s.taste, onTasteRetry)
             s.slow?.let { ProgressLine(it, onStop) }

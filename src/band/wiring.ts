@@ -3,9 +3,10 @@
 // without its layout and its results call: the cards carry their own ids, the release call the rest.
 // Every selector lives in src/host/bandpage.ts (BP-4); nothing of ours reaches the page's world (BP-1).
 import { browser } from "wxt/browser";
-import { artBox, bandCards, bandColumn, extrasMountPoint, findMusicGrid, gridCards, interceptBandPlay, loadPendingArt, observeGrid, openFeatured, reorderGrid, treatBandCard, type BandCard } from "../host/bandpage";
+import { artBox, bandCards, bandColumn, extrasMountPoint, findMusicGrid, gridCards, hideGridCards, interceptBandPlay, loadPendingArt, observeGrid, openFeatured, reorderGrid, treatBandCard, type BandCard } from "../host/bandpage";
 import { mountRow, ORDER_NAMES } from "../collection/controls";
-import { TASTE, loadTaste, tasteKey, tasteOffered, tasteOrder } from "../taste/client";
+import { TASTE, loadScenes, loadTaste, tasteKey, tasteOffered, tasteOrder } from "../taste/client";
+import { sceneFilter, type SceneLoad } from "../scenes/filter";
 import type { TasteWhy } from "../sync/lists";
 import { newSeed, shuffled } from "../shuffle";
 import { HOST_STORY_COLUMN_WIDTH } from "../host/feed";
@@ -44,6 +45,8 @@ export interface BandPageHooks {
   trusted?(e: Event): boolean;
   /** 026: Your taste: whether this build offers the order row (it has a server), and the ask over the worker's port; tests hand in a fake. */
   taste?: { offered: boolean; load: typeof loadTaste };
+  /** 033: the scenes ask over the worker's port, where Your taste is offered; tests hand in a fake. */
+  scenes?: SceneLoad;
 }
 export interface BandPageHandles { stop(): void; setBackground(on: boolean): void }
 
@@ -227,7 +230,7 @@ export function startBandPage(doc: Document, settings: Pick<Settings, "enabled" 
       if (c.tracks.some((t) => t.trackId === startTrackId)) { client.command({ command: "playTrack", trackId: startTrackId }); return; }
     }
     // The page names no featured track: every card plays from its first streamable track, as the recommendations do.
-    void client.play(card, cards(), { expand: true, startTrackId, anyTrack: true, origin: `${BAND_ORIGIN}${tasteApplied() ? TASTE_ORIGIN : ""}` });
+    void client.play(card, cards().filter((c) => sceneKeeps(c)), { expand: true, startTrackId, anyTrack: true, origin: `${BAND_ORIGIN}${tasteApplied() ? TASTE_ORIGIN : ""}` });
   };
 
   // ---- views ----
@@ -318,6 +321,8 @@ export function startBandPage(doc: Document, settings: Pick<Settings, "enabled" 
   // until then the grid and the mark stay as they were (026 AC-4); a failure leaves them as they were too.
   let orderSync: () => void = () => undefined;
   let tasteApplied: () => boolean = () => false;
+  /** 033: whether the scene filter keeps a card; until the row is up, every card. */
+  let sceneKeeps: (c: BandCard) => boolean = () => true;
   const tasteDeps = hooks.taste ?? { offered: tasteOffered(), load: loadTaste };
   if (tasteDeps.offered && grid.parentElement) {
     const row = mountRow(doc, grid.parentElement, grid);
@@ -327,6 +332,11 @@ export function startBandPage(doc: Document, settings: Pick<Settings, "enabled" 
     let recommend = false;
     let scores: ReadonlyMap<string, number> = new Map(); let state: "idle" | "asking" | "sorted" | TasteWhy = "idle"; let ctl: AbortController | null = null; let askedKeys = "";
     let restore: (() => void) | null = null; let sortedKeys = ""; let stopArt: (() => void) | null = null;
+    // 033: Your scenes, the grid's keys asked as they change; the cards it refuses hidden in place, after the order's move.
+    const sf = sceneFilter({ load: hooks.scenes ?? loadScenes, render: () => apply() });
+    let unhide: (() => void) | null = null; let sceneKeys = "";
+    const listScenes = () => { if (!recommend) return; const k = keysNow(); if (k === sceneKeys) return; sceneKeys = k; sf.list(shownCards().map(tasteKey)); };
+    sceneKeeps = (c) => !recommend || sf.keeps(tasteKey(c));
     const shownCards = () => gridCards(grid, ctx.origin);
     const keysNow = () => shownCards().map((c) => c.key).sort().join();
     const scored = () => shownCards().reduce((n, c) => n + (scores.has(tasteKey(c)) ? 1 : 0), 0);
@@ -342,6 +352,8 @@ export function startBandPage(doc: Document, settings: Pick<Settings, "enabled" 
         order: applied, reversed: applied === "taste" && reversed, announce,
         ...(applied === "taste" && state === "sorted" && scored() ? { status: TASTE.sorted(scored(), shownCards().length) } : {}),
         ...(line ? { lines: [line] } : {}),
+        ...(sf.where() && !(applied === "taste" && state === "sorted" && scored()) ? { status: `${shownCards().filter(sceneKeeps).length} of ${shownCards().length} shown ${sf.where()}` } : {}),
+        ...(recommend && sf.group() ? { scenes: sf.group()!, onScene: (id: string, on: boolean, e: Event) => { if (!hooks.trusted || hooks.trusted(e)) sf.press(id, on); } } : {}),
         onOrder: (id, e) => {
           if (hooks.trusted && !hooks.trusted(e)) return;
           if (id === "taste") {
@@ -360,13 +372,12 @@ export function startBandPage(doc: Document, settings: Pick<Settings, "enabled" 
     };
     const apply = () => {
       try {
-        restore?.(); restore = null; sortedKeys = ""; stopArt?.(); stopArt = null;
+        unhide?.(); unhide = null; restore?.(); restore = null; sortedKeys = ""; stopArt?.(); stopArt = null;
         const shown = applied === "random" ? shuffled(shownCards(), (c) => c.key, seed) : applied === "taste" ? tasteOrder(shownCards(), tasteKey, scores, reversed) : null;
-        if (shown) {
-          const lis = shown.map((c) => c.li);
-          restore = reorderGrid(grid, lis); sortedKeys = keysNow();
-          stopArt = loadPendingArt(lis);   // lazyload cannot reach a moved card's art
-        }
+        if (shown) { restore = reorderGrid(grid, shown.map((c) => c.li)); sortedKeys = keysNow(); }
+        if (recommend && sf.active()) unhide = hideGridCards(grid, shownCards().filter((c) => !sceneKeeps(c)).map((c) => c.li));
+        // lazyload cannot reach the art of a card moved, or moved up by the cards hidden above it
+        if (shown || unhide) stopArt = loadPendingArt(shownCards().filter(sceneKeeps).map((c) => c.li));
       } catch { /* Bandcamp's order stands */ }
       render();
     };
@@ -390,12 +401,13 @@ export function startBandPage(doc: Document, settings: Pick<Settings, "enabled" 
     tasteApplied = () => applied === "taste";
     // Cards the grid gains while sorted are sorted in (and, under Your taste, asked for first); our own moves change no keys and pass.
     orderSync = () => {
+      listScenes();
       if (applied === "random" && keysNow() !== sortedKeys) apply();
       else if (chosen === "taste" && (applied === "taste" || state === "asking") && keysNow() !== askedKeys) void ask();
     };
-    cleanups.push(onSettingsChanged((s) => { const on = s.enabled && s.recommend; if (on === recommend) return; recommend = on; if (!on && chosen === "taste") { ctl?.abort(); ctl = null; state = "idle"; chosen = applied = "bandcamp"; reversed = false; apply(); } else render(); }));
-    void getSettings().then((s) => { recommend = s.enabled && s.recommend; render(); }).catch(() => undefined);
-    cleanups.push(() => { ctl?.abort(); stopArt?.(); restore?.(); restore = null; row.unmount(); });
+    cleanups.push(onSettingsChanged((s) => { const on = s.enabled && s.recommend; if (on === recommend) return; recommend = on; if (!on) { sf.none(); sceneKeys = ""; } else listScenes(); if (!on && chosen === "taste") { ctl?.abort(); ctl = null; state = "idle"; chosen = applied = "bandcamp"; reversed = false; apply(); } else render(); }));
+    void getSettings().then((s) => { recommend = s.enabled && s.recommend; listScenes(); render(); }).catch(() => undefined);
+    cleanups.push(() => { ctl?.abort(); sf.stop(); stopArt?.(); unhide?.(); unhide = null; restore?.(); restore = null; row.unmount(); });
     render();
   }
   cleanups.push(observeGrid(grid, sync));

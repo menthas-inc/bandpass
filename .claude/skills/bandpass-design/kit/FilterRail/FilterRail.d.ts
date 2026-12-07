@@ -76,5 +76,9 @@ export interface FilterRailProps {
   applyDisabled?: boolean;
   /** The accent in force: null for ochre, the kit's RECS for the recommendations tab. */
   accent?: import('../Recommend/Recommend').Accent | null;
+  /** 033: "Your scenes", last in the scrolling middle: the rail's checkbox rows, 44 px, a long name cut and whole in its title. Absent, not drawn. */
+  scenes?: import('../Collection/Collection').SceneGroupProps;
+  /** 033: a scene's toggle (`s<node>` or `none`), `more` or `clear` (None). */
+  onScene?: (id: string, on: boolean, e: Event) => void;
 }
 export declare function FilterRail(props: FilterRailProps): JSX.Element;

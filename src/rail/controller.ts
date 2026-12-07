@@ -26,6 +26,7 @@ import { readWalk, type Walk } from "../feed/walkStore";
 import type { PlayingCard } from "../player/run";
 import { heardWithAlbum } from "../feed/heardStore";
 import { TASTE, tasteKey, type loadTaste, type TasteEnd } from "../taste/client";
+import { sceneFilter, type SceneFilter, type SceneLoad } from "../scenes/filter";
 
 export const ORDER_LABELS: Record<Order, string> = { newest: "Newest first", following: "Bought by fans you follow", supporters: "Supporters", released: "Release date", similar: "Fans like you", taste: TASTE.label, random: "Random" };
 /** The order rows' accessible names by direction (2026-10-07): the chosen row says which way it runs. */
@@ -85,6 +86,8 @@ export interface ControllerDeps {
   /** 026 slice B: Your taste. `offered` is the build having a server and Recommendations being on, read at each use; `load` asks
       the worker for the cards' scores. Absent, the order is not in the rail. */
   taste?: { offered(): boolean; load: typeof loadTaste };
+  /** 033: Your scenes over the loaded cards, asked as they load; `offered` as Your taste's. Absent, not drawn. */
+  scenes?: { offered(): boolean; load: SceneLoad };
 }
 
 interface Progress { label: string; done: number; of: number; paused: boolean }
@@ -162,7 +165,14 @@ export class RailController {
     void this.recompute();
   };
 
-  constructor(private d: ControllerDeps) {}
+  /** 033: the feed's scene filter; its presses and answers run a live pass. */
+  private scene: SceneFilter | null;
+  private sceneOn(): boolean { return this.scene !== null && this.d.scenes?.offered() === true; }
+  private sceneKey = (key: string): string => tasteKey({ key, albumId: this.d.info.albumIdOf(key) });
+
+  constructor(private d: ControllerDeps) {
+    this.scene = d.scenes ? sceneFilter({ load: d.scenes.load, render: () => void this.recompute() }) : null;
+  }
 
   async start(): Promise<void> {
     const [selection, seen, walkData, heard] = await Promise.all([getSelection(this.d.fanId), readSeen(this.d.fanId), readWalk(this.d.fanId), readHeard(this.d.fanId)]);
@@ -191,6 +201,7 @@ export class RailController {
     this.flushHeard();   // a page left before Undo's hold ends keeps its marks
     this.stopped = true;
     this.abort?.abort();
+    this.scene?.stop();
     for (const c of this.cleanups.splice(0)) { try { c(); } catch { /* best effort */ } }
     try {
       if (this.snap) restore(this.d.list, this.snap);
@@ -234,6 +245,7 @@ export class RailController {
   reset = () => {
     this.abort?.abort();
     this.restoreOrder();
+    this.scene?.reset();
     void this.update({ ...DEFAULT_SELECTION });
   };
   bandcampOrder = () => {
@@ -412,7 +424,9 @@ export class RailController {
       try { this.similar = await (this.d.similar ?? defaultSimilar)(cards.map((c) => c.key), this.d.fanId, (this.d.now ?? Date.now)()); } catch { this.similar = null; }
     }
     const similar = this.similar ? new Map(this.similar.order.map((k, i) => [k, i])) : undefined;
-    const ranked = rank(cards, this.walkData.stories, s, { nowSeconds: now, untilSeconds, owned: this.owned, followedFans: this.followedFans, collectors, seen: this.seen, albumOf: (k) => this.d.info.albumIdOf(k), releaseDates: dates, ...(playing ? { playing } : {}), ...(similar ? { similar } : {}), ...(s.order === "taste" || this.applied.order === "taste" ? { taste: this.taste } : {}) }, { reversed: this.reversed, seed: this.seed });
+    const sceneOn = this.sceneOn();
+    if (sceneOn) this.scene!.list(cards.map((c) => this.sceneKey(c.key)));
+    const ranked = rank(cards, this.walkData.stories, s, { ...(sceneOn ? { scene: (k: string) => this.scene!.keeps(this.sceneKey(k)) } : {}), nowSeconds: now, untilSeconds, owned: this.owned, followedFans: this.followedFans, collectors, seen: this.seen, albumOf: (k) => this.d.info.albumIdOf(k), releaseDates: dates, ...(playing ? { playing } : {}), ...(similar ? { similar } : {}), ...(s.order === "taste" || this.applied.order === "taste" ? { taste: this.taste } : {}) }, { reversed: this.reversed, seed: this.seed });
     const cardLis = new Set(cards.map((c) => c.li));
     this.otherEls = Array.from(this.d.list.querySelectorAll<HTMLElement>(":scope > li.story:has(> .story-innards)")).filter((li) => !cardLis.has(li));
     this.cards = cards; this.ranked = ranked; this.others = Math.max(0, countStories(this.d.list) - cards.length);
@@ -444,7 +458,7 @@ export class RailController {
   }
   private liveFiltersActive(): boolean {
     const s = this.selection;
-    return s.filters.notOwned || s.filters.purchasable || s.filters.albumsOnly || s.fansOff.length > 0 || s.otherOff || s.newOnly || Boolean(s.releasesOnly);
+    return s.filters.notOwned || s.filters.purchasable || s.filters.albumsOnly || s.fansOff.length > 0 || s.otherOff || s.newOnly || Boolean(s.releasesOnly) || (this.sceneOn() && this.scene!.active());
   }
   railProps(): FilterRailProps {
     const s = this.selection; const r = this.ranked;
@@ -467,6 +481,7 @@ export class RailController {
       announce: this.announce,
       onOrder: this.setOrder, onRange: this.setRange, onFilter: this.setFilter, onFan: this.setFan, onFansAll: this.setFansAll, onFanOnly: this.setFanOnly, onOther: this.setOther,
       onReset: this.reset, onApply: this.rebuild,
+      ...(this.sceneOn() && this.scene!.group() ? { scenes: this.scene!.group()!, onScene: (id: string, on: boolean) => this.scene!.press(id, on) } : {}),
     };
   }
   receiptProps(): FeedReceiptProps | null {
@@ -481,6 +496,9 @@ export class RailController {
     if (s.otherOff) filters.push("everyone else hidden");
     if (s.newOnly) filters.push("unheard only");
     if (s.releasesOnly) filters.push("new releases only");
+    // 033 AC-9: the receipt says the counts already; the scenes add where.
+    const where = this.sceneOn() ? this.scene!.where() : null;
+    if (where) filters.push(where);
     const moreLists = this.applied.order === "following" && r && r.knownLists > this.listsAtRebuild;
     const moreDates = this.applied.order === "released" && r && r.knownDates > this.datesAtRebuild;
     const rerank = this.reordered && (moreLists || moreDates);

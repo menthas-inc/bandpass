@@ -161,6 +161,24 @@ describe("startRecommend", () => {
     expect(slice.filters.map((f) => f.id)).toEqual(["purchasable", "albumsOnly", "newToMe"]);
     expect(slice.shown).toBe(30); expect(slice.total).toBe(30);
   });
+  it("033: For you asks its list's keys, draws Your scenes, a scene keeps only its albums, and the receipt says so", async () => {
+    const asks: string[][] = [];
+    deps.scenes = { offered: () => true, load: async (keys, onCuts, onMine) => { asks.push([...keys]); onMine([{ id: 100, name: "Deep house" }]); onCuts(new Map(keys.map((k) => [k, ["a1", "a3", "a5"].includes(k) ? 100 : 0]))); return "done"; } };
+    handle = startRecommend(deps);
+    await waitFor(() => expect(handle!.rail().scenes?.rows[0]).toMatchObject({ id: "s100", label: "Deep house", count: 3 }));
+    expect(asks.length).toBe(1); expect(asks[0]).toContain("a30");
+    handle.rail().onScene!("s100", true, new Event("click"));
+    await waitFor(() => expect(handle!.rail().shown).toBe(3));
+    expect(handle.rail().receipt!.message).toContain("3 of 30 in Deep house");
+    handle.rail().onScene!("clear", false, new Event("click"));
+    await waitFor(() => expect(handle!.rail().shown).toBe(30));
+  });
+  it("033: not offered, For you draws no Your scenes and asks nothing", async () => {
+    const load = vi.fn(); deps.scenes = { offered: () => false, load };
+    handle = startRecommend(deps);
+    await waitFor(() => expect(handle!.rail().shown).toBe(30));
+    expect(handle.rail().scenes).toBeUndefined(); expect(load).not.toHaveBeenCalled();
+  });
   it("the sentinel pages twenty more, and the end says so", async () => {
     handle = startRecommend(deps);
     await waitFor(() => expect(host()).not.toBeNull());

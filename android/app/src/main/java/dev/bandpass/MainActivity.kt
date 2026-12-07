@@ -508,6 +508,24 @@ private fun App() {
     val tasteScores = remember { Bandpass.taste(context) }
     @Composable fun tasteFor(keys: List<String>, chosen: Boolean, owner: Any = Unit, apply: () -> Unit) =
         dev.bandpass.ui.rememberTaste(tasteScores, connected?.fanId, owner, keys, chosen, apply)
+    // ---- Spec 033: Your scenes on every list, asked as the list arrives; the cuts held in memory as the taste scores are ----
+    val sceneCuts = remember { Bandpass.sceneCuts(context) }
+    @Composable fun scenesFor(keys: List<String>, owner: Any = Unit) =
+        dev.bandpass.ui.rememberScenes(sceneCuts, connected?.fanId, SceneHold.mine.collectAsState().value, owner, keys)
+    /** 032: the fan's own scenes, asked with the kept copy's tag. */
+    suspend fun loadMine(sync: dev.bandpass.sync.HeardSync) {
+        when (val r = sync.scenes { s, t -> s.sceneMine(t, SceneHold.mineTag) }) {
+            is Answer.Ok -> when (val v = r.value) {
+                is Tagged.Fresh -> { SceneHold.mine.value = v.value; SceneHold.mineTag = v.tag }
+                Tagged.Same -> if (SceneHold.mine.value == null) { SceneHold.mineTag = ""; SceneHold.mine.value = emptyList() }
+                Tagged.None -> { SceneHold.mine.value = emptyList(); SceneHold.mineTag = "" }
+            }
+            Answer.Unreachable -> SceneHold.failed.value = true
+            Answer.Refused -> SceneHold.refused.value = true
+        }
+    }
+    // The fan's own scenes, once a connection (032 asked them only on Radio's open).
+    LaunchedEffect(connected?.fanId) { if (connected?.fanId != null && SceneHold.mine.value == null) loadMine(Bandpass.sync(context)) }
 
     /** A list row's lead track; a play started from the list is logged with the list's code (AC-8). */
     fun recRefs(from: List<RecRow>, origin: String = Origins.FOR_YOU) = Recs.refs(from, origin)
@@ -549,12 +567,12 @@ private fun App() {
         }
     }
     /** The list as a screen draws it now. [mine]: the owned and wished keys to leave out; the screen passes them as they were when it opened. */
-    @Composable fun recsView(rows: List<RecRow>, selection: RecSelection, mine: Set<String>, playingKey: String?): RecView {
+    @Composable fun recsView(rows: List<RecRow>, selection: RecSelection, mine: Set<String>, playingKey: String?, scenes: dev.bandpass.feed.SceneOn = dev.bandpass.feed.SceneOn()): RecView {
         val heard by db.play().heardFlow().collectAsState(emptyList())
         val owned by db.mine().flow().collectAsState(emptyList())
         val followed by db.following().flow().collectAsState(emptyList())
-        return remember(rows, selection, mine, hiddenItems, heard, owned, followed, playingKey) {
-            Recs.view(rows, selection, RecFacts(mine, hiddenItems, heard.toSet(), playingKey, owned.mapNotNullTo(HashSet()) { it.bandId.takeIf { b -> b > 0 } } + followed.map { it.bandId }))
+        return remember(rows, selection, mine, hiddenItems, heard, owned, followed, playingKey, scenes) {
+            Recs.view(rows, selection, RecFacts(mine, hiddenItems, heard.toSet(), playingKey, owned.mapNotNullTo(HashSet()) { it.bandId.takeIf { b -> b > 0 } } + followed.map { it.bandId }, scenes))
         }
     }
 
@@ -588,15 +606,7 @@ private fun App() {
             Answer.Unreachable -> SceneHold.failed.value = true
             Answer.Refused -> { SceneHold.refused.value = true; return@launch }
         }
-        when (val r = sync.scenes { s, t -> s.sceneMine(t, SceneHold.mineTag) }) {
-            is Answer.Ok -> when (val v = r.value) {
-                is Tagged.Fresh -> { SceneHold.mine.value = v.value; SceneHold.mineTag = v.tag }
-                Tagged.Same -> if (SceneHold.mine.value == null) { SceneHold.mineTag = ""; SceneHold.mine.value = emptyList() }
-                Tagged.None -> { SceneHold.mine.value = emptyList(); SceneHold.mineTag = "" }
-            }
-            Answer.Unreachable -> SceneHold.failed.value = true
-            Answer.Refused -> SceneHold.refused.value = true
-        }
+        loadMine(sync)
     }
     suspend fun sceneRadio(id: Long): SceneRadio? = when (val r = Bandpass.sync(context).scenes { s, t -> s.sceneRadio(t, id) }) {
         is Answer.Ok -> r.value
@@ -845,7 +855,8 @@ private fun App() {
                 val taste = tasteFor(tasteKeys, sel.order == ListOrder.Taste) { sel = sel.copy(order = ListOrder.Taste, reversed = false) }
                 val origin = if (sel.order == ListOrder.Taste) Origins.taste(Origins.FAN) else Origins.FAN
                 val heardSet = remember(heard) { heard.toSet() }
-                val known = remember(owned, heardSet, following, buyerRows, taste.scores) { Known(owned, heardSet, following, SlowOrder.known(buyerRows), taste.scores) }
+                val scenes = scenesFor(tasteKeys, owner = id)
+                val known = remember(owned, heardSet, following, buyerRows, taste.scores, scenes.on) { Known(owned, heardSet, following, SlowOrder.known(buyerRows), taste.scores, scenes.on) }
                 val ranked = remember(rows, sel, known) { ListRanking.rank(rows, sel, known) }
                 var slowJob by remember { mutableStateOf<Job?>(null) }
                 var slow by remember { mutableStateOf<Reading?>(null) }
@@ -864,7 +875,7 @@ private fun App() {
                 fun refs(from: List<dev.bandpass.data.CollectionRow>) = from.filter { !it.preorder && it.featuredTrackId > 0 }
                     .map { TrackRef(it.bandId, it.type, it.itemId, it.featuredTrackId, it.title, it.artist, it.artId, lead = true, albumId = it.albumId, origin = origin) }
                 dev.bandpass.ui.FanPageScreen(
-                    dev.bandpass.ui.FanPageState(pick.name, pick.username, pick.imageId, ranked.items, status, readState?.complete == false, rows.size, ranked.counts, sel, taste.note, slow, moreToRead, reading, pick.bought),
+                    dev.bandpass.ui.FanPageState(pick.name, pick.username, pick.imageId, ranked.items, status, readState?.complete == false, rows.size, ranked.counts, sel, taste.note, slow, moreToRead, reading, pick.bought, scenes.ui),
                     playing = player?.ref?.releaseKey, starting = starting, now = System.currentTimeMillis(),
                     onBack = { nav.popBackStack() },
                     onFollow = { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://bandcamp.com/${pick.username}")).addCategory(Intent.CATEGORY_BROWSABLE)) },
@@ -916,9 +927,10 @@ private fun App() {
                 }
                 val taste = tasteFor(tasteKeys, selection.order == Order.Taste) { scope.launch { settings.selection(selection.copy(order = Order.Taste, reversed = false)) } }
                 val feedOrigin = if (selection.order == Order.Taste) Origins.taste(Origins.FEED) else Origins.FEED
-                val facts = remember(mine, heard, following, buyerRows, releaseDates, hiddenItems, taste.scores) {
+                val scenes = scenesFor(tasteKeys)
+                val facts = remember(mine, heard, following, buyerRows, releaseDates, hiddenItems, taste.scores, scenes.on) {
                     Facts(System.currentTimeMillis() / 1000, owned = mine.filter { it.owned }.map { it.key }.toSet(), heard = heard.toSet(), followedFans = following,
-                        buyers = SlowOrder.known(buyerRows), releaseDates = releaseDates, hidden = hiddenItems, taste = taste.scores)
+                        buyers = SlowOrder.known(buyerRows), releaseDates = releaseDates, hidden = hiddenItems, taste = taste.scores, scenes = scenes.on)
                 }
                 val playingKey = player?.ref?.releaseKey
                 // Ranking 1,500 stories on every press made a fifth of the frames late (measured 2026-11-03): it runs off the main thread, the last list showing meanwhile.
@@ -930,7 +942,7 @@ private fun App() {
                 suspend fun fanId() = Who.fanId(Bandpass.press(context))
                 FeedScreen(
                     FeedState(view, FeedModel.age(prefs.refreshedAt, System.currentTimeMillis()), feedStatus, selection,
-                        fanNames = fans.associate { it.fanId to it.name }, fanImages = fans.associate { it.fanId to it.imageId }, walk = walk, hidden = hiddenCount, taste = taste.note),
+                        fanNames = fans.associate { it.fanId to it.name }, fanImages = fans.associate { it.fanId to it.imageId }, walk = walk, hidden = hiddenCount, taste = taste.note, scenes = scenes.ui),
                     onClearHidden = { clearHidden() }, onTasteRetry = taste.choose,
                     heart = { e -> heartOf(e.item.key, e.item.type, e.item.itemId, e.item.bandId, e.item.title)() },
                     playing = playingKey, starting = starting,
@@ -979,10 +991,11 @@ private fun App() {
                 val playingKey = player?.ref?.releaseKey
                 // One frame or two of the bare background until the snapshot is read: drawing before it would flash what is owned, or a "Loading" that is not true.
                 val mine = mineAtOpen ?: return@composable
-                val view = recsView(rows, selection, mine, playingKey)
+                val scenes = scenesFor(remember(rows) { rows.map { it.key } }, owner = "foryou")
+                val view = recsView(rows, selection, mine, playingKey, scenes.on)
                 val standing = Recs.standing(state, view.drawable, System.currentTimeMillis())
                 RecList(
-                    RecsState("For you", standing, view, selection, hiddenCount),
+                    RecsState("For you", standing, view, selection, hiddenCount, scenes = scenes.ui),
                     heart = { r -> heartOf(r.key, r.type, r.itemId, r.bandId, r.title)() },
                     onShare = { r -> share(TrackRef(r.bandId, r.type, r.itemId, r.trackId, r.title, r.artist, lead = true)) },
                     playing = playingKey, starting = starting,
@@ -1071,9 +1084,10 @@ private fun App() {
                     val page = l.page; val seed = l.seed
                     if (order.taste && page != null && seed != null) Like.rows(page, seed, likeOwned, hiddenItems, taste.scores, order.reversed) else l.rows
                 }
-                val view = recsView(rows, likeSelection, likeOwned, playingKey)
+                val scenes = scenesFor(remember(rows) { rows.map { it.key } }, owner = entry.id)
+                val view = recsView(rows, likeSelection, likeOwned, playingKey, scenes.on)
                 RecList(
-                    RecsState(l.heading, Like.standing(l, view.total, System.currentTimeMillis()), view, likeSelection, hiddenCount, announce = true, key = entry.id, order = order, taste = taste.note),
+                    RecsState(l.heading, Like.standing(l, view.total, System.currentTimeMillis()), view, likeSelection, hiddenCount, announce = true, key = entry.id, order = order, taste = taste.note, scenes = scenes.ui),
                     onOrder = { wanted -> when {
                         !wanted -> { taste.clear(); Liking.order.value = RecOrder() }
                         order.taste -> Liking.order.value = order.copy(reversed = !order.reversed)
@@ -1115,8 +1129,9 @@ private fun App() {
                 var sel by rememberSaveable(tab, stateSaver = ListSelectionSaver) { mutableStateOf(ListSelection()) }
                 val tasteKeys = remember(rows) { rows.map { Taste.key(it.key, it.type, it.albumId) }.distinct() }
                 val taste = tasteFor(tasteKeys, sel.order == ListOrder.Taste, owner = tab) { sel = sel.copy(order = ListOrder.Taste, reversed = false) }
-                val known = remember(mine, heard, following, buyerRows, taste.scores) {
-                    Known(mine.filter { it.owned }.map { it.key }.toSet(), heard.toSet(), following, SlowOrder.known(buyerRows), taste.scores)
+                val scenes = scenesFor(tasteKeys, owner = tab)
+                val known = remember(mine, heard, following, buyerRows, taste.scores, scenes.on) {
+                    Known(mine.filter { it.owned }.map { it.key }.toSet(), heard.toSet(), following, SlowOrder.known(buyerRows), taste.scores, scenes.on)
                 }
                 val ranked = remember(rows, sel, known) { ListRanking.rank(rows, sel, known) }
                 val total = mine.count { it.owned == (tab == CollectionTab.Owned) }
@@ -1160,7 +1175,7 @@ private fun App() {
                 }
                 CollectionScreen(
                     CollectionState(tab, ranked.items, held = rows.size, total = total, counts = ranked.counts, selection = sel, status = status,
-                        reading = reading, slow = slow, moreToRead = more, taste = taste.note, whole = readState?.complete == true),
+                        reading = reading, slow = slow, moreToRead = more, taste = taste.note, whole = readState?.complete == true, scenes = scenes.ui),
                     heart = { r -> WithShare(r.title, { share(TrackRef(r.bandId, r.type, r.itemId, r.featuredTrackId, r.title, r.artist, lead = true)) }) { heartOf(r.key, r.type, r.itemId, r.bandId, r.title, onOff = { db.collection().remove(list, r.key) })() } },
                     playing = player?.ref?.releaseKey, starting = starting,
                     onBack = { nav.popBackStack() }, onTab = { tab = it },
@@ -1250,8 +1265,9 @@ private fun App() {
                 val tasteKeys = remember(items) { items.map { Taste.key(it.key, it.type, it.albumId) }.distinct() }
                 val taste = tasteFor(tasteKeys, sel.order == ListOrder.Taste) { sel = sel.copy(order = ListOrder.Taste, reversed = false) }
                 val bandOrigin = if (sel.order == ListOrder.Taste) Origins.taste(Origins.BAND) else Origins.BAND
-                val known = remember(owned, heard, following, buyerRows, taste.scores) {
-                    Known(owned, heard.toSet(), following, SlowOrder.known(buyerRows), taste.scores)
+                val scenes = scenesFor(tasteKeys, owner = bandId)
+                val known = remember(owned, heard, following, buyerRows, taste.scores, scenes.on) {
+                    Known(owned, heard.toSet(), following, SlowOrder.known(buyerRows), taste.scores, scenes.on)
                 }
                 val ranked = remember(items, sel, known) { ListRanking.rank(items, sel, known) }
                 val local = rememberCoroutineScope()
@@ -1271,7 +1287,7 @@ private fun App() {
                 }
                 fun open(r: BandRelease) = nav.navigate("album/${r.type}/${r.id}/${r.bandId}")
                 BandScreen(
-                    BandState(read.band, label, status, ranked.items, items.size, ranked.counts, sel, owned, slow, more, taste.note),
+                    BandState(read.band, label, status, ranked.items, items.size, ranked.counts, sel, owned, slow, more, taste.note, scenes.ui),
                     heart = { r -> WithShare(r.title, { share(TrackRef(r.bandId, r.type, r.id, 0, r.title, r.artist, lead = true)) }) { heartOf(r.key, r.type, r.id, r.bandId, r.title)() } },
                     playing = player?.ref?.releaseKey, starting = starting,
                     onBack = { nav.popBackStack() },
