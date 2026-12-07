@@ -62,6 +62,11 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -249,18 +254,41 @@ private fun ListTile(name: String, spoken: String, lines: List<String>, covers: 
     }
 }
 
-/** Radio (spec 032): a list tile's frame with a large wave where the covers go; dashed and with nothing to press while not connected. */
+/**
+ * Radio (spec 032): a list tile's frame with the radio tower, 87 dp, where the covers go, on a still of the background's
+ * contour map in the accent so it is not bare beside the covers (the person, 2026-12-07); graphite while not connected.
+ */
 @Composable
 private fun RadioTile(modifier: Modifier, live: Boolean, onClick: () -> Unit) {
     // Spec 032 AC-1: connected, it opens Radio; not connected, it says so and has nothing to press.
     val line = if (live) "play a scene" else "not connected"
-    Column(modifier.fillMaxHeight().clip(rad("row")).background(Tide.surface1).then(if (live) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+    val tint = if (live) Tide.accent else Tide.textDisabled
+    val ink = if (live) Tide.accent else Tide.mapLines[2]
+    Column(modifier.fillMaxHeight().clip(rad("row")).background(Tide.surface1)
+        .then(if (live) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
         .semantics(mergeDescendants = true) { contentDescription = "Radio, $line" }.padding(12.dp)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1.56f / 1.18f), contentAlignment = Alignment.Center) {
-            Icon(painterResource(R.drawable.ic_radio), null, tint = if (live) Tide.accent else Tide.textDisabled, modifier = Modifier.size(58.dp))
+        Box(Modifier.fillMaxWidth().aspectRatio(1.56f / 1.18f).clip(rad("artSmall")).background(Tide.mapBase).contourMap(ink),
+            contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.ic_radio), null, tint = tint, modifier = Modifier.size(87.dp))
         }
         Text("Radio", style = t("rowTitle"), color = if (live) Tide.text else Tide.textMuted, modifier = Modifier.padding(top = 8.dp))
         Text(line.replaceFirstChar { it.uppercase() }, style = t("count"), color = if (live) Tide.textMuted else Tide.textDisabled)
+    }
+}
+
+/** A still of the background's contour map ([TideMap]) in [ink], the index contours stronger. */
+private fun Modifier.contourMap(ink: androidx.compose.ui.graphics.Color): Modifier = composed {
+    val map = remember { dev.bandpass.ui.theme.TideMap() }
+    val made = remember { floatArrayOf(0f, 0f) }
+    val paint = remember { android.graphics.Paint().apply { isAntiAlias = true; style = android.graphics.Paint.Style.STROKE } }
+    drawBehind {
+        if (size.width <= 0f) return@drawBehind
+        if (made[0] != size.width || made[1] != size.height) { map.frame(size.width, size.height, false, 40.0); made[0] = size.width; made[1] = size.height }
+        val canvas = drawContext.canvas.nativeCanvas
+        paint.strokeWidth = density; paint.color = ink.copy(alpha = 0.22f).toArgb()
+        canvas.drawLines(map.lines.a, 0, map.lines.n, paint)
+        paint.color = ink.copy(alpha = 0.45f).toArgb()
+        canvas.drawLines(map.index.a, 0, map.index.n, paint)
     }
 }
 

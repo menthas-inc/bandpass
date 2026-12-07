@@ -13,6 +13,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-12-07 · Home's Radio tile: a larger tower on the contour map in the accent
+**Surface:** Android app (Home, the Radio tile)
+**Was:** A 58 dp tower alone on the tile's surface, bare beside the three tiles with covers.
+**Is:** The tower at 87 dp, centred in the covers' box, which holds a still of the background's contour map (`TideMap`) in the accent on the map's ground, index contours stronger. Graphite contours and a muted tower while not connected.
+**Why:** The person, 2026-12-07: "make the radio icon on home larger 50%, and add some of the topological style bg … the radio looks bare"; picked option 2 of four (bare, graphite box, accent box, whole card).
+**Design system impact:** none to tokens; the background's map now also draws still inside a tile.
+
 ### 2026-12-07 · Your scenes: a filter on every list of albums, web and phone
 **Surface:** Host page (the feed's rail on the feed, For you and Like this tabs; the row above a fan's collection and wishlist grid; a band's or a label's row) and the Android app (the chip rows of Owned, Wishlist, a band's screen and another fan's page; the feed's and the lists' filter sheets)
 **Was:** No list could be narrowed by scene; the scenes atlas (031) was reachable only through Radio (032).
