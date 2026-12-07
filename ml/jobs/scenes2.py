@@ -188,15 +188,24 @@ def _apply_names(db, names_path: str) -> None:
 def place() -> dict:
     """Weekly: bootstrap once from the uploaded frozen files, then vote on every unplaced or unknown album from
     this night's own vectors.db. Returns {"placed": n, "waiting": n} for the operator's account (AC-10)."""
-    path = atlas_path(); first = not os.path.exists(path)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    db = sqlite3.connect(path)
+    # The work is done on $DATA's copy, which the night also publishes; /keep is only ever replaced whole, at the end, so a
+    # container taken back halfway (Modal, 2026-12-06) leaves last week's atlas as it was, not a page-torn one beside a journal.
+    kept = atlas_path(); path = os.path.join(data_dir(), "scenes2", "atlas.db")
+    os.makedirs(os.path.dirname(path), exist_ok=True); os.makedirs(os.path.dirname(kept), exist_ok=True)
+    for x in (path, path + "-journal"):
+        if os.path.exists(x): os.remove(x)
+    if os.path.exists(kept):
+        shutil.copy2(kept, path)
+        # A journal left by a placement killed before this fix goes with it, so opening the copy rolls that placement back.
+        if os.path.exists(kept + "-journal"): shutil.copy2(kept + "-journal", path + "-journal")
+    first = not os.path.exists(path)
+    db = sqlite3.connect(path); done = False
     try:
         if first:
             db.executescript(SCHEMA)
             src = source_dir()
             if not (os.path.exists(os.path.join(src, "tree.npz")) and os.path.exists(os.path.join(src, "albums.npz"))):
-                db.commit()
+                db.commit(); done = True
                 return {"placed": 0, "waiting": 0}     # the upload hasn't run yet: nothing to bootstrap from
             bootstrap(db, src)
         _vote(db, os.path.join(data_dir(), "vectors", "vectors.db"))
@@ -212,13 +221,15 @@ def place() -> dict:
         _set_meta(db, built_at=int(time.time() * 1000), release=rel, arm=ARM)
         placed = db.execute("select count(*) from album where node >= 0").fetchone()[0]
         waiting = db.execute("select count(*) from album where node is null or node < 0").fetchone()[0]
-        db.commit()
+        db.commit(); done = True
     finally:
         db.close()
+        if done:
+            tmp = kept + ".tmp"; shutil.copy2(path, tmp)
+            if os.path.exists(kept + "-journal"): os.remove(kept + "-journal")     # never left beside a new file: it would be rolled into it
+            os.replace(tmp, kept)
     out = {"placed": placed, "waiting": waiting}
     out_dir = os.path.join(data_dir(), "scenes2"); os.makedirs(out_dir, exist_ok=True)
-    # The night's publish reads the atlas from $DATA, not /keep.
-    tmp = os.path.join(out_dir, "atlas.db.tmp"); shutil.copy2(path, tmp); os.replace(tmp, os.path.join(out_dir, "atlas.db"))
     with open(os.path.join(out_dir, "place.json.tmp"), "w") as f: json.dump(out, f)
     os.replace(os.path.join(out_dir, "place.json.tmp"), os.path.join(out_dir, "place.json"))
     return out

@@ -72,6 +72,32 @@ class Place(Base):
         self.assertEqual(self.s2.place(), {"placed": 0, "waiting": 0})
         self.assertEqual(self.atlas().execute("select count(*) from album").fetchone()[0], 0, "nothing to bootstrap from yet")
 
+    def test_a_placement_killed_halfway_leaves_the_kept_atlas_whole(self):
+        # 2026-12-06: Modal took the container back mid-placement and left /keep's atlas beside a hot journal.
+        import signal, subprocess, textwrap
+        self.seed_source(); self.s2.place()
+        kept = self.keep / "scenes2" / "atlas.db"; before = kept.read_bytes()
+        flag = self.t / "mid"
+        script = textwrap.dedent(f"""
+            import os, sys, time; sys.path.insert(0, {str(HERE)!r}); sys.path.insert(0, {str(HERE.parent.parent / "research" / "scenes2")!r})
+            os.environ["DATA_DIR"] = {str(self.data)!r}; os.environ["BANDPASS_KEEP"] = {str(self.keep)!r}
+            import scenes2
+            def mid(db):
+                db.execute("delete from radio"); db.execute("delete from album")
+                open({str(flag)!r}, "w").close(); time.sleep(60)
+            scenes2._radio = mid
+            scenes2.place()
+        """)
+        p = subprocess.Popen([sys.executable, "-c", script])
+        try:
+            for _ in range(600):
+                if flag.exists(): break
+                time.sleep(0.05)
+            self.assertTrue(flag.exists(), "the placement reached its middle")
+        finally: p.send_signal(signal.SIGKILL); p.wait()
+        self.assertEqual(kept.read_bytes(), before)
+        self.assertEqual(sorted(x.name for x in kept.parent.iterdir() if x.name.startswith("atlas")), ["atlas.db"], "no journal or partial file beside it")
+
     def test_place_leaves_the_atlas_where_the_publish_reads_it(self):
         # 2026-12-06: the night's publish reads $DATA/scenes2/atlas.db; placement wrote only the kept one, and the put failed.
         self.seed_source(); self.s2.place()
