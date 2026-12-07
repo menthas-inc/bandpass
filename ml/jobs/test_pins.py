@@ -32,11 +32,11 @@ def load(local=True, **env):
     m.Volume = types.SimpleNamespace(from_name=lambda n, **o: types.SimpleNamespace(name=n, o=o, reload=lambda: m.said.setdefault("reload", 1), commit=lambda: None))
     m.Secret = types.SimpleNamespace(from_name=lambda n, **o: (n, tuple(o["required_keys"])))
     m.is_local = lambda: local
-    old = {k: os.environ.pop(k, None) for k in ("JOBS_NIGHT", "JOBS_TRAIN", "JOBS_CG", "JOBS_RECS", "JOBS_RANKER", "JOBS_TRACKS")}; os.environ.update(env); sys.modules["modal"] = m; sys.modules.pop("app", None); sys.path.insert(0, str(HERE))
+    old = {k: os.environ.pop(k, None) for k in ("JOBS_NIGHT", "JOBS_TRAIN", "JOBS_CG", "JOBS_RECS", "JOBS_RANKER", "JOBS_TRACKS", "JOBS_PLACE")}; os.environ.update(env); sys.modules["modal"] = m; sys.modules.pop("app", None); sys.path.insert(0, str(HERE))
     try: return importlib.import_module("app"), m
     finally:
         sys.path.remove(str(HERE))
-        for k in ("JOBS_NIGHT", "JOBS_TRAIN", "JOBS_CG", "JOBS_RECS", "JOBS_RANKER", "JOBS_TRACKS"): os.environ.pop(k, None)
+        for k in ("JOBS_NIGHT", "JOBS_TRAIN", "JOBS_CG", "JOBS_RECS", "JOBS_RANKER", "JOBS_TRACKS", "JOBS_PLACE"): os.environ.pop(k, None)
         os.environ.update({k: v for k, v in old.items() if v is not None})
 
 
@@ -76,6 +76,7 @@ class Pins(unittest.TestCase):
         self.assertEqual((n["cpu"], n["memory"], n["timeout"]), ((2, 16), (16_384, 32_768), 6 * 3600))
         a, _ = load(JOBS_RECS="2", JOBS_RANKER="base", JOBS_TRACKS="1"); self.assertEqual(a.night.o["image"].vars, {"BANDPASS_RECS": "2", "BANDPASS_RANKER": "base", "LIST_TRACKS": "1"}, "the way back, and tracks in the list: each a setting")
         self.assertEqual(getattr(a.cg.o["image"], "vars", {}), {}, "the candidate model's own job has no such setting")
+        a, _ = load(JOBS_RECS="2", JOBS_PLACE="1"); self.assertEqual(a.night.o["image"].vars, {"BANDPASS_RECS": "2", "PLACE": "1"}, "a run by hand may place the scenes atlas on a weekday (031)")
 
     def test_each_job_has_its_size_its_clock_and_only_its_keys(self):
         a, _ = load(); n, t = a.night.o, a.train.o

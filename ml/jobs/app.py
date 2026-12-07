@@ -21,8 +21,9 @@ image = modal.Image.from_dockerfile(ROOT / "ml/jobs/Dockerfile", context_dir=ROO
 #   JOBS_RECS=2 modal deploy ml/jobs/app.py      the new ranker's path (ml/local/recs2.py); unset, the night as it was
 #   JOBS_RANKER=base                             with it: the week's ranker without the candidate model (the way back, AC-15)
 #   JOBS_TRACKS=1                                with it: a track sold on its own may be in a list (slice 4: both devices first)
+#   JOBS_PLACE=1                                 a run by hand places the scenes atlas whatever the day (031); never at a deploy
 RECS2 = os.environ.get("JOBS_RECS") == "2"
-SETTINGS = {k: os.environ[j] for j, k in (("JOBS_RECS", "BANDPASS_RECS"), ("JOBS_RANKER", "BANDPASS_RANKER"), ("JOBS_TRACKS", "LIST_TRACKS")) if os.environ.get(j)}
+SETTINGS = {k: os.environ[j] for j, k in (("JOBS_RECS", "BANDPASS_RECS"), ("JOBS_RANKER", "BANDPASS_RANKER"), ("JOBS_TRACKS", "LIST_TRACKS"), ("JOBS_PLACE", "PLACE")) if os.environ.get(j)}
 if SETTINGS: image = image.env(SETTINGS)
 keep = modal.Volume.from_name("bandpass-keep", version=2, create_if_missing=True)
 # Read on the archive's copy; read and write on the jobs' own buckets. Nothing of the server's.

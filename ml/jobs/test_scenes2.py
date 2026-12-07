@@ -206,6 +206,14 @@ class Cuts(Base):
         self.s2.cuts([3])
         self.assertEqual(self.cut_of(3), {"v": 2, "built_at": self.cut_of(3)["built_at"], "nodes": []})
 
+    def test_a_track_bought_on_its_own_has_no_album_and_is_passed_over(self):
+        # 2026-12-06: the first real night's cuts failed with a TypeError: int(<NA>) for a purchase with no album.
+        import pandas as pd
+        d = self.data / "dataset" / "v9" / "tables" / "collection.parquet"
+        pd.DataFrame({"fan_id": [1, 1], "album": pd.array([1001, None], dtype="Int64"), "purchased": [1, 1]}).to_parquet(d)
+        self.assertEqual(self.s2.cuts([1]), {"fans": 1})
+        self.assertTrue(self.cut_of(1)["nodes"], "the album beside it still counts")
+
     def test_a_fans_cut_names_a_node_by_its_nearest_named_ancestor(self):
         self.s2.cuts([1])
         doc = self.cut_of(1)

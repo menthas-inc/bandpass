@@ -251,7 +251,7 @@ def cuts(fans: list) -> dict:
         for fan in fans:
             hist = np.zeros(n, dtype="float64")       # unweighted (impl-spec invariant 2): one purchase, one count
             if collection is not None:
-                mine = collection[(collection.fan_id == fan) & collection.purchased.notna()].album.unique()
+                mine = collection[(collection.fan_id == fan) & collection.purchased.notna()].album.dropna().unique()     # a track sold on its own has no album
                 for album_id in mine:
                     r = db.execute("select node from album where id = ?", (int(album_id),)).fetchone()
                     if r and r[0] is not None and r[0] >= 0: hist[r[0]] += 1
