@@ -309,13 +309,14 @@ object Wire {
     /** Spec 033: the answer to `POST /scenes/album`: each asked key's scene cut, 0 for one under none of the fan's scenes. */
     fun scenePage(text: String, asked: Set<String>): TastePage? = runCatching {
         val o = Json.parseToJsonElement(text).jsonObject
-        val builtAt = whole(o["built_at"])?.takeIf { it in 1..BUILT_MAX } ?: return null
+        // The atlas's built_at is in milliseconds (ml/jobs/scenes2.py), the taste's in seconds.
+        val builtAt = whole(o["built_at"])?.takeIf { it in 1..BUILT_MAX * 1000 } ?: return null
         val rows = (o["keys"] as? JsonArray)?.takeIf { it.size <= MAX_TASTE } ?: return null
         TastePage(builtAt, rows.associate { e ->
             val x = e as? JsonObject ?: return null
             if (text(x["status"]) !in SCENE_STATUS) return null
             val cut = x["cut"]?.let { c -> whole(c)?.takeIf { it in 1..Int.MAX_VALUE }?.toInt() ?: return null } ?: 0
-            if (x["leaf"] != null && (whole(x["leaf"]) ?: 0) < 1) return null
+            if (x["leaf"] != null && whole(x["leaf"]) == null) return null  // node ids start at 0
             (text(x["key"])?.takeIf { it in asked } ?: return null) to cut
         })
     }.getOrNull()

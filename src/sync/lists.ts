@@ -34,7 +34,8 @@ export type Tasted = { ok: true; builtAt: number; scores: Array<[string, number]
 const TasteAnswerSchema = z.object({ built_at: Whole.check(z.maximum(4_102_444_800)), scores: z.array(z.tuple([z.string().check(z.regex(MARK_KEY)), Whole.check(z.maximum(1_000))])).check(z.maxLength(MAX_TASTE_KEYS)) });
 const TASTE_STATUS: Record<number, TasteWhy> = { 401: "not-connected", 404: "none", 429: "too-many" };
 /** 033: where each asked key sits in the fan's own scenes (031's POST /scenes/album), checked whole: every key one asked, a cut a whole node id. */
-const SceneAnswerSchema = z.object({ built_at: Whole.check(z.maximum(4_102_444_800)), keys: z.array(z.object({ key: z.string().check(z.regex(MARK_KEY)), status: z.enum(["placed", "unplaced", "unknown"]), leaf: z.optional(Pos), cut: z.optional(Pos) })).check(z.maxLength(MAX_TASTE_KEYS)) });
+// The atlas's built_at is in milliseconds (ml/jobs/scenes2.py), and its node ids start at 0.
+const SceneAnswerSchema = z.object({ built_at: Whole.check(z.maximum(4_102_444_800_000)), keys: z.array(z.object({ key: z.string().check(z.regex(MARK_KEY)), status: z.enum(["placed", "unplaced", "unknown"]), leaf: z.optional(Whole), cut: z.optional(Pos) })).check(z.maxLength(MAX_TASTE_KEYS)) });
 /** 033: one of the fan's own scenes, by its node id and name; the name is drawn as text, never markup. */
 export interface SceneName { id: number; name: string }
 const MAX_MINE = 50;

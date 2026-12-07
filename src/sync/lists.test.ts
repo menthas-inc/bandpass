@@ -209,6 +209,12 @@ describe("006: lists from the server", () => {
       for (const [status, why] of [[401, "not-connected"], [404, "none"], [429, "too-many"], [409, "away"]] as const)
         expect(await tasteServer(() => json({ error: "x" }, status)).lists().scenes(["a10"]), String(status)).toEqual({ ok: false, why });
     });
+    it("033: the atlas's own shape is read: built_at in milliseconds (ml/jobs/scenes2.py), an album on leaf node 0", async () => {
+      await connect();
+      const ms = 1_796_202_000_123;
+      const s = tasteServer(() => json({ built_at: ms, keys: [{ key: "a10", status: "placed", leaf: 0, cut: 11724 }, { key: "a11", status: "placed", leaf: 0 }] }));
+      expect(await s.lists().scenes(["a10", "a11"])).toEqual({ ok: true, builtAt: ms, scores: [["a10", 11724], ["a11", 0]] });
+    });
     it("033: a scenes answer with a key not asked, another status, a cut that is not a whole positive number, or 2,001 rows is no answer", async () => {
       await connect();
       const row = { key: "a10", status: "placed", leaf: 1, cut: 2 };
