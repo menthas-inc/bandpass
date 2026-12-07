@@ -62,6 +62,17 @@ class ScenesTest {
         assertEquals(listOf(row(2)), Scenes.playable(listOf(row(1), row(2)), setOf("a1")))
     }
 
+    /** 2026-12-06: a scene's list sorts its own 200 on the phone: the server's order (most supporters), newest first, or shuffled. */
+    @Test fun aScenesListSortsItsOwnRows() {
+        val rows = List(4) { row(it + 1) }
+        val released = mapOf("a1" to 10L, "a2" to 30L, "a4" to 20L)
+        assertEquals(rows, Scenes.order(rows, SceneOrder.Supporters, released, 7))
+        assertEquals(listOf("a2", "a4", "a1", "a3"), Scenes.order(rows, SceneOrder.Newest, released, 7).map { it.key })   // undated last
+        val shuffled = Scenes.order(List(20) { row(it + 1) }, SceneOrder.Random, released, 7)
+        assertEquals(List(20) { row(it + 1) }.toSet(), shuffled.toSet()); assertNotEquals(List(20) { row(it + 1) }, shuffled)
+        assertEquals(shuffled, Scenes.order(List(20) { row(it + 1) }, SceneOrder.Random, released, 7))                     // one press, one order
+    }
+
     /** The lead review: a scene's best-bought albums are the ones the fan most likely owns, so owned albums play after the rest. */
     @Test fun ownedAlbumsPlayAfterTheRest() {
         val rows = List(10) { row(it + 1) }

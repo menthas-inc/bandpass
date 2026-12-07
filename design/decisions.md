@@ -13,6 +13,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-12-06 · Radio's rows breathe, the fan's scenes under a label, a tower icon; grid cells keep their last line
+**Surface:** Android app (Radio, Home's Radio tile, a scene's list sheet, the Owned and band grids)
+**Was:** Radio's rows were tight under the box, title and sentence nearly the same weight, and every own row on `accentTint`, which read as every row being active. The tile drew a wave. A grid cell's 20 dp clip cut the first letters of its last line ("Track").
+**Is:** 28 dp between the box and the first section; rows 14 dp top and bottom; the title `rowTitle` at 500, the sentence `caption` muted 4 dp under it. The fan's own scenes sit under a "Your scenes" label and others under "More scenes" when both show; only the playing row is washed. The tile and Radio use a radio tower icon (`ic_radio`, Tide's 24 dp stroke set). A scene's list sheet has an Order head: Most supporters, Newest, Random, applied on the phone to the scene's 200. The grid cell's bottom room is inside its clip.
+**Why:** The person, 2026-12-06: "too tight in spacing … the title and the body are too close in style", "all rows as active?", "a radio tower icon for the radio everywhere", "the rounded corners are going into the text", and the sorts "for the generated list".
+**Design system impact:** one icon added to `design/android/tide/icons` (`radio.svg`); no token changed.
+
 ### 2026-12-06 · Home's Radio tile opens Radio: a scene search with the fan's own scenes shaded
 **Surface:** Android app (Home's Radio tile, a new Radio screen, a scene's list)
 **Was:** The Radio tile was a dashed wave reading "warming up", with nothing to press.

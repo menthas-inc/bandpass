@@ -13,7 +13,11 @@ data class SceneIndex(val builtAt: Long, val scenes: List<SceneEntry>)
 data class MyScene(val id: Long, val name: String, val count: Int)
 data class SceneHit(val id: Long, val name: String, val sentence: String, val mine: Boolean, val count: Int = 0)
 /** A scene's radio list in the server's order, most bought first. */
-data class SceneRadio(val id: Long, val name: String, val rows: List<RecRow>)
+/** [released]: a row's release date by its key, where the server had one (the phone sorts by it). */
+data class SceneRadio(val id: Long, val name: String, val rows: List<RecRow>, val released: Map<String, Long> = emptyMap())
+
+/** A scene's list, sorted on the phone: the server's own order (most supporters), newest first, or shuffled. */
+enum class SceneOrder(val label: String) { Supporters("Most supporters"), Newest("Newest"), Random("Random") }
 
 object Scenes {
     const val MAX = 50
@@ -66,6 +70,13 @@ object Scenes {
     }
 
     /** AC-6: what Play on a scene plays: rows that can play, none in Not for me, shuffled, at most [PLAY]. Owned stay in. */
+    /** [seed]: one order a press of Random; the same seed gives the same order, so the list does not reshuffle as it redraws. */
+    fun order(rows: List<RecRow>, order: SceneOrder, released: Map<String, Long>, seed: Int): List<RecRow> = when (order) {
+        SceneOrder.Supporters -> rows
+        SceneOrder.Newest -> rows.sortedByDescending { released[it.key] ?: Long.MIN_VALUE }     // stable: undated keep the server's order, last
+        SceneOrder.Random -> rows.shuffled(Random(seed))
+    }
+
     fun playable(rows: List<RecRow>, hidden: Set<String>, owned: Set<String> = emptySet(), random: Random = Random): List<RecRow> {
         val (have, rest) = rows.filter { it.drawable && it.key !in hidden }.partition { it.key in owned }
         // Owned stay in, after the rest: a scene's most bought are the ones the fan most likely has (the lead review).

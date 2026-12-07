@@ -17,9 +17,9 @@ marked "warming up" since spec 030; this spec makes it real.
 - **Search matches partial words in any order.** Every word typed must be the start of a word in the scene's name,
   sentence or search words, in any order: "detroit house groove" finds the scene holding those three words, and so does
   "groo detr hou" while it is being typed. Results update as the person types, with no button to press.
-- **The person's own scenes come first, shaded.** In the empty list and among search results, the person's own
-  scenes come before every other scene, on a shaded background, with how many of their albums are there. Other
-  scenes follow on the plain background, scenes named after one label or one artist and catch-alls last.
+- **The person's own scenes come first, under their own label.** In the empty list and among search results, the person's own
+  scenes come before every other scene, under "Your scenes", with how many of their albums are there. Other
+  scenes follow under "More scenes" (2026-12-06: a shade on every own row read as every row active), scenes named after one label or one artist and catch-alls last.
 - **A scene is a radio.** Each scene row has Play: a press plays the scene's albums, up to 200 of its most bought,
   shuffled, each from its lead track. A press on the row itself opens the scene's list, the same list screen For you
   and Like this use (its filters, its hearts, Play from any row, Not for me), under the scene's name and sentence.
@@ -46,13 +46,13 @@ marked "warming up" since spec 030; this spec makes it real.
 ## Acceptance criteria
 
 - AC-1 Connected, Home's Radio tile opens the Radio screen; not connected, it reads "Not connected" and does nothing.
-- AC-2 With the box empty, the Radio screen lists the person's own scenes in the night's order, each on the shaded
-  background with its count of the person's albums.
+- AC-2 With the box empty, the Radio screen lists the person's own scenes in the night's order under "Your scenes",
+  each with its count of the person's albums.
 - AC-3 A query matches a scene when every one of its words (lowercased, split on anything that is not a letter or a
   digit) is the start of some word in the scene's name, sentence or search words, in any order. "detroit house groove"
   and "groo detr hou" both match a scene whose words hold detroit, house and groove; "detroit techno" does not match a
   scene with no word starting "techno".
-- AC-4 Results put the person's own matching scenes first (shaded), then other scenes: those whose name or search words
+- AC-4 Results put the person's own matching scenes first (under their label), then other scenes: those whose name or search words
   hold every query word before those matched only through their sentence, then ordinary scenes before one-label,
   one-artist and catch-all ones, then the larger scene first. A scene flagged not-a-scene never appears. At most 50
   results.
@@ -61,6 +61,8 @@ marked "warming up" since spec 030; this spec makes it real.
   its lead track, none of them in Not for me. While a scene plays, its row says so and its button pauses.
 - AC-7 A press on a scene row opens its list under the scene's name and its sentence, in the scene's own order (most
   bought first), with the list screen's usual filters and actions; Play on a row there plays from that row on.
+- AC-7b (2026-12-06) The scene list's sheet orders those same rows, on the phone: Most supporters (the server's order),
+  Newest (release date, undated last), Random (a new shuffle each press). Nothing is sorted ahead on the server.
 - AC-8 Every play started from a scene, from the Radio screen or from its list, is logged with the origin `scene@032`.
 - AC-9 Each state above shows its own line: not connected, no atlas yet, no scenes of your own, nothing matches, the
   server did not answer (with Retry), a scene with nothing to play.

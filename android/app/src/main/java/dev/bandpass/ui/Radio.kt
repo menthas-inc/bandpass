@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,6 +32,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.bandpass.R
@@ -48,7 +50,7 @@ data class RadioState(
 
 /**
  * Spec 032: a search box over every scene, searched on the phone (AC-5, AC-10), and the rows it finds. The fan's own scenes
- * come first on the accent's tint with how many of their albums are there (AC-2, AC-4). A row opens its scene's list; its
+ * come first under Your scenes, with how many of their albums are there (AC-2, AC-4). A row opens its scene's list; its
  * Play plays the scene (AC-6, AC-7).
  */
 @Composable
@@ -74,21 +76,31 @@ fun RadioScreen(s: RadioState, onBack: () -> Unit, onType: (String) -> Unit, onR
             s.line?.let { Text(it, style = t("secondary"), color = Tide.textMuted, modifier = pad.padding(vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }) }
             if (s.nothing) Placeholder("No scene matches “${s.text.trim()}”", "Clear the search") { onType("") }
         }
-        items(s.hits, key = { it.id }) { h -> SceneRow(h, s.starting == h.id, s.playing == h.id, s.playing == h.id && s.sounding, { onOpen(h) }, { onPlay(h) }) }
+        // The fan's own scenes come first under their own label, the rest under another once both are there.
+        val mine = s.hits.filter { it.mine }; val rest = s.hits.filterNot { it.mine }
+        if (mine.isNotEmpty()) item(key = "mine") { Section("Your scenes") }
+        items(mine, key = { it.id }) { h -> SceneRow(h, s.starting == h.id, s.playing == h.id, s.playing == h.id && s.sounding, { onOpen(h) }, { onPlay(h) }) }
+        if (mine.isNotEmpty() && rest.isNotEmpty()) item(key = "rest") { Section("More scenes") }
+        if (mine.isEmpty() && rest.isNotEmpty()) item(key = "top") { Spacer(Modifier.height(12.dp)) }
+        items(rest, key = { it.id }) { h -> SceneRow(h, s.starting == h.id, s.playing == h.id, s.playing == h.id && s.sounding, { onOpen(h) }, { onPlay(h) }) }
     }
 }
 
 @Composable
+private fun Section(text: String) =
+    Text(text, style = t("secondary").copy(fontWeight = FontWeight(500)), color = Tide.textMuted, modifier = pad.padding(top = 28.dp, bottom = 4.dp).semantics { heading() })
+
+@Composable
 private fun SceneRow(h: SceneHit, starting: Boolean, current: Boolean, sounding: Boolean, onOpen: () -> Unit, onPlay: () -> Unit) {
     val count = if (h.count == 1) "1 of your albums" else "${h.count} of your albums"
-    Row(Modifier.fillMaxWidth().background(if (h.mine) Tide.accentTint else androidx.compose.ui.graphics.Color.Transparent).playingRow(current).defaultMinSize(minHeight = sz("row"))
-        .clickable(role = Role.Button, onClickLabel = "open ${h.name}", onClick = onOpen).padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)
+    Row(Modifier.fillMaxWidth().playingRow(current).defaultMinSize(minHeight = sz("row"))
+        .clickable(role = Role.Button, onClickLabel = "open ${h.name}", onClick = onOpen).padding(start = 20.dp, end = 8.dp, top = 14.dp, bottom = 14.dp)
         .semantics(mergeDescendants = true) { if (h.mine) contentDescription = listOf(h.name, h.sentence, "your scene", count).filter { it.isNotEmpty() }.joinToString(", ") },
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(h.name, style = t("rowTitle"), color = if (current) Tide.accent else Tide.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (h.sentence.isNotEmpty()) Text(h.sentence, style = t("secondary"), color = Tide.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (h.mine) Text(count, style = t("count"), color = Tide.textMuted)
+            Text(h.name, style = t("rowTitle").copy(fontWeight = FontWeight(500)), color = if (current) Tide.accent else Tide.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (h.sentence.isNotEmpty()) Text(h.sentence, style = t("caption"), color = Tide.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+            if (h.mine) Text(count, style = t("count"), color = Tide.textMuted, modifier = Modifier.padding(top = 6.dp))
         }
         // The list rows' own Play: the filled accent circle (ui/Feed.kt), Pause while this scene sounds.
         Box(Modifier.padding(start = 8.dp).size(sz("minTouch")), contentAlignment = Alignment.Center) {

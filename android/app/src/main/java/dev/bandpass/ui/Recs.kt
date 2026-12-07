@@ -72,6 +72,8 @@ data class RecsState(
     /** Spec 026 AC-9: the list's order, for a source that offers one (Like this); null, and the screen shows no Order head (For you). */
     val order: dev.bandpass.feed.RecOrder? = null,
     val taste: dev.bandpass.feed.TasteNote = dev.bandpass.feed.TasteNote(),
+    /** 2026-12-06: orders the phone applies to the list itself (a scene's: Most supporters, Newest, Random), and which is on. */
+    val choices: List<String>? = null, val chosen: Int = 0,
 )
 
 /**
@@ -92,11 +94,13 @@ fun RecList(
     onOrder: (Boolean) -> Unit = {}, onTasteRetry: () -> Unit = {},
     /** 2026-12-05: Share, on a row's long press. */
     onShare: (RecRow) -> Unit = {},
+    /** One of [RecsState.choices] pressed, by its place. */
+    onChoose: (Int) -> Unit = {},
 ) {
     var sheet by rememberSaveable { mutableStateOf(false) }
     val list = rememberListPosition("recs:${s.key}", ready = s.view.rows.isNotEmpty())
     BackHandler(sheet) { sheet = false }
-    if (sheet) { RecSheet(s, onSelect, onClearHidden, onOrder, onTasteRetry) { sheet = false }; return }
+    if (sheet) { RecSheet(s, onSelect, onClearHidden, onOrder, onTasteRetry, onChoose) { sheet = false }; return }
     val sel = s.selection
     val live = if (s.announce) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier
     // Outside the list: an item scrolled back into view would take focus again. Keyed on the screen, so each list's heading takes it on arrival, and not again when the answer's words replace the phone's (027 AC-11).
@@ -186,13 +190,13 @@ private fun RecRowView(
 
 /** The sheet (frame 06, less the order, the range and Who bought): the three filters with what each alone keeps, then the Hidden line. */
 @Composable
-private fun RecSheet(s: RecsState, onSelect: ((RecSelection) -> RecSelection) -> Unit, onClearHidden: () -> Unit, onOrder: (Boolean) -> Unit, onTasteRetry: () -> Unit, onClose: () -> Unit) {
+private fun RecSheet(s: RecsState, onSelect: ((RecSelection) -> RecSelection) -> Unit, onClearHidden: () -> Unit, onOrder: (Boolean) -> Unit, onTasteRetry: () -> Unit, onChoose: (Int) -> Unit, onClose: () -> Unit) {
     val sel = s.selection
     val c = s.view.counts
     Column(Modifier.fillMaxSize().background(Tide.sheetFlat).statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconAction(R.drawable.ic_close, "Close", onClose)
-            Text(if (s.order == null) "Filter" else "Sort and filter", style = t("sheetTitle"), modifier = Modifier.weight(1f).semantics { heading() })
+            Text(if (s.order == null && s.choices == null) "Filter" else "Sort and filter", style = t("sheetTitle"), modifier = Modifier.weight(1f).semantics { heading() })
             SmallAction("Reset", "Reset the filters") { onSelect { RecSelection() } }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
@@ -202,6 +206,10 @@ private fun RecSheet(s: RecsState, onSelect: ((RecSelection) -> RecSelection) ->
                 OrderRow("List order", !o.taste, false, o.label) { onOrder(false) }
                 OrderRow("Your taste", o.taste, o.reversed, o.label) { onOrder(true) }
                 TasteLine(s.taste, onTasteRetry)
+            }
+            s.choices?.let { c ->
+                SheetHead("Order")
+                c.forEachIndexed { i, label -> OrderRow(label, i == s.chosen, false, label) { onChoose(i) } }
             }
             SheetHead("Filters")
             SwitchRow("Unheard only", c.unheard, sel.unheardOnly) { onSelect { it.copy(unheardOnly = !it.unheardOnly) } }

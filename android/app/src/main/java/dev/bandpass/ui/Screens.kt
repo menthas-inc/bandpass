@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.sp
@@ -257,10 +256,8 @@ private fun RadioTile(modifier: Modifier, live: Boolean, onClick: () -> Unit) {
     val line = if (live) "play a scene" else "not connected"
     Column(modifier.fillMaxHeight().clip(rad("row")).background(Tide.surface1).then(if (live) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
         .semantics(mergeDescendants = true) { contentDescription = "Radio, $line" }.padding(12.dp)) {
-        Canvas(Modifier.fillMaxWidth().aspectRatio(1.56f / 1.18f).padding(horizontal = 8.dp)) {
-            val wave = Path().apply { moveTo(0f, size.height / 2); var x = 0f; val q = size.width / 6; var up = true
-                while (x < size.width - 1) { quadraticTo(x + q / 2, if (up) size.height * 0.2f else size.height * 0.8f, x + q, size.height / 2); x += q; up = !up } }
-            drawPath(wave, if (live) Tide.accent else Tide.textDisabled, style = Stroke(2.dp.toPx(), pathEffect = if (live) null else PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))))
+        Box(Modifier.fillMaxWidth().aspectRatio(1.56f / 1.18f), contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.ic_radio), null, tint = if (live) Tide.accent else Tide.textDisabled, modifier = Modifier.size(58.dp))
         }
         Text("Radio", style = t("rowTitle"), color = if (live) Tide.text else Tide.textMuted, modifier = Modifier.padding(top = 8.dp))
         Text(line.replaceFirstChar { it.uppercase() }, style = t("count"), color = if (live) Tide.textMuted else Tide.textDisabled)

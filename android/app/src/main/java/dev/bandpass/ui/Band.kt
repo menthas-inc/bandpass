@@ -192,7 +192,8 @@ internal fun OrderButton(label: String, reversed: Boolean, onClick: () -> Unit) 
 
 @Composable
 private fun ReleaseCell(r: BandRelease, owned: Boolean, isPlaying: Boolean, isStarting: Boolean, onOpen: (BandRelease) -> Unit, onPlay: (BandRelease) -> Unit, modifier: Modifier, onLike: ((BandRelease) -> Unit)? = null) = Likeable(r.title, onLike?.let { { it(r) } }) { long ->
-    Column(modifier.padding(bottom = 16.dp).clip(rad("artGrid")).playingRow(isPlaying).press(r.title, long) { onOpen(r) }) {
+    // The bottom room sits inside the clip, so its rounded corner never reaches the last line of text.
+    Column(modifier.clip(rad("artGrid")).playingRow(isPlaying).press(r.title, long) { onOpen(r) }.padding(bottom = 16.dp)) {
         Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(rad("artGrid")).background(Tide.surface2)) {
             Art(TrackRef.artUrl(r.artId, 16), "artGrid", 400.dp, Modifier.fillMaxSize())
             PlayButton(isPlaying, isStarting, r.title, { onPlay(r) }, Modifier.align(Alignment.BottomEnd).padding(8.dp).clip(rad("pill")).background(Tide.scrim))

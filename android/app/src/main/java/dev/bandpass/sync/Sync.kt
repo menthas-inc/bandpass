@@ -349,7 +349,10 @@ object Wire {
             RecRow(0, if (key[0] == 'a') item else 0, opt("band") ?: return@mapNotNull null, said(x["title"])?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null,
                 x["artist"]?.let { said(it) ?: return@mapNotNull null }.orEmpty(), opt("art") ?: return@mapNotNull null, if (track == 0L && key[0] == 't') item else track, "", false)
         }.distinctBy { it.key }
-        SceneRadio(id, said(o["name"]).orEmpty(), rows.mapIndexed { i, r -> r.copy(rank = i + 1) })
+        // A date of another shape is no date: the row stays, it only sorts last under Newest.
+        val released = raw.mapNotNull { e -> val x = e as? JsonObject; val k = text(x?.get("key")); val d = x?.get("released")?.let { number(it) }?.takeIf { it > 0 }
+            if (k != null && d != null && rows.any { it.key == k }) k to d else null }.toMap()
+        SceneRadio(id, said(o["name"]).orEmpty(), rows.mapIndexed { i, r -> r.copy(rank = i + 1) }, released)
     }.getOrNull()
 
     /** The plays answer: how many were new to the server. */

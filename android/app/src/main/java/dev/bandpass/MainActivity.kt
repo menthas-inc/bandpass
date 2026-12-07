@@ -151,6 +151,7 @@ import dev.bandpass.ui.RadioState
 import dev.bandpass.feed.MyScene
 import dev.bandpass.feed.SceneHit
 import dev.bandpass.feed.SceneIndex
+import dev.bandpass.feed.SceneOrder
 import dev.bandpass.feed.SceneRadio
 import dev.bandpass.feed.Scenes
 import dev.bandpass.sync.Answer
@@ -241,6 +242,8 @@ internal object SceneHold {
     var tag = ""
     /** false: the server has no atlas yet; null: not known yet. */
     val atlas = MutableStateFlow<Boolean?>(null)
+    /** The scene list's order and, for Random, its shuffle's seed: the person's last choice, for every scene this visit. */
+    val order = MutableStateFlow(SceneOrder.Supporters to 0)
     val mine = MutableStateFlow<List<MyScene>?>(null)
     val failed = MutableStateFlow(false)
     /** The token was refused: said as the Sync section says it (the UX review). */
@@ -1020,10 +1023,13 @@ private fun App() {
                 val named = sceneIndex?.scenes?.firstOrNull { it.id == id }
                 val name = named?.name ?: myScenes?.firstOrNull { it.id == id }?.name ?: list?.name?.ifEmpty { null } ?: "Scene"
                 val playingKey = player?.ref?.releaseKey
-                val view = recsView(list?.rows.orEmpty(), sceneSelection, emptySet(), playingKey)
+                val order by SceneHold.order.collectAsState()
+                val view = recsView(list?.let { Scenes.order(it.rows, order.first, it.released, order.second) }.orEmpty(), sceneSelection, emptySet(), playingKey)
                 RecList(
                     RecsState(name, if (scenesRefused) RecStanding(Like.line(LikeOutcome.None.Refused), list = false) else Scenes.standing(list, sceneListFailed, named?.sentence.orEmpty(), view.drawable),
-                        view, sceneSelection, hiddenCount, announce = true, key = "scene/$id"),
+                        view, sceneSelection, hiddenCount, announce = true, key = "scene/$id", choices = SceneOrder.entries.map { it.label }, chosen = order.first.ordinal),
+                    // Random again is a new shuffle; the others are one order each.
+                    onChoose = { i -> SceneHold.order.value = SceneOrder.entries[i] to kotlin.random.Random.nextInt() },
                     heart = { r -> heartOf(r.key, r.type, r.itemId, r.bandId, r.title)() },
                     onShare = { r -> share(TrackRef(r.bandId, r.type, r.itemId, r.trackId, r.title, r.artist, lead = true)) },
                     playing = playingKey, starting = starting,

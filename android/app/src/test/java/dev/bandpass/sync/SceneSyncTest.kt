@@ -44,6 +44,14 @@ class SceneSyncTest {
             assertNull(bad, Wire.sceneMine(bad))
     }
 
+    /** 2026-12-06: the phone sorts a scene's 200 by release date, so a row keeps its date; one of another shape is no date, not a dropped row. */
+    @Test fun aRadioRowKeepsItsReleaseDate() {
+        val text = """{"built_at":1,"id":2,"name":"Leaf","dropped":0,"albums":[{"key":"a1","title":"One","band":7,"released":1700000000},{"key":"t44","title":"Two","band":7,"track":44},{"key":"a2","title":"Three","band":7,"released":"soon"}]}"""
+        val r = Wire.sceneRadio(text)!!
+        assertEquals(listOf("a1", "t44", "a2"), r.rows.map { it.key })
+        assertEquals(mapOf("a1" to 1_700_000_000L), r.released)
+    }
+
     @Test fun aRadioIsRowsInTheServersOrderAnAlbumOrATrackSoldOnItsOwn() {
         val text = """{"built_at":1796000000,"id":2,"name":"Leaf","dropped":0,"albums":[{"key":"a1","title":"First","artist":"A","band":77,"art":5,"track":9},{"key":"t44","title":"Single","band":78,"track":44},{"key":"a2","title":"No band"},{"key":"x1","title":"bad"},{"key":"a3","title":""},{"key":"a4","title":"T","band":-1}]}"""
         assertEquals(SceneRadio(2, "Leaf", listOf(RecRow(1, 1, 77, "First", "A", 5, 9, "", false), RecRow(2, 0, 78, "Single", "", 0, 44, "", false), RecRow(3, 2, 0, "No band", "", 0, 0, "", false))),

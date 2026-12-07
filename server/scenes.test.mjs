@@ -133,9 +133,9 @@ test("POST /scenes/radio: a happy path, a non-integer id refused 400 'id', 404 b
   const { state, call } = await serve(t, { dataDir: dir }); const a = state.addFan("a", 42);
   assert.equal((await call("POST", "/scenes/radio", { id: 2 }, a)).status, 404);
   atlasDb(fileIn(dir), { nodes: TREE, names: [[2, "Leaf Scene", "", [], []]], radio: [[2, 0, 1, 5]] });
-  likeIndex(likeIn(dir), { ents: [{ id: 1, item: 1, title: "First", band: 77 }], buys: [[1, 5, 1]] });
+  likeIndex(likeIn(dir), { ents: [{ id: 1, item: 1, title: "First", band: 77, released: 1_700_000_000 }], buys: [[1, 5, 1]] });
   const r = await call("POST", "/scenes/radio", { id: 2 }, a);
-  assert.equal(r.status, 200); assert.deepEqual(await r.json(), { built_at: B, id: 2, name: "Leaf Scene", dropped: 0, albums: [{ key: "a1", title: "First", band: 77 }] }, "spec 032: a row carries its band, which the phone needs to play it");
+  assert.equal(r.status, 200); assert.deepEqual(await r.json(), { built_at: B, id: 2, name: "Leaf Scene", dropped: 0, albums: [{ key: "a1", title: "First", band: 77, released: 1_700_000_000 }] }, "spec 032: a row carries its band, which the phone needs to play it, and its release date, which the phone sorts by");
   for (const id of ["2", 2.5, null, undefined, {}]) { const bad = await call("POST", "/scenes/radio", { id }, a); assert.equal(bad.status, 400, JSON.stringify(id)); assert.deepEqual(await bad.json(), { error: "id" }); }
 });
 

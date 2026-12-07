@@ -78,7 +78,7 @@ class EntNight {
   constructor(file, ino) {
     this.ino = ino; this.users = 0; this.stale = false;
     this.db = new DatabaseSync(file, { readOnly: true });
-    try { this.db.exec("pragma trusted_schema = off; pragma cache_size = -4096"); this.q = this.db.prepare("select title, artist, band, art, track from ent where type = ? and item = ?"); }
+    try { this.db.exec("pragma trusted_schema = off; pragma cache_size = -4096"); this.q = this.db.prepare("select title, artist, band, art, track, released from ent where type = ? and item = ?"); }
     catch (e) { this.db.close(); throw e; }
   }
 }
@@ -159,7 +159,7 @@ export class Atlas {
     for (const r of n.radioOf.all(nodeId, 200)) {
       const card = this.ents.card(r.album);
       if (!card) { dropped++; continue; }
-      albums.push({ key: keyOf(r.album), title: card.title, ...(card.artist !== null ? { artist: card.artist } : {}), ...(card.band !== null ? { band: card.band } : {}), ...(card.art !== null ? { art: card.art } : {}), ...(card.track !== null ? { track: card.track } : {}) });
+      albums.push({ key: keyOf(r.album), title: card.title, ...(card.artist !== null ? { artist: card.artist } : {}), ...(card.band !== null ? { band: card.band } : {}), ...(card.art !== null ? { art: card.art } : {}), ...(card.track !== null ? { track: card.track } : {}), ...(card.released !== null ? { released: card.released } : {}) });
     }
     return { built_at: n.builtAt, id: nodeId, name: named.name, dropped, albums };
   }

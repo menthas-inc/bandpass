@@ -32,3 +32,7 @@ Test first, every code task (QUAL-3): write the named test, watch it fail for th
    **Done 2026-12-06** (`RadioScreenTest`, `ScreensTest`; the screen's test was proven by a mutation, as it followed the screen).
 10. **Build, install on the Pixel** (confirm it is connected and what is installed first), **live pass** with
     `docs/usability/032-scene-radio.md` after the night has placed the atlas. QUAL-4.
+11. **The person's round, 2026-12-06.** Radio's spacing and type, own scenes under a label, the tower icon, the grid
+    cell's clip, and the scene list's orders (AC-7b): `released` on `/scenes/radio` rows (`scenes.test.mjs`), kept by
+    `Wire.sceneRadio` (`SceneSyncTest.aRadioRowKeepsItsReleaseDate`), sorted by `Scenes.order` (`ScenesTest`).
+    **Done 2026-12-06**; the server's `released` waits for its deploy.
