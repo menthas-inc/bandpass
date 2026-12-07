@@ -736,6 +736,8 @@ private fun App() {
         }
     }
 
+    // Pages leave room under them for the mini player only while it is drawn (the condition below, where MiniPlayer is).
+    androidx.compose.runtime.CompositionLocalProvider(dev.bandpass.ui.LocalPlayerShown provides (player?.ref != null && !expanded && !queueOpen && session != Session.State.Lapsed)) {
     Box(Modifier.fillMaxSize().tideBackground(running = !expanded && !queueOpen, lines = coverLines)) {
         var loginOpened by rememberSaveable { mutableStateOf(false) }
         LaunchedEffect(session) {
@@ -1496,5 +1498,6 @@ private fun App() {
             PlaylistSheet(what, allPlaylists, holding, refs.size, onToggle = { togglePlaylist(it, refs) }, onCreate = { createPlaylist(it, refs) }, onDismiss = { adding = null }, snackbar = snackbar)
         }
         Notices(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 128.dp))
+    }
     }
 }

@@ -13,6 +13,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-12-07 · Room for the mini player only while it is drawn; Reset turns the scenes off
+**Surface:** Android app (the feed's Sort and filter sheet, every list page's bottom room, the lists' filter sheets)
+**Was:** Rebuild feed and every list's last row kept clear of the mini player even with nothing playing; Reset left Your scenes on.
+**Is:** The room under a page is the player's only while the player is on screen (`LocalPlayerShown`, the same condition that draws it); Rebuild feed sits at the bottom otherwise. Reset in the feed's sheet and in a list's sheet also turns every scene off.
+**Why:** The person, 2026-12-07: "it should go up and clear the player only when the player is actually on the screen", "reset in the filter page doesn't reset scene selection".
+**Design system impact:** none.
+
 ### 2026-12-07 · Home's Radio tile: a larger tower on the contour map in the accent
 **Surface:** Android app (Home, the Radio tile)
 **Was:** A 58 dp tower alone on the tile's surface, bare beside the three tiles with covers.

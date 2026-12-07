@@ -199,7 +199,7 @@ private fun RecSheet(s: RecsState, onSelect: ((RecSelection) -> RecSelection) ->
         Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconAction(R.drawable.ic_close, "Close", onClose)
             Text(if (s.order == null && s.choices == null) "Filter" else "Sort and filter", style = t("sheetTitle"), modifier = Modifier.weight(1f).semantics { heading() })
-            SmallAction("Reset", "Reset the filters") { onSelect { RecSelection() } }
+            SmallAction("Reset", "Reset the filters") { onSelect { RecSelection() }; s.scenes?.none() }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             // Spec 026 AC-9: a Like this list's order; For you has none (AC-5). The list's own order has one way, Your taste two.

@@ -134,4 +134,50 @@ class SceneScreensTest {
         compose.onNodeWithText("Your scenes").performScrollTo()
         shot(name)
     }
+
+    // The person, 2026-12-07: Reset in a sheet left the scenes on; and with nothing playing, Rebuild feed still kept clear of a player that was not there.
+    private val playerShown = androidx.compose.runtime.mutableStateOf(false)
+    private fun feedSheet() {
+        val item = FeedItem(key = "a1", type = "a", itemId = 1, bandId = 7, albumId = 0, title = "Colourgrade", artist = "Tirzah", artId = 0, featuredTrackId = 0, price = 0.0, currency = "", purchasable = true,
+            preorder = false, supporters = 0, streamableTracks = 1, newestStoryDate = 30, kinds = "fp", fans = "", thumbs = "", storyFans = "")
+        compose.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(LocalPlayerShown provides playerShown.value) {
+                FeedScreen(FeedState(FeedModel.view(listOf(item), emptyList(), Selection(), Facts(0)), "Updated 3 min ago", Status.Ready, Selection(), scenes = scenes), heart = {}, playing = null, starting = null,
+                    onBack = {}, onRefresh = {}, onSelect = {}, onRebuild = {}, onStop = {}, onOpen = {}, onPlay = {}, onLoad = {})
+            }
+        }
+        compose.onNodeWithContentDescription("Order: Newest first. Sort and filter").performClick()
+    }
+    private fun gapUnderRebuild(): Float {
+        compose.waitForIdle()
+        val roots = compose.onAllNodes(isRoot()).fetchSemanticsNodes()
+        val button = compose.onNodeWithText("Rebuild feed").fetchSemanticsNode().boundsInRoot
+        return (roots.last().boundsInRoot.bottom - button.bottom) / compose.density.density
+    }
+
+    @Test fun rebuildFeedSitsAtTheBottomWithNoPlayerAndClearsOneThatIsThere() {
+        feedSheet()
+        val none = gapUnderRebuild()
+        assertTrue("no player: $none dp under Rebuild feed", none < 30f)
+        playerShown.value = true
+        val shown = gapUnderRebuild()
+        assertTrue("a player: $shown dp under Rebuild feed", shown >= playerRoom().value)
+    }
+
+    @Test fun resetInTheFeedSheetTurnsTheScenesOffToo() {
+        feedSheet()
+        compose.onNodeWithText("Reset").performClick()
+        assertTrue(pressed.toString(), "clear" in pressed)
+    }
+
+    @Test fun resetInAListSheetTurnsTheScenesOffToo() {
+        val rows = listOf(RecRow(1, 10, 1, "Regrowth", "Kalia Vandever", 0, 1, "", false))
+        compose.setContent {
+            RecList(RecsState("For you", RecStanding(null, list = true), Recs.view(rows, RecSelection(), RecFacts()), RecSelection(), 0, scenes = scenes), heart = {}, playing = null, starting = null,
+                onBack = {}, onRetry = {}, onSelect = {}, onOpen = {}, onPlay = {}, onQueue = {}, onMarkHeard = {}, onHide = null, onClearHidden = {})
+        }
+        compose.onNodeWithContentDescription("Filters").performClick()
+        compose.onNodeWithText("Reset").performClick()
+        assertTrue(pressed.toString(), "clear" in pressed)
+    }
 }

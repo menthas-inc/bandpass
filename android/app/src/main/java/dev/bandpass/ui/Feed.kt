@@ -305,7 +305,7 @@ private fun FeedSheet(s: FeedState, onSelect: ((Selection) -> Selection) -> Unit
             IconAction(R.drawable.ic_close, "Close", onClose)
             Text("Sort and filter", style = t("sheetTitle"), modifier = Modifier.weight(1f).semantics { heading() })
             // Frame 06's Reset: back to the feed's own order, everything held, no filters.
-            SmallAction("Reset", "Reset the order, range and filters") { changed = true; onSelect { Selection() } }
+            SmallAction("Reset", "Reset the order, range and filters") { changed = true; onSelect { Selection() }; s.scenes?.none() }
         }
         // A range that walks back shows here too, where it was chosen (UX review).
         s.walk?.let { w -> WalkLine(w, onStop) }
@@ -353,9 +353,9 @@ private fun FeedSheet(s: FeedState, onSelect: ((Selection) -> Selection) -> Unit
             }
             Spacer(Modifier.height(16.dp))
         }
-        // Clear of the floating mini player, which sits over every page (the person, 2026-11-19: the room left here was the
-        // player's height before it gained its scrubber, and Rebuild feed sat under it while a track played).
-        Box(pad.padding(top = 12.dp, bottom = playerRoom()).fillMaxWidth().defaultMinSize(minHeight = 52.dp).clip(rad("pill"))
+        // Clear of the floating mini player while it is on screen (the person, 2026-11-19: Rebuild feed sat under it while a
+        // track played; 2026-12-07: with nothing playing it still stood clear of no player).
+        Box(pad.padding(top = 12.dp, bottom = playerRoomNow()).fillMaxWidth().defaultMinSize(minHeight = 52.dp).clip(rad("pill"))
             .then(if (changed) Modifier.background(Tide.accent) else Modifier.border(1.dp, Tide.outline, rad("pill")))
             .clickable(role = Role.Button, onClick = onRebuild), contentAlignment = Alignment.Center) {
             Text("Rebuild feed", style = t("body"), color = if (changed) Tide.onAccent else Tide.text)

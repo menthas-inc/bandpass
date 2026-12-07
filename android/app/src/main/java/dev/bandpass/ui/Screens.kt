@@ -87,12 +87,19 @@ import java.util.Date
 
 internal val pad = Modifier.padding(horizontal = sz("screenPad"))
 
+/** Whether the floating mini player is on screen now; the main screen provides it, nothing on screen by default. */
+internal val LocalPlayerShown = androidx.compose.runtime.compositionLocalOf { false }
+
 /** The floating mini player's own height with its margin: the bar, its scrubber, and the space under and over them. One number, so a page cannot fall behind when the player grows. */
 internal fun playerRoom() = sz("miniPlayer") + sz("minTouch") + 24.dp
 
 /** Room under the floating mini player and the navigation bar, so the last row is never covered. */
 @Composable
-internal fun bottomRoom() = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + playerRoom())
+internal fun bottomRoom() = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + playerRoomNow())
+
+/** [playerRoom] while the mini player is on screen, none while it is not. */
+@Composable
+internal fun playerRoomNow() = if (LocalPlayerShown.current) playerRoom() else 0.dp
 
 // ---- Home (frame 01) ----
 
