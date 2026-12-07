@@ -20,8 +20,8 @@ android {
         applicationId = "dev.bandpass"
         minSdk = 33
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.1.1"
+        versionCode = 3
+        versionName = "0.1.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "SYNC_SERVER", "\"${local.getProperty("bandpass.server", "").filter { it.isLetterOrDigit() || it in ":/.-_" }}\"")
     }
