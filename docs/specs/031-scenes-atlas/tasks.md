@@ -153,7 +153,9 @@ test-first (QUAL-3): write the named test, watch it fail for the right reason, t
     `GET /scenes` returns `v: 2` content; the three new routes answer for a real key/word/node id. This is the
     task's own stated "done" criterion — do not report the feature done without this step having actually run
     against the live service, not just local tests.
-    **Open:** the night of 2026-12-07 places (with no atlas kept yet it places whatever the day, 47257f5), then this check.
+    **Done 2026-12-08:** `n-20261207-7352827a` placed (`scenes2_place` 1,786 s, `scenes2_cuts` 6 s) and the server
+    took its atlas; the nights of 12-07 and 12-08 cut against it (`scenes2_cuts` 6 to 7 s), and the phone's scene
+    filter reads `/scenes/album` live. Next to watch: the first weekly placement under this code, Sunday 12-13.
 21. **Write the short API note** for the later radio (Android) and scene-filter (feed/fan pages/Like this) specs
     to build on: the three routes' request/response shapes (already fully specified in `impl-spec.md`'s
     "Interfaces"), the token/auth model, and the one thing a client must handle that no test above exercises for

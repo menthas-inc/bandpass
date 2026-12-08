@@ -70,8 +70,9 @@ first runs. As built, where it differs from the first plan (the impl-spec says t
   service, a size over the cap; a fan not in the run's list has no row after the take; the file's bytes are not
   touched again after the rename; `back vectors` returns the earlier run. `server/admin.test.mjs`: the usage line.
   *(AC-6)*
-- [ ] **1.13 · [H] The first week.** One Sunday's chain and one night on Modal, read on `/night`: the step times, the
+- [x] **1.13 · [H] The first week.** One Sunday's chain and one night on Modal, read on `/night`: the step times, the
   file's size, the volume's free space. The estimates in the feature spec's cost section are replaced by these.
+  *Read 2026-12-08 off `/night`: the feature spec's "Measured, the first week" paragraph.*
 
 ## 2 · Neighbours (AC-7, AC-8)
 

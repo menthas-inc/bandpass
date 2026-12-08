@@ -175,6 +175,14 @@ training makes one table, not five. Spend: Modal's metered total for December we
 models to $169.02 after the ranker's training, about $9.40 for seven GPU trainings and the first ranker training
 together (the research's estimate was $12 for the cutoffs and $1.50 a week).
 
+**Measured, the first week (read off `/night` 2026-12-08).** A night: 1,549 to 1,606 s (build 283 to 362, predict 221
+to 258, follow 130 to 136, like 532 to 542, vectors 54 to 59, the scenes' cuts 6), every one ok from 12-06 on. The
+Sunday ranker refit (`t-20261206-cef3c7c0`): 4,069 s (one table 2,119, the two fits 1,813), the gate replacing,
+recall@100 11.42 against the base's 9.56. The Sunday night that also places the scenes atlas: 3,306 s, the placement
+1,786 of it. The night's files: dataset 9.4 GB and parts 5.6 GB on Modal, like 1.8 GB, lists 6 MB, the atlas 121 MB.
+The server's volume after the leftovers of the shadow and the old night were removed: 17 GB used of 46. Spend: Modal's
+metered total for December was $192.09 on 12-08, against $169.02 after the first trainings.
+
 ## Constitution gate (2026-12-03, against `docs/constitution/principles.md` read whole)
 
 - **DEV-1** compliant: four slices that ship alone; no second list made for a way back; the one client change is
