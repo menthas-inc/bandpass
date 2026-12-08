@@ -60,7 +60,9 @@ export class Take {
 
   /** For the nights page: each kind's run in hand, and why the newest one offered was not taken. */
   state() {
-    return Object.fromEntries(Object.keys(KINDS).map((kind) => { const r = this.#taken(kind)[0]; const no = [...this.refused].filter(([k]) => k.endsWith(`/${kind}`)).at(-1)?.[1];
+    // A refusal is said only for a run newer than the one in hand: an older one's no longer matters.
+    const newer = (k, r) => !r || (this.state_.run(k.slice(0, k.indexOf("/")))?.askedAt ?? 0) > r.askedAt;
+    return Object.fromEntries(Object.keys(KINDS).map((kind) => { const r = this.#taken(kind)[0]; const no = [...this.refused].filter(([k]) => k.endsWith(`/${kind}`) && newer(k, r)).at(-1)?.[1];
       return [kind, { run: r?.id ?? null, at: r ? Math.round(fs.statSync(this.#dir(kind, r.id)).mtimeMs) : null, ...(no ? { refused: no.why } : {}) }]; }));
   }
 

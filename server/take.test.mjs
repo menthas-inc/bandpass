@@ -107,6 +107,13 @@ test("what was refused is tried again when its list changes, as after a run star
   w.publish(R1, "lists", LISTS); await w.take.tick(); assert.deepEqual([w.kept("lists"), w.why("lists")], [[R1], null]);
 });
 
+test("a refusal is no longer said once a newer run of the kind is taken", async (t) => {
+  // Seen live 2026-12-08: the night page said the scenes were refused for two days after they had been taken.
+  const w = world(t); w.run(R1); w.publish(R1, "scenes", {}); await w.take.tick(); assert.equal(w.why("scenes"), "its list is not one");
+  w.clock.now += 60_000; w.run(R2); w.publish(R2, "scenes", SCENES); await w.take.tick();
+  assert.deepEqual([w.kept("scenes"), w.why("scenes")], [[R2], null]);
+});
+
 test("no more of a file is ever read than its list says it is", async (t) => {
   const w = world(t); w.run(); w.publish(R1, "lists", LISTS); const asked = []; const get = w.work.get.bind(w.work);
   w.work.get = (key, o) => { if (o?.to) asked.push(o.max); return get(key, o); }; await w.take.tick(); assert.deepEqual(asked, [list(5).length, list(900).length]);
