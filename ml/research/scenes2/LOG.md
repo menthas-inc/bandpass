@@ -128,3 +128,45 @@ the person's two complaints: house out of minimal and techno mostly answered (th
 house); booty and ghettotech apart from electro not answered (no booty or ghettotech node in the 20, electro alone
 is). Weak nodes: an XLR8R+ subscription series (not a scene), a big-name catch-all, a Shall Not Fade label node, two
 rominimal nodes split by label. The person's review of these 20 is next.
+
+## 2026-12-05 to 12-06 · what freezing the atlas costs, and what a warm start buys
+
+Bar: the frozen atlas (`both`, two-stage, cut 20) placed with `both-b`'s own neighbour lists (`place.py`, the
+person's rule: unplaced joins the sub-leaf most of its neighbours sit in; placed moves only when a different
+sub-leaf holds two-thirds or more) against the fresh `both-b` two-stage arm's own lift (1.357 a / 1.278 b, cut 20,
+"Two-stage on both-b" above). Drop the plan if placing costs lift it cannot afford, or if a warm start (`warm.py`:
+the leaves step started from the frozen atlas's own leaves, `leidenalg`'s `initial_membership`, everything below
+unchanged) does not fix the churn a retrain causes (Round B: median leaf Jaccard 0.25, the person's ten at half or
+more only 3 of 10).
+
+Ran: this commit · `uvx modal run --detach ml/research/scenes2/app.py::freeze_and_place --build v23` and
+`::warm_start --build v23` · v23, CPU only, about $0.3 all in (billing summary before and after: $182.44 to
+$182.98). The first `warm_start` launch ran the warm Leiden call in-process and was killed by Modal's heartbeat
+timeout (900s) exactly as the first real arm had been, 2026-12-05; fixed by giving `warm.py` the same
+subprocess entrypoint `arm.py` already has, and relaunched.
+
+Result:
+- **Freeze and place** (`rounds/freeze-place.json`): of 880,380 placed albums, 2,362 moved (0.27%). Lift, cut 20:
+  **1.323 a / 1.276 b**, against the fresh arm's 1.357 / 1.278: a 2.5% drop on a, essentially none on b (-0.2%).
+  Stability against the frozen atlas is near 1 by construction: leaf median Jaccard 1.0 (99.8% at 0.75 or more),
+  the person's ten all at 0.995 or above, all ten kept at the 0.75 bar.
+- **Warm start** (`rounds/warm-start.json`): both-b's leaves warm-started from `both`'s own, then sub-leaves and
+  tree as usual, 0 albums unplaced. Lift, cut 20: **1.367 a / 1.273 b**, matching the fresh (cold) arm's 1.357 /
+  1.278 (no cost; a is even slightly higher). Stability against the frozen `both` atlas: leaf median Jaccard
+  0.241, almost unchanged from Round B's cold 0.25 (leaves at 0.75 or more actually a touch lower, 5.6% against
+  8%) **but the person's ten moves from 3 of 10 at 0.5 or more to 8 of 10**, and one reaches the 0.75 bar (cold:
+  none). The ten themselves: [0.70, 0.715, 0.78, 0.73, 0.726, 0.693, 0.227, 0.705, 0.004, 0.603].
+
+Reading: a warm start does not make the fine leaves themselves more stable (the partition is fragile at that
+resolution regardless of the starting point, Round B's finding stands), but it keeps the *macro* groupings a real
+fan's cut lands on from scrambling: the same handful of leaves tend to end up merged under the same parent even
+when a few of them individually drift, so 8 of the person's ten would keep their name across a retrain (the
+person's carry-over rule, 0.5 or more) against 3 cold. Freezing and placing weekly costs close to nothing on the
+sample that stands in for "next purchases" (b: -0.2%, within noise of a 2,000-fan sample) and a small, affordable
+amount on the other (a: -2.5%), with almost no churn (0.27% of albums moved in one retrain's worth of neighbour
+drift). Caveat: `a` and `b` are the same week's catalogue scored by two models trained a couple of days apart, not
+two different calendar weeks, so this measures retrain drift, not weeks of real purchase drift; the drift bar
+below is provisional until a few real weeks of placement data exist.
+
+Next: write the plan (`PLAN.md`, "Retraining: freeze, place, and warm-start") and hand the current atlas's build to
+the production session.

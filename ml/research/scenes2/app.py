@@ -381,3 +381,86 @@ def publish(build: str, key: str, version: str) -> dict:
 @app.local_entrypoint()
 def publish_atlas(build: str = "v23", key: str = "ee592b54f0f0"):
     print(json.dumps(publish.remote(build, key, f"{build}-{key}"), indent=1))
+
+
+# The stability round's measurement task (LOG.md "Round B": no arm is stable; the person's decision was to freeze the
+# atlas and place weekly, with a warm start every other rebuild). Both experiments compare against the frozen
+# `both` atlas's own two-stage tree, built once below (its leaves are already kept from Round B's plain `both` arm).
+BOTH_TWOSTAGE = {"graph": "both", "k": 50, "leaves": 1000, "tree": "linkage", "sub": 100, "split": "share"}
+BOTHB_TWOSTAGE = {"graph": "both-b", "k": 50, "leaves": 1000, "tree": "linkage", "sub": 100, "split": "share"}
+
+
+@app.function(image=image, volumes={VOL: vol}, cpu=2, memory=(16_384, 65_536), timeout=3600)
+def place_and_measure(build: str, place_graph: str) -> dict:
+    """Experiment 1: place the frozen `both` atlas's tree with `place_graph`'s neighbour lists (place.py, the
+    person's weekly rule), and measure the placed tree's lift on each sample against the frozen one's own."""
+    import sys
+    import numpy as np
+    sys.path.insert(0, "/app/scenes2")
+    from keys import key
+    import place
+    from metrics import stability
+    vol.reload()
+    data, run_dir = f"{VOL}/scenes2/data/{build}", f"{VOL}/scenes2/runs/{build}/{key(BOTH_TWOSTAGE, 'a')}"
+    tree, res, albums = np.load(f"{run_dir}/tree.npz"), json.load(open(f"{run_dir}/result.json")), np.load(f"{data}/albums.npz")
+    nbr = np.load(f"{data}/graph-{place_graph}.npz")["nbr"]
+    placed_leaf, moved = place.place(tree["leaf"], nbr)
+    out = {"frozen_person": res["person"]["nodes"], "moved": moved, "placed_albums": int((tree["leaf"] >= 0).sum())}
+    for s in ("a", "b"):
+        fz = dict(np.load(f"{data}/fans-{s}.npz"))
+        out[f"placed_{s}"] = place.measure(tree["parent"], placed_leaf, albums["buyers"], fz, k=20, share=0.3)
+    out["stability"] = stability(tree["parent"], tree["leaf"], res["person"]["nodes"],
+                                  tree["parent"], placed_leaf, out["placed_a"]["person"]["nodes"])
+    return out
+
+
+@app.local_entrypoint()
+def freeze_and_place(build: str):
+    """Experiment 1 (the stability round): freeze the atlas on `both`, place every album with `both-b`'s own
+    neighbour lists, and measure what freezing costs."""
+    arm.remote(BOTH_TWOSTAGE, build, "a")                          # built and kept once; a rerun costs one file read
+    out = place_and_measure.remote(build, "both-b")
+    (HERE / "rounds").mkdir(exist_ok=True)
+    (HERE / "rounds" / "freeze-place.json").write_text(json.dumps(out, indent=1))
+    print(json.dumps(out, indent=1))
+
+
+@app.function(image=image, volumes={VOL: vol}, cpu=2, memory=(16_384, 65_536), timeout=3 * 3600, retries=1)
+def warm_two_stage(build: str) -> dict:
+    """Experiment 2: both-b's two-stage tree, with its leaves step warm-started from the frozen `both` atlas's own
+    (cold) leaves (warm.py) instead of from scratch, measured and compared to the frozen atlas the same way. The
+    warm Leiden call runs in a child process, as `arm`'s own does above: held in this one, it starves Modal's
+    heartbeat (it did, 2026-12-05, killing the first attempt)."""
+    import os, subprocess, sys, tempfile
+    import numpy as np
+    sys.path.insert(0, "/app/scenes2")
+    from keys import key, leaves_key
+    import place
+    from metrics import stability
+    vol.reload()
+    data, out = f"{VOL}/scenes2/data/{build}", f"{VOL}/scenes2/runs/{build}"
+    initial = np.load(f"{out}/leaves/{leaves_key(BOTH_TWOSTAGE)}/leaf.npy")
+    d = tempfile.mkdtemp(); ipath = os.path.join(d, "initial.npy"); np.save(ipath, initial)
+    subprocess.run([sys.executable, "/app/scenes2/warm.py", json.dumps(BOTHB_TWOSTAGE), data, d, ipath], check=True)
+    tree = np.load(os.path.join(d, "tree.npz")); unplaced = json.load(open(os.path.join(d, "result.json")))["unplaced"]
+    albums = np.load(f"{data}/albums.npz")
+    res = {"unplaced": unplaced}
+    for s in ("a", "b"):
+        fz = dict(np.load(f"{data}/fans-{s}.npz"))
+        res[f"warm_{s}"] = place.measure(tree["parent"], tree["leaf"], albums["buyers"], fz, k=20, share=0.3)
+    frozen_dir = f"{out}/{key(BOTH_TWOSTAGE, 'a')}"
+    ftree, fres = np.load(f"{frozen_dir}/tree.npz"), json.load(open(f"{frozen_dir}/result.json"))
+    res["stability"] = stability(ftree["parent"], ftree["leaf"], fres["person"]["nodes"],
+                                  tree["parent"], tree["leaf"], res["warm_a"]["person"]["nodes"])
+    return res
+
+
+@app.local_entrypoint()
+def warm_start(build: str):
+    """Experiment 2 (the stability round): both-b's leaves warm-started from the frozen `both` atlas's, measured
+    and compared to Round B's cold numbers (LOG.md)."""
+    arm.remote(BOTH_TWOSTAGE, build, "a")                          # the frozen atlas this compares against; idempotent
+    out = warm_two_stage.remote(build)
+    (HERE / "rounds").mkdir(exist_ok=True)
+    (HERE / "rounds" / "warm-start.json").write_text(json.dumps(out, indent=1))
+    print(json.dumps(out, indent=1))
