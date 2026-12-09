@@ -22,7 +22,7 @@ const fileIn = (dir) => path.join(dir, "like", "index.db");
 const ids = (answer) => answer.items.map((i) => i.id);
 
 /** The small world: an entity's Bandcamp id is ten times its own. Seed 1 has five buyers, fans 1 to 5. */
-function small(t) {
+function small(t, o) {
   const dir = folder(t);
   likeIndex(fileIn(dir), {
     ents: [{ id: 1, band: 5, label: 3, art: 77, released: 1_790_000_000, artist: "Seed artist", track: 71 }, { id: 2 }, { id: 3 }, { id: 4 }, { id: 5 }, { id: 6, title: null }, { id: 7 }, { id: 8, type: "t", item: 77 }, { id: 9 }, { id: 10 },
@@ -42,11 +42,11 @@ function small(t) {
     ],
     tracks: [[7, 1]],
   });
-  return { dir, like: new Like(fileIn(dir)) };
+  return { dir, like: new Like(fileIn(dir), o) };
 }
 
 test("a known seed returns what its buyers bought: a recent purchase above an old one, a niche album above a crowd's", async (t) => {
-  const { like } = small(t);
+  const { like } = small(t, { oneStep: true });   // the walk's own arithmetic, which is engine 2's first step
   const a = await like.ask({ seeds: [["a", 10]] });
   assert.deepEqual({ built_at: a.built_at, version: a.version, known: a.known, looked: a.looked, thin: a.thin }, { built_at: B * 86_400, version: "like@020.1", known: 5, looked: 5, thin: true });
   const at = (id) => ids(a).indexOf(id);
@@ -106,7 +106,7 @@ test("a track seed counts as its album, and a track the index knows no album for
   const { like } = small(t);
   assert.deepEqual(await like.ask({ seeds: [["t", 7]] }), await like.ask({ seeds: [["a", 10]] }));
   const own = await like.ask({ seeds: [["t", 77]] });
-  assert.equal(own.known, 5); assert.deepEqual(ids(own), [20]);
+  assert.equal(own.known, 5); assert.deepEqual(own.items.filter((i) => i.k).map((i) => i.id), [20]);   // what its own buyers bought
   assert.deepEqual(await like.ask({ seeds: [["a", 77]] }), { built_at: B * 86_400, version: "like@020.1", known: 0, thin: true, looked: 0, items: [] });   // no album of that number
 });
 
@@ -154,18 +154,20 @@ test("a walk its caller's time ran out on goes on for the file's sake: 503 at th
   // Live pass, 2026-12-03: on a cold file a 2,000-buyer seed answered 503 three presses running, each walk dropped at four seconds and the next as cold.
   const { like } = big(t);
   await like.ask({ seeds: [["a", 10]] });
+  const q0 = like.night.q, owns0 = q0.owns; let WALK = 0; q0.owns = { all: (...a) => { WALK++; return owns0.all(...a); } };
+  await like.ask({ seeds: [["a", 10]] }); q0.owns = owns0;   // a whole walk's fan reads: 2,000, and engine 2's second step's
   // A cold file, in small: each fan's read takes a twentieth of a millisecond, so a walk is a tenth of a second and a deadline falls inside it.
   const q = like.night.q, owns = q.owns; let read = 0;
   q.owns = { all: (...a) => { read++; for (const end = performance.now() + 0.05; performance.now() < end;); return owns.all(...a); } };
   const idle = async () => { for (let i = 0; i < 600 && like.lates; i++) await new Promise((r) => setTimeout(r, 5)); assert.equal(like.lates, 0, "the walks nobody waits for have ended"); };
   let gone = false;
   await assert.rejects(like.ask({ seeds: [["a", 10]] }, { deadline: Date.now() + 40, closed: () => gone }), (e) => e.status === 503 && e.message === "deadline");
-  gone = true; assert.ok(read > 0 && read < 2000, `the caller was answered while the walk was under way (${read} fans in)`); assert.equal(like.lates, 1);
-  await idle(); assert.equal(read, 2000, "every fan of the walk was read, though nobody waited and the caller had gone");
-  read = 0; const again = await like.ask({ seeds: [["a", 10]] }); assert.equal(read, 2000, "nothing of the late walk was kept: the next ask walks"); assert.deepEqual(ids(again), [30]);
+  gone = true; assert.ok(read > 0 && read < WALK, `the caller was answered while the walk was under way (${read} fans in)`); assert.equal(like.lates, 1);
+  await idle(); assert.equal(read, WALK, "every fan of the walk was read, though nobody waited and the caller had gone");
+  read = 0; const again = await like.ask({ seeds: [["a", 10]] }); assert.equal(read, WALK, "nothing of the late walk was kept: the next ask walks"); assert.deepEqual(ids(again), [30]);
   read = 0; const three = await Promise.all([1, 2, 3].map(() => like.ask({ seeds: [["a", 10]] }, { deadline: Date.now() + 40 }).then(() => 200, (e) => e.status)));
   assert.deepEqual(three, [503, 503, 503]); assert.equal(like.lates, 2, "two go on, the third does not");
-  await idle(); assert.ok(read >= 4000 && read < 6000, `two went on to their end and the third stopped where it was (${read} reads)`);
+  await idle(); assert.ok(read >= 2 * WALK && read < 3 * WALK, `two went on to their end and the third stopped where it was (${read} reads)`);
   // An ask with no deadline is as it was: nothing goes on after it.
   await like.ask({ seeds: [["a", 10]] }); assert.equal(like.lates, 0);
 });
@@ -189,6 +191,81 @@ test("warm reads a night's weights before anybody asks, costs nothing with no fi
   likeIndex(fileIn(dir), { ents: [{ id: 1 }, { id: 2 }], buys: [[1, 1, B]], builtAt: 222 });
   like.warm(); assert.notEqual(like.night, first); assert.ok(like.night.loading, "the next night's file is read when it is found");
   assert.equal((await like.ask({ seeds: [["a", 10]] })).built_at, 222);
+});
+
+// ---- engine 2 (round 3, a-like): e_rrf = RRF(walk at penalty 0.1, the same cart, RRF(walk, a second step)), k = 60 ----
+/** A world of `ents` entities (all titled), the given buys, and a Like over it; `o` goes to the Like. */
+function world(t, ents, buys, o) {
+  const dir = folder(t);
+  likeIndex(fileIn(dir), { ents: range(1, ents).map((id) => ({ id })), buys });
+  return new Like(fileIn(dir), o);
+}
+
+test("engine 2, the cart: what the seed's buyers bought within 72 hours of it outranks what they bought a month after", async (t) => {
+  // Seed 1: fans 1 to 5. Fans 1 and 2 bought X (2) two days after the seed and Y (3) thirty days after: the walk alone puts Y first, being newer.
+  const buys = [...range(1, 5).map((f) => [1, f, B - 100]), ...[1, 2].flatMap((f) => [[2, f, B - 98], [3, f, B - 70]])];
+  const one = await world(t, 3, buys, { oneStep: true }).ask({ seeds: [["a", 10]] });
+  assert.deepEqual(ids(one), [30, 20], "the one-step walk: the newer first");
+  const a = await world(t, 3, buys).ask({ seeds: [["a", 10]] });
+  assert.deepEqual(ids(a), [20, 30], "the cart lifts X over Y");
+  // X: first in the cart, second in the walk and in the two-step list; Y: first in both, unlisted by the cart.
+  assert.equal(a.items[0].score, 1 / 62 + 1 / 61 + 1 / 62);
+  assert.equal(a.items[1].score, 1 / 61 + 1 / 61);
+  assert.deepEqual(a.items.map((i) => i.k), [2, 2]);
+});
+
+test("engine 2, the second step: an album no buyer of the seed bought is reached through the walk's best album; a list that does not score it gives it nothing", async (t) => {
+  // Seed 1: fans 1 to 5, all of whom bought A (2) long after. Fans 6 and 7 bought A too, and Q (3), which no buyer of the seed holds.
+  const buys = [...range(1, 5).flatMap((f) => [[1, f, B - 400], [2, f, B - 10]]), ...[6, 7].flatMap((f) => [[2, f, B - 10], [3, f, B - 10]])];
+  assert.deepEqual(ids(await world(t, 3, buys, { oneStep: true }).ask({ seeds: [["a", 10]] })), [20]);
+  const a = await world(t, 3, buys).ask({ seeds: [["a", 10]] });
+  assert.deepEqual(ids(a), [20, 30]);
+  const q = a.items[1];
+  // Q is listed by the two-step list alone, second there: its score is that place's share and nothing from the walk or the cart.
+  assert.equal(q.score, 1 / 62);
+  // No fan who bought the seed bought it: the answer says no count (the web and the phone take a count of one or more, or none).
+  assert.equal("k" in q, false);
+  assert.equal(a.items[0].k, 5);
+});
+
+test("engine 2: the seed, and on a set an album under three of its fans, score nothing in any list", async (t) => {
+  // As above, with seed 4 bought by fans 1 to 5 too: two seeds are a set. Q (3) is reached by the second step alone (k 0), A (2) by all ten.
+  const buys = [...range(1, 5).flatMap((f) => [[1, f, B - 400], [2, f, B - 10], [4, f, B - 401]]), ...[6, 7].flatMap((f) => [[2, f, B - 10], [3, f, B - 10]])];
+  const like = world(t, 4, buys);
+  const set = await like.ask({ seeds: [["a", 10], ["a", 40]] });
+  assert.deepEqual(ids(set), [20]);
+  for (const i of set.items) { assert.ok(!("k" in i)); assert.ok(!("score" in i)); }
+  const one = await like.ask({ seeds: [["a", 10]] });
+  assert.ok(!ids(one).includes(10) && ids(one).includes(30) && ids(one).includes(40));
+});
+
+/** server/like.parity.json: 30 fans, 40 albums, and e_rrf's first ten as likearms.py computes them (server/like.parity.py writes it). */
+const PARITY = JSON.parse(fs.readFileSync(new URL("./like.parity.json", import.meta.url), "utf8"));
+function parity(t, o) {
+  const dir = folder(t);
+  likeIndex(fileIn(dir), { ents: range(1, 40).map((id) => ({ id })), buys: PARITY.buys, builtAt: PARITY.built_day * 86_400 });
+  return new Like(fileIn(dir), o);
+}
+
+test("engine 2 matches the research: e_rrf's first ten on the parity table, in order and in score", async (t) => {
+  const a = await parity(t).ask({ seeds: [["a", PARITY.seed * 10]] });
+  assert.deepEqual(ids(a).slice(0, 10), PARITY.e_rrf.map(([e]) => e * 10));
+  a.items.slice(0, 10).forEach((i, n) => assert.ok(Math.abs(i.score - PARITY.e_rrf[n][1]) < 1e-12, `${i.id}: ${i.score} against ${PARITY.e_rrf[n][1]}`));
+  // The client sorts by score: the fused score falls with the order.
+  assert.deepEqual(a.items.map((i) => i.score), a.items.map((i) => i.score).sort((x, y) => y - x));
+});
+
+test("the way back: oneStep, or BANDPASS_LIKE_ENGINE=1 when the Like is made, answers today's walk exactly", async (t) => {
+  const seed = [["a", PARITY.seed * 10]];
+  const old = await parity(t, { oneStep: true }).ask({ seeds: seed });
+  assert.deepEqual(ids(old).slice(0, 9), PARITY.walk.filter((e) => e !== PARITY.seed).slice(0, 9).map((e) => e * 10), "the one-step walk is the research's server_recent");
+  assert.notDeepEqual(ids(await parity(t).ask({ seeds: seed })), ids(old), "the default is the new engine");
+  process.env.BANDPASS_LIKE_ENGINE = "1";
+  try { assert.deepEqual(await parity(t).ask({ seeds: seed }), old); } finally { delete process.env.BANDPASS_LIKE_ENGINE; }
+  // Today's order on the small world, frozen before engine 2 was written.
+  const { dir } = small(t); const back = new Like(fileIn(dir), { oneStep: true });
+  assert.deepEqual((await back.ask({ seeds: [["a", 10]] })).items.map((i) => `${i.type}${i.id}`), ["a70", "a40", "a20", "a50", "a30"]);
+  assert.deepEqual((await back.ask({ seeds: [["a", 20]] })).items.map((i) => `${i.type}${i.id}`), ["t77", "a100", "a40", "a10", "a50"]);
 });
 
 // ---- T5: supplied buyers answer only as a set ----

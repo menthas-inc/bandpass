@@ -223,3 +223,7 @@ Planned and read by the lead (2026-12-03), then built on `claude/recs-web-883f7a
 - [ ] **C9 · [H] Deploy the server, then the live pass**, after the first night with `near` rows: a seed with many
   buyers under both engines and all three orders; a seed with under five buyers; an artist seed; the same seed from
   two accounts; the network panel; the four sentences above. One entry in `design/decisions.md`.
+
+## E2 · Engine 2 for the walk (round 3, a-like `e_rrf`)
+
+- [ ] **E2.1 · The walk answers `e_rrf`** = RRF(walk at 0.1, same cart, RRF(walk, second step)) in `server/like.mjs` (`BANDPASS_LIKE_ENGINE=1` the old order); tests and `server/like.parity.json` done, uncommitted; [H] deploy, then time a popular seed on the real index.

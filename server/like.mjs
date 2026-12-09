@@ -2,6 +2,8 @@
 // (<data>/like/index.db, written by ml/dataset/like_index.py). Read-only: an ask writes nothing, anywhere (AC-7).
 // The ranker is AC-0's: from the seed's buyers to what else they bought, each purchase weighing exp(-age / 365 days),
 // a fan's weights over the root of their sum and of the fans walked, an album's total over its buyers to the power 0.2.
+// Engine 2, the default (round 3, a-like): RRF(that walk at 0.1, the seed's buyers' same carts, RRF(the walk, a second step)), k = 60,
+// the order likearms.py `e_rrf` gives (server/like.parity.json); BANDPASS_LIKE_ENGINE=1 is the walk alone.
 import fs from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { Refused } from "./wire.mjs";
@@ -22,6 +24,10 @@ const LATE_MAX = 2;          // such walks at once: each holds a walk's arrays (
 const TAU_DAYS = 365;
 const BETA = 0.2;
 const DAY_S = 86_400;
+// Engine 2 (round 3, a-like; ml/research/v2-models/train/likearms.py `arms`, `e_rrf`): the research's constants.
+const CART_DAYS = 3;         // a cart: purchases chained by gaps of 72 h or less; the index keeps days, so 3 days (never splits a true cart)
+const STEP2_ALBUMS = 50, STEP2_PER = 200, STEP2_FANS = 3_000;
+const RRF_K = 60;
 
 const whole = (n) => Number.isSafeInteger(n) && n > 0;
 /** The request, checked whole (AC-7a). A refusal names the field and never a value. */
@@ -54,6 +60,8 @@ class Night {
       ent: q("select id from ent where type = ? and item = ?"), fold: q("select ent from track where id = ?"),
       buyers: q(BUYERS), known: q("select 1 from owns where fan = ? limit 1"),
       owns: q(`select ent, at from owns where fan = ? order by at desc, ent desc limit ${ROWS_MAX}`),
+      // An album's newest buyers. shortcut: buys is keyed (ent, fan), so this reads and sorts every buyer of the album; an index on (ent, at) bounds it at 200, if latency asks for it.
+      newest: q(`select fan from buys where ent = ? order by at desc, fan limit ${STEP2_PER}`),
       card: q("select type, item, title, artist, band, label, art, released, track, fans from ent where id = ?"),
       weights: q("select id, fans, title is not null as titled from ent where id > ? order by id limit 100000"),
     };
@@ -74,7 +82,8 @@ class Night {
 }
 
 export class Like {
-  constructor(file) { this.file = file; this.night = null; this.lates = 0; }
+  /** `oneStep`: the walk alone, as before engine 2 (BANDPASS_LIKE_ENGINE=1 is the way back). */
+  constructor(file, { oneStep = process.env.BANDPASS_LIKE_ENGINE === "1" } = {}) { this.file = file; this.night = null; this.lates = 0; this.oneStep = oneStep; }
   /** The file as it is now: opened again when the night has replaced it. A walk under way keeps the one it began with. */
   open() {
     let ino; try { ino = fs.statSync(this.file).ino; } catch { throw new Refused(404, "none"); }
@@ -101,7 +110,7 @@ export class Like {
       if (late) { if (Date.now() > late) throw new Refused(503, "deadline"); return; }
       if (closed()) throw new Refused(400, "cut off"); if (Date.now() > deadline) throw new Refused(503, "deadline");
     };
-    const work = engine === "near" ? nearby(n, seeds, near, check, { deadline, closed }) : walk(n, seeds, buyers, check);
+    const work = engine === "near" ? nearby(n, seeds, near, check, { deadline, closed }) : walk(n, seeds, buyers, check, this.oneStep);
     // The night's file is this ask's until its work has ended, however the caller was answered.
     work.then(() => undefined, () => undefined).finally(() => { if (late) this.lates--; if (!--n.users && n.stale) n.db.close(); });
     if (engine === "near" || !Number.isFinite(deadline)) return work;
@@ -157,7 +166,7 @@ async function nearby(n, seeds, near, check, o) {
   return { built_at: got.built_at, version: n.meta.version, known: 0, looked: 0, thin: false, engine: "near", ...seed, items };
 }
 
-async function walk(n, seeds, buyers, check) {
+async function walk(n, seeds, buyers, check, oneStep) {
   const { q } = n;
   check();
   const weight = await n.weights(); check();
@@ -182,32 +191,95 @@ async function walk(n, seeds, buyers, check) {
   if (fans.length < FLOOR) return { ...head, looked: 0, items: [] };
 
   const today = Math.floor(n.meta.built_at / DAY_S);
+  /** Walks `list`'s fans: each purchase weighs exp(-age / 365 days), a fan's weights over the root of their sum, times `share(i)`. */
+  const walkFans = async (list, share, add) => {
+    for (let i = 0, since = 0; i < list.length; i++) {
+      const rows = q.owns.all(list[i]);
+      let total = 0; for (const r of rows) total += r.w = Math.exp(-Math.max(0, today - r.at) / TAU_DAYS);
+      add(rows, share(i) / Math.sqrt(total));
+      // The loop is given back every fifty fans, sooner when they are large collectors, so syncs and the health check are answered meanwhile.
+      since += rows.length;
+      if (i + 1 < list.length && ((i + 1) % SLICE === 0 || since >= SLICE_ROWS)) { since = 0; await turn(); check(); }
+    }
+  };
   const sum = new Float64Array(n.size); const k = new Uint16Array(n.size); const touched = [];
+  const cart = new Map();     // engine 2: an album, and how many walked fans bought it in one cart with a seed
   const perFan = 1 / Math.sqrt(fans.length);
-  for (let i = 0, since = 0; i < fans.length; i++) {
-    const rows = q.owns.all(fans[i]);
-    let total = 0; for (const r of rows) total += r.w = Math.exp(-Math.max(0, today - r.at) / TAU_DAYS);
-    const step = perFan / Math.sqrt(total);
+  await walkFans(fans, () => perFan, (rows, step) => {
     for (const r of rows) { if (!k[r.ent]++) touched.push(r.ent); sum[r.ent] += r.w * step; }
-    // The loop is given back every fifty fans, sooner when they are large collectors, so syncs and the health check are answered meanwhile.
-    since += rows.length;
-    if (i + 1 < fans.length && ((i + 1) % SLICE === 0 || since >= SLICE_ROWS)) { since = 0; await turn(); check(); }
+    if (!oneStep) carts(rows, own, cart);
+  });
+  await turn(); check();
+  const zero = (e) => own.has(e) || (set && k[e] < SET_FLOOR);
+  let top;
+  if (oneStep) {
+    // The top 500 without sorting every album touched (hundreds of thousands for a popular seed): the 500th score first.
+    const scores = new Float64Array(touched.length);
+    touched.forEach((e, i) => { scores[i] = sum[e] = zero(e) ? 0 : sum[e] * weight[e]; });
+    scores.sort();
+    const least = Math.max(scores[Math.max(0, scores.length - TOP)] ?? 0, Number.MIN_VALUE);
+    top = touched.filter((e) => sum[e] >= least).sort((a, b) => sum[b] - sum[a] || a - b).slice(0, TOP).map((e) => [e, sum[e]]);
+  } else {
+    // Engine 2. The second step: the walk's best fifty albums weigh their newest 200 buyers each; the 3,000 heaviest fans are walked
+    // as the first step's are, each fan's share times its weight over the mean. An album only they reach joins the candidates.
+    const walked = touched.length;
+    const p = new Float64Array(walked); touched.forEach((e, i) => { p[i] = zero(e) ? 0 : sum[e] * weight[e]; });
+    const best = ranked(p, touched).slice(0, STEP2_ALBUMS);
+    const s2 = new Float64Array(n.size);
+    if (best.length) {
+      let tot = 0; for (const i of best) tot += p[i];
+      const fw = new Map();
+      for (const i of best) { const wa = p[i] / tot; for (const r of q.newest.all(touched[i])) fw.set(r.fan, (fw.get(r.fan) ?? 0) + wa); }
+      await turn(); check();
+      const F = [...fw].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, STEP2_FANS);
+      let mean = 0; for (const [, w] of F) mean += w; mean /= F.length;
+      const per2 = 1 / Math.sqrt(F.length);
+      await walkFans(F.map(([f]) => f), (i) => per2 * (F[i][1] / mean), (rows, step) => {
+        for (const r of rows) { if (!k[r.ent] && !s2[r.ent]) touched.push(r.ent); s2[r.ent] += r.w * step; }
+      });
+      await turn(); check();
+    }
+    // The lists, each over its albums' buyers to its power; the seed, and on a set an album under three of its fans, in none.
+    const L = touched.length;
+    const w01 = new Float64Array(L), w02 = new Float64Array(L), c = new Float64Array(L), t2 = new Float64Array(L);
+    touched.forEach((e, i) => {
+      if (zero(e)) return;
+      w02[i] = sum[e] * weight[e]; w01[i] = sum[e] * Math.sqrt(weight[e]); c[i] = (cart.get(e) ?? 0) * weight[e]; t2[i] = s2[e] * weight[e];
+    });
+    const fused = rrf(touched, w01, c, rrf(touched, w02, t2));
+    await turn(); check();
+    top = ranked(fused, touched).slice(0, TOP).map((i) => [touched[i], fused[i]]);
   }
-  // The top 500 without sorting every album touched (hundreds of thousands for a popular seed): the 500th score first.
   await turn(); check();
-  const scores = new Float64Array(touched.length);
-  touched.forEach((e, i) => { scores[i] = sum[e] = own.has(e) || (set && k[e] < SET_FLOOR) ? 0 : sum[e] * weight[e]; });
-  scores.sort();
-  const least = Math.max(scores[Math.max(0, scores.length - TOP)] ?? 0, Number.MIN_VALUE);
-  const top = touched.filter((e) => sum[e] >= least).sort((a, b) => sum[b] - sum[a] || a - b).slice(0, TOP);
-  await turn(); check();
-  const items = top.map((e) => {
+  const items = top.map(([e, score]) => {
     const c = q.card.get(e);
     const item = { type: c.type, id: c.item, title: c.title };
     for (const f of ["artist", "band", "label", "art", "released", "track"]) if (c[f] !== null) item[f] = c[f];
     // A set walk names no count and no score for an album, only its place: from either, two asks a fan apart would
-    // read that fan's purchases out (and from the score, when they bought it).
-    return { ...item, fans: c.fans, ...(set ? {} : { score: sum[e], k: k[e] }) };
+    // read that fan's purchases out (and from the score, when they bought it). An album no walked fan bought (engine 2's
+    // second step) has no count: the web and the phone take one of one or more, or none.
+    return { ...item, fans: c.fans, ...(set ? {} : { score, ...(k[e] ? { k: k[e] } : {}) }) };
   });
   return { ...head, looked: set ? 0 : fans.length, items };
+}
+
+/** The places of `s`'s positive entries, best first, ties by the smaller entity. */
+function ranked(s, ents) {
+  const o = []; for (let i = 0; i < s.length; i++) if (s[i] > 0) o.push(i);
+  return o.sort((a, b) => s[b] - s[a] || ents[a] - ents[b]);
+}
+/** Reciprocal-rank fusion as likearms.py `rrf`: 1 / (61 + place) from each list, nothing from a list that does not score an album. */
+function rrf(ents, ...lists) {
+  const out = new Float64Array(ents.length);
+  for (const s of lists) ranked(s, ents).forEach((i, r) => { out[i] += 1 / (RRF_K + 1 + r); });
+  return out;
+}
+/** Engine 2: counts into `cart` each album a fan bought in one cart with a seed (`rows` newest first, chained by gaps of CART_DAYS or less). */
+function carts(rows, own, cart) {
+  for (let i = 0; i < rows.length;) {
+    let j = i + 1; while (j < rows.length && rows[j - 1].at - rows[j].at <= CART_DAYS) j++;
+    let mine = false; for (let x = i; x < j && !mine; x++) mine = own.has(rows[x].ent);
+    if (mine) for (let x = i; x < j; x++) if (!own.has(rows[x].ent)) cart.set(rows[x].ent, (cart.get(rows[x].ent) ?? 0) + 1);
+    i = j;
+  }
 }
