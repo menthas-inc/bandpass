@@ -1,0 +1,30 @@
+{
+  "name": "ar3lean",
+  "release": "v14",
+  "cutoffs": ["2026-09-15"],
+  "seeds": [0],
+  "val_kind": "val",
+  "reference": "ar2n/ref3k",
+  "references": ["ar2n/all"],
+  "base": {"table": "ar3", "rerank": false, "grade": ["niche"],
+           "take": {"walk": 300, "ease": 300, "cg": 600, "thin": 300},
+           "add_features": ["cg", "cg_rank", "src_cg", "src_thin"]},
+  "arms": {
+    "ref3k": {},
+    "all": {"take": {"walk": 300, "ease": 300, "cg": 600, "thin": 300, "more": ["src_wdecay", "src_wr180", "src_wr365", "src_knn", "src_cart"]},
+            "add_features": ["cg", "cg_rank", "src_cg", "src_thin", "wr180", "wr365", "knn", "cart", "src_wdecay", "src_wr180", "src_wr365", "src_knn", "src_cart",
+                             "xs_max10", "xs_mean10", "xs_max", "xs_mean", "nbr30", "nbr90"]},
+    "src5": {"take": {"walk": 300, "ease": 300, "cg": 600, "thin": 300, "more": ["src_wdecay", "src_wr180", "src_wr365", "src_knn", "src_cart"]},
+             "add_features": ["cg", "cg_rank", "src_cg", "src_thin", "wr180", "wr365", "knn", "cart", "src_wdecay", "src_wr180", "src_wr365", "src_knn", "src_cart"]},
+    "wr-knn": {"take": {"walk": 300, "ease": 300, "cg": 600, "thin": 300, "more": ["src_wr180", "src_wr365", "src_knn"]},
+               "add_features": ["cg", "cg_rank", "src_cg", "src_thin", "wr180", "wr365", "knn", "src_wr180", "src_wr365", "src_knn"]},
+    "wr-knn-cart": {"take": {"walk": 300, "ease": 300, "cg": 600, "thin": 300, "more": ["src_wr180", "src_wr365", "src_knn", "src_cart"]},
+                    "add_features": ["cg", "cg_rank", "src_cg", "src_thin", "wr180", "wr365", "knn", "cart", "src_wr180", "src_wr365", "src_knn", "src_cart"]},
+    "src5+xsim": {"take": {"walk": 300, "ease": 300, "cg": 600, "thin": 300, "more": ["src_wdecay", "src_wr180", "src_wr365", "src_knn", "src_cart"]},
+                  "add_features": ["cg", "cg_rank", "src_cg", "src_thin", "wr180", "wr365", "knn", "cart", "src_wdecay", "src_wr180", "src_wr365", "src_knn", "src_cart",
+                                   "xs_max10", "xs_mean10", "xs_max", "xs_mean"]},
+    "all-nonbr": {"take": {"walk": 300, "ease": 300, "cg": 600, "thin": 300, "more": ["src_wdecay", "src_wr180", "src_wr365", "src_knn", "src_cart"]},
+                  "add_features": ["cg", "cg_rank", "src_cg", "src_thin", "wr180", "wr365", "knn", "cart", "src_wdecay", "src_wr180", "src_wr365", "src_knn", "src_cart",
+                                   "xs_max10", "xs_mean10", "xs_max", "xs_mean"]}
+  }
+}

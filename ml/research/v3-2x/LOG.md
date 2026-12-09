@@ -46,6 +46,38 @@ Bar: `ref` (round 2's `final` on the select half, fitted first), recall@100, cut
 paired; guard D20. Arms: `walk-decay`, `walk-recent`, `fan-knn`, `cart` (each as a source with its score as a
 feature), `xsim`, `nbr-recent`. Halving: the top quarter by recall@100 goes to stage B; a source also needs to add
 0.5 to what `ref`'s candidates hold. Cap $30.
+Ran: 6f40505 plus the track's worktree (the code is in this commit) · `uvx modal run --detach A::ranker --spec
+a-rank/spec-ref.json | spec-screen-norerank.json | spec-lean.json` · an Opus agent, CPU; a table 22 minutes, a fit 4 ·
+$9.40 by Modal's per-app report.
+Result. `ref` (`a-rank/summary-ar0.json`; select half, three cutoffs, one seed, 5,396 fans): recall@100 12.34
+[11.84, 12.81], @300 18.11, niche at 300 17.25, new band 12.65, own band 34.78; its candidates hold 23.67.
+The screen (`a-rank/summary-ar2n.json`, `summary-ar3lean.json`; 2026-09-15, 3,000 fans, each minus `ref3k`, which
+is 12.24 and 17.86):
+
+| Arm | @100 | @200 | @300 | niche at 300 | candidates hold (23.61) |
+| --- | --- | --- | --- | --- | --- |
+| `all` | **+0.57 [+0.16, +0.96]** | +0.76 [+0.36, +1.22] | +1.33 [+0.92, +1.80] | +2.51 | 28.71 |
+| `src5` (the five sources, no new features) | +0.31 [-0.08, +0.73] | +0.63 [+0.20, +1.07] | +1.12 [+0.68, +1.63] | +2.40 | 28.71 |
+| `walk-recent` 365 | +0.31 [-0.00, +0.63] | | +0.51 [+0.17, +0.88] | +0.44 | 25.34 |
+| `walk-recent` 180 | +0.14 | | +0.52 [+0.14, +0.92] | +1.30 | 25.80 |
+| `fan-knn` | -0.07 | | +0.80 [+0.43, +1.24] | +1.60 | 25.89 |
+| `walk-decay` | +0.08 | | +0.36 [+0.04, +0.69] | +0.66 | 24.62 |
+| `cart` | +0.04 | | +0.25 [-0.05, +0.52] | +0.13 | 24.85 |
+| `xsim` (features) | -0.04 [-0.32, +0.22] | | +0.27 [-0.02, +0.58] | +0.14 | 23.61 |
+| `nbr-recent` (features) | -0.12 [-0.43, +0.16] | | +0.03 | -0.22 | 23.61 |
+
+`src5` plus the xsim columns is +0.02 at 100 and -0.55 [-0.92, -0.16] against `all`, with the same columns as `all`
+less nbr30 and nbr90: one seed's fits differ by that much at 100, so no arm's place among `all`, `src5` and the
+three-source arms is settled at 100. Void: `ar1` (rank columns computed over the widened rows; `take` cut the
+reference's own rows); `ar2` re-ranks after the cut, which costs the reference -0.30 at 100: read `ar2n`.
+Reading: W23 again. Every source adds two to five points to what the candidates hold and it shows past 100 and on
+little-bought albums; the first 100 move by a third to a half of a point, inside one fit's noise. The features from
+the model's vectors and from the neighbours' recent buys give the first 100 nothing the trees did not have. The
+ranker turns 28.7 held into 12.8 at 100: its order, not its candidates, is what stands between here and 2x, and
+nothing tried in this entry moves the order.
+Next: stage B with `src5` (and `all` beside it) at 12,000 fans and three cutoffs, after a-cg says whether the
+candidate model changes (its vectors feed fan-knn and the base tables).
+Findings: with the round's close.
 
 ## 2026-12-08 · a-cg · does time on the album side, several fan vectors or regularised width make a better source
 Bar: `e2a3/corr25` (20 epochs, D10), recall@300 and adds@300, cutoff 2026-09-15, one seed, listed from the last

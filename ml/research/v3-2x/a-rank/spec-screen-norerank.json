@@ -1,0 +1,192 @@
+{
+ "name": "ar2n",
+ "release": "v14",
+ "cutoffs": [
+  "2026-09-15"
+ ],
+ "seeds": [
+  0
+ ],
+ "val_kind": "val",
+ "reference": "ar2n/ref3k",
+ "base": {
+  "table": "ar3",
+  "rerank": false,
+  "grade": [
+   "niche"
+  ],
+  "take": {
+   "walk": 300,
+   "ease": 300,
+   "cg": 600,
+   "thin": 300
+  },
+  "add_features": [
+   "cg",
+   "cg_rank",
+   "src_cg",
+   "src_thin"
+  ]
+ },
+ "arms": {
+  "ref3k": {},
+  "ref3k-orig": {
+   "table": "pick@k600",
+   "table_fans": 12000,
+   "fans": 3000,
+   "rerank": false
+  },
+  "xsim": {
+   "add_features": [
+    "cg",
+    "cg_rank",
+    "src_cg",
+    "src_thin",
+    "xs_max10",
+    "xs_mean10",
+    "xs_max",
+    "xs_mean"
+   ]
+  },
+  "nbr-recent": {
+   "add_features": [
+    "cg",
+    "cg_rank",
+    "src_cg",
+    "src_thin",
+    "nbr30",
+    "nbr90"
+   ]
+  },
+  "walk-decay": {
+   "take": {
+    "walk": 300,
+    "ease": 300,
+    "cg": 600,
+    "thin": 300,
+    "more": [
+     "src_wdecay"
+    ]
+   },
+   "add_features": [
+    "cg",
+    "cg_rank",
+    "src_cg",
+    "src_thin",
+    "src_wdecay"
+   ]
+  },
+  "walk-recent180": {
+   "take": {
+    "walk": 300,
+    "ease": 300,
+    "cg": 600,
+    "thin": 300,
+    "more": [
+     "src_wr180"
+    ]
+   },
+   "add_features": [
+    "cg",
+    "cg_rank",
+    "src_cg",
+    "src_thin",
+    "wr180",
+    "src_wr180"
+   ]
+  },
+  "walk-recent365": {
+   "take": {
+    "walk": 300,
+    "ease": 300,
+    "cg": 600,
+    "thin": 300,
+    "more": [
+     "src_wr365"
+    ]
+   },
+   "add_features": [
+    "cg",
+    "cg_rank",
+    "src_cg",
+    "src_thin",
+    "wr365",
+    "src_wr365"
+   ]
+  },
+  "fan-knn": {
+   "take": {
+    "walk": 300,
+    "ease": 300,
+    "cg": 600,
+    "thin": 300,
+    "more": [
+     "src_knn"
+    ]
+   },
+   "add_features": [
+    "cg",
+    "cg_rank",
+    "src_cg",
+    "src_thin",
+    "knn",
+    "src_knn"
+   ]
+  },
+  "cart": {
+   "take": {
+    "walk": 300,
+    "ease": 300,
+    "cg": 600,
+    "thin": 300,
+    "more": [
+     "src_cart"
+    ]
+   },
+   "add_features": [
+    "cg",
+    "cg_rank",
+    "src_cg",
+    "src_thin",
+    "cart",
+    "src_cart"
+   ]
+  },
+  "all": {
+   "take": {
+    "walk": 300,
+    "ease": 300,
+    "cg": 600,
+    "thin": 300,
+    "more": [
+     "src_wdecay",
+     "src_wr180",
+     "src_wr365",
+     "src_knn",
+     "src_cart"
+    ]
+   },
+   "add_features": [
+    "cg",
+    "cg_rank",
+    "src_cg",
+    "src_thin",
+    "wr180",
+    "wr365",
+    "knn",
+    "cart",
+    "src_wdecay",
+    "src_wr180",
+    "src_wr365",
+    "src_knn",
+    "src_cart",
+    "xs_max10",
+    "xs_mean10",
+    "xs_max",
+    "xs_mean",
+    "nbr30",
+    "nbr90"
+   ]
+  }
+ }
+}

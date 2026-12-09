@@ -85,18 +85,30 @@ NICHE_BUYERS = 50                                             # recs2.NICHE_BUYE
 
 
 
-def take(F: pd.DataFrame, walk: int = 300, ease: int = 300, cg: int = 300, thin: int = 300) -> pd.DataFrame:
+def take(F: pd.DataFrame, walk: int = 300, ease: int = 300, cg: int = 300, thin: int = 300, more: tuple = ()) -> pd.DataFrame:
     """A wide table cut to so many albums a source (R6): a row stays if some source still lists it (the walk's and EASE's
     first `walk` and `ease` by their own rank among the candidates, the model's first `cg`, its thin list's first
     `thin`, or the new releases, which are never cut), and the listed-by flags say what is true after the cut. The
-    night's rank features were computed on the wide table and are not recomputed."""
+    night's rank features were computed on the wide table and are not recomputed (`rerank` does). `more`: other
+    sources' flags (round 3's, more.FLAGS) whose rows stay too."""
     w = (F.src_walk.to_numpy() > 0) & (F.rp3_rank.to_numpy() <= walk)
     e = (F.src_ease.to_numpy() > 0) & (F.ease_rank.to_numpy() <= ease)
     c = (F.cg_top.to_numpy() > 0) & (F.cg_top.to_numpy() <= cg)
     t = (F.thin_top.to_numpy() > 0) & (F.thin_top.to_numpy() <= thin)
     keep = w | e | c | t | (F.src_new.to_numpy() > 0)
+    for s in more:
+        keep |= F[s].to_numpy() > 0
     out = F.assign(src_walk=w.astype(np.int8), src_ease=e.astype(np.int8), src_cg=c.astype(np.int8), src_thin=t.astype(np.int8))
     return out[keep].reset_index(drop=True)
+
+
+def rerank(F: pd.DataFrame) -> pd.DataFrame:
+    """The rank features again over the rows a fan has now (recs.cases ranks the walk and EASE among the candidates,
+    recs2.with_cg the model's score), as they would be had the table been built with these rows."""
+    by = F.fan.to_numpy()
+    return F.assign(rp3_rank=(-F.rp3_b02).groupby(by).rank().astype(np.float32),
+                    ease_rank=(-F.ease.fillna(-np.inf)).groupby(by).rank().astype(np.float32),
+                    cg_rank=F.cg.groupby(by).rank(ascending=False).astype(np.float32))
 
 
 def drop_thin_only(F: pd.DataFrame) -> pd.DataFrame:
