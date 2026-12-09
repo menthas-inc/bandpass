@@ -429,6 +429,67 @@ def surface_check(kind: str, name: str, rel: str, day: str, src: str, rev: str =
         raise
 
 
+# ---------- round 3, a-like: Like this's arms on two rulers (likearms.py), then the learned fusion (likelearn.py) ----------
+like_fit_image = rank_image.add_local_file(HERE / "likelearn.py", "/app/train/likelearn.py")
+
+
+@app.function(image=image, volumes={VOL: vol}, cpu=8, memory=(32_768, 98_304), timeout=4 * 3600)
+def like2_cases(name: str, rel: str, day: str, src: str, ruler: str, which: str, cases: int = 800) -> dict:
+    """One set of cases (ruler r1 or r2, fans of bucket val or train) as of `day` with the weights of `src` trained as of it.
+    Keeps every 200 cases under runs/<name>/ and does only the missing ones when started again (a taken container loses
+    under ten minutes of cases and the graph's build, about as long again); refuses a fourth start."""
+    paths()
+    import pickle
+    import bench as B, recs, surfaces as S
+    vol.reload()
+    out = f"{VOL}/runs/{name}"; os.makedirs(out, exist_ok=True)
+    starts = int(open(f"{out}/starts").read()) if os.path.exists(f"{out}/starts") else 0
+    assert starts < 4, f"{name}: started {starts} times already"
+    open(f"{out}/starts", "w").write(str(starts + 1)); vol.commit()
+    d = f"{VOL}/runs/{src.split('/')[0]}/{src.split('/')[1]}-T{day}-s0"
+    card = json.load(open(f"{d}/card.json"))
+    assert card.get("last_saved"), f"{src} at {day} did not keep its last step"
+    with open(f"{VOL}/bench/{rel}/{day}.pkl", "rb") as f:
+        cat = pickle.load(f)["cat"]
+    C, person, first, seen = release(rel)
+    T = int(cat.T)
+    assert pd_date(T) == day, f"the catalogue is as of {pd_date(T)}, not {day}"
+    res = S.like2_run(C, person, T, cat, card["config"], f"{d}/ckpt/last.ckpt", ruler, which, out, cases=cases, log=recs.log, commit=vol.commit)
+    res |= {"name": name, "source": src, "release": rel, "starts": starts + 1}
+    with open(f"{out}/done.json", "w") as f: json.dump(res, f)
+    vol.commit()
+    return res
+
+
+def pd_date(T: int) -> str:
+    import datetime
+    return datetime.datetime.fromtimestamp(T / 1000, datetime.timezone.utc).strftime("%Y-%m-%d")
+
+
+@app.function(image=like_fit_image, volumes={VOL: vol}, cpu=8, memory=(16_384, 65_536), timeout=3600)
+def like2_fit(prefix: str, learn: bool = True) -> dict:
+    """The learned fusion fitted on the training sets and every arm summarised on the validation sets: runs/<prefix>/summary.json. Short (minutes), lost whole if taken."""
+    sys.path[:0] = ["/app/train"]
+    import likelearn as LL
+    vol.reload()
+    out = f"{VOL}/runs/{prefix}"; os.makedirs(out, exist_ok=True)
+    res = LL.main(f"{VOL}/runs", prefix, f"{out}/summary.json", learn=learn)
+    vol.commit()
+    return res
+
+
+@app.function(image=like_fit_image, volumes={VOL: vol}, cpu=8, memory=(16_384, 65_536), timeout=3600)
+def like2_fit_b(train: str, val: str, name: str) -> dict:
+    """Stage B: engines and Blended on them, the learned model on both label sets: runs/<name>/summary.json. Minutes, lost whole if taken."""
+    sys.path[:0] = ["/app/train"]
+    import likelearn as LL
+    vol.reload()
+    out = f"{VOL}/runs/{name}"; os.makedirs(out, exist_ok=True)
+    res = LL.main_b(f"{VOL}/runs", train, val, f"{out}/summary.json")
+    vol.commit()
+    return res
+
+
 # ---------- the ranker (R0 on): the night's tables a cutoff, a fit an arm and seed, the benchmark's row ----------
 RANK_FANS = 3000   # training fans a cutoff, the night's FANS_PER_CUTOFF; the benchmark's own cap on validation fans
 
@@ -1140,9 +1201,20 @@ def bo(spec: str):
 
 
 @app.local_entrypoint()
-def surface(kind: str, name: str, day: str = "2026-09-15", src: str = "r1cg/final", release: str = ""):
+def surface(kind: str, name: str, day: str = "2026-09-15", src: str = "r1cg/final", release: str = "", which: str = "val", ruler: str = "r1", cases: int = 800):
     """`modal run --detach`: an offline check of the candidate model on another surface ("like" or "taste"), left running;
-    its summary is runs/<name>/summary.json on the Volume."""
+    its summary is runs/<name>/summary.json on the Volume. Round 3's a-like: kind "like2" keeps one set of cases under
+    runs/<name>-<which>-<ruler>/ (--which val|train, --ruler r1|r2, --day its cutoff); kind "like2-fit" fits the learned
+    model and writes runs/<name>/summary.json (--cases 0: no learning)."""
+    if kind == "like2":
+        call = like2_cases.spawn(f"{name}-{which}-{ruler}", release or pinned(), day, src, ruler, which, cases)
+        print("started", kind, f"{name}-{which}-{ruler}", day, src, call.object_id); return
+    if kind == "like2-fit-b":                             # --name is the validation prefix (a-like2); the fitting sets are a-like's
+        call = like2_fit_b.spawn("a-like", name, f"{name}-b")
+        print("started", kind, name, call.object_id); return
+    if kind == "like2-fit":
+        call = like2_fit.spawn(name, cases != 0)
+        print("started", kind, name, call.object_id); return
     rev = commit()
     call = surface_check.spawn(kind, name, release or pinned(), day, src, rev)
     print("started", kind, name, day, src, "at", rev, call.object_id)

@@ -4,7 +4,7 @@
 
 | # | Decision | Recommendation | Blocks |
 | --- | --- | --- | --- |
-| D1 | Modal's own limit (was $300 on 2026-12-05) against this round's line of $342 metered. | Raise it to $350. | Stage B's end and the gate |
+| D1 | Done 2026-12-08: the person raised Modal's limit ("updated modal spend limit"; the new figure not read back). The round's line stays $342 metered. | | |
 
 ## Next
 

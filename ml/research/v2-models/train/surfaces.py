@@ -215,3 +215,43 @@ def taste_check(C: pd.DataFrame, person: int, T: int, cat: D.Catalog, cfg: dict,
                               "minus_walk": {s: boot((K[s] - K["walk"]).to_numpy()) for s in sorters if s != "walk"},
                               "minus_order": {s: boot((K[s] - K["order"]).to_numpy()) for s in sorters if s != "order"}}
     return res
+
+
+def like2_run(C: pd.DataFrame, person: int, T: int, cat: D.Catalog, cfg: dict, weight: str, ruler: str, which: str, out: str, cases: int = 800,
+              chunk: int = 200, log=print, commit=lambda: None) -> dict:
+    """Round 3, a-like (likearms.py): Like this's arms on ruler "r1" (like_check's cases) or "r2" (same cart), for the fans of
+    bucket `which` ("val", or "train" for the learned model's fitting set). Each `chunk` cases are kept as rec-<i>.parquet (every
+    arm's recall@20 and @100 a case) and cand-<i>.parquet (the learned model's candidates with features and labels) in `out`;
+    a start again does only the chunks missing. The cases are listed first, from the graph alone, in a fixed order."""
+    import os, time
+    import server_check as S, likearms as L, bench as B
+    from recs import DAY
+    g = L.Graph(C, T, S)
+    rows_of = cat.rows(g.ents.to_numpy())
+    cs = L.r1_cases(g, C, person, rows_of, B.bucket, cases, which) if ruler == "r1" else L.r2_cases(g, C, person, rows_of, B.bucket, B.half, cases, which)
+    counts = {b: sum(c["bucket"] == b for c in cs) for b, _, _ in L.BUCKETS}
+    log("cases", ruler, which, counts, "graph", g.X.shape)
+    model, V, at = loaded(cfg, cat, weight)
+    pos = at[rows_of]
+    max_len = cfg.get("max_len", DEFAULTS["max_len"])
+    os.makedirs(out, exist_ok=True)
+    t0 = time.time()
+    for i0 in range(0, len(cs), chunk):
+        rf = f"{out}/rec-{i0:05d}.parquet"
+        if os.path.exists(rf):
+            continue
+        rec, cand = [], []
+        for case in cs[i0:i0 + chunk]:
+            hist, ht = g.X[case["fr"]].indices, g.Xt[case["fr"]].data
+            keep = np.argsort(T - ht, kind="stable")[:max_len]; keep = keep[np.argsort(ht[keep], kind="stable")]   # data.serving: the newest purchases, oldest first
+            ctx = torch.as_tensor(rows_of[hist[keep]])[None]; age = torch.as_tensor(D.age_bucket((T - ht[keep]) / DAY))[None]
+            with torch.no_grad():
+                mine = (V @ torch.nn.functional.normalize(model.m.fans(ctx, age), dim=-1)[0].T).amax(1).numpy()
+            taste = np.where(pos >= 0, mine[np.maximum(pos, 0)] + 2.0, 0.0)
+            r, c = L.case_row(g, case, taste)
+            rec.append(r | {"half": B.half(case["fan"])}); cand.append(c)
+        pd.concat(cand, ignore_index=True).to_parquet(f"{out}/cand-{i0:05d}.parquet")
+        pd.DataFrame(rec).to_parquet(rf + ".part"); os.replace(rf + ".part", rf)          # rec last: a chunk with a rec is whole
+        commit()
+        log("chunk", i0, "of", len(cs), f"{time.time() - t0:.0f}s")
+    return {"cases": len(cs), "buckets": counts, "cutoff": str(pd.Timestamp(T, unit="ms").date()), "ruler": ruler, "which": which}
