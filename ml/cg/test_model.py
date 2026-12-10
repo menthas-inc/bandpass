@@ -73,6 +73,22 @@ def test_k_vectors_score_by_their_best():
     assert set(m.groups()) == {"emb_id", "emb_band", "emb_label", "emb_genre", "age", "temperature", "queries"}
 
 
+def test_time_tables_score_as_the_summed_vector_without_building_it():
+    m = M.Towers(CAT, SIZES, dim=8, k=2, heads=2, album_age=5, album_vel=4)
+    assert torch.equal(m.alb_age.weight, torch.zeros(5, 8)) and torch.equal(m.alb_vel.weight, torch.zeros(4, 8))   # starts as the plain model
+    with torch.no_grad(): m.alb_age.weight.normal_(); m.alb_vel.weight.normal_()
+    u = m.fans(torch.tensor([[1, 2, 4], [2, 4, 0], [1, 0, 0]]), torch.tensor([[14, 15, 20], [14, 14, 0], [14, 0, 0]]))
+    rows = torch.tensor([1, 2, 3, 4]); v = m.items(rows)
+    a = torch.randint(0, 5, (3, 4)); s = torch.randint(0, 4, (3, 4))            # each (fan, album) its own buckets
+    got = m.score_time(u, v, [(m.alb_age.weight, a), (m.alb_vel.weight, s)])
+    whole = v[None] + m.alb_age.weight[a] + m.alb_vel.weight[s]                # [B, N, d], what training never builds
+    want = torch.einsum("bkd,bnd->bkn", F.normalize(u, dim=-1), F.normalize(whole, dim=-1)).amax(1) / m.log_temp.exp()
+    assert torch.allclose(got, want, atol=1e-5), (got, want)
+    same = m.score_time(u, v, [(m.alb_age.weight, a[:1].expand(3, 4)), (m.alb_vel.weight, s[:1].expand(3, 4))])
+    assert torch.allclose(same, m.score(u, v + m.alb_age.weight[a[0]] + m.alb_vel.weight[s[0]]), atol=1e-5)   # one date for all: one vector an album
+    assert {"album_age", "album_vel"} <= set(m.groups())
+
+
 def test_untied_tables_separate_held_from_scored():
     m = M.Towers(CAT, SIZES, dim=8, untied=True)
     ctx, age = torch.tensor([[1, 2, 4]]), torch.tensor([[14, 15, 20]])

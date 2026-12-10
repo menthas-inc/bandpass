@@ -195,6 +195,17 @@ class Hard:
         return out
 
 
+def album_times(C: pd.DataFrame, cat: Catalog) -> tuple:
+    """Each catalogue row's first sale, and every sale as a sorted key (row << 42 | t), from purchases before T only: what the
+    album side's age and month of sales are read from (round 3, a-cg). Row 0 is padding (first sale 0)."""
+    E = C[C.t < cat.T]
+    rows, t = cat.rows(E.album.to_numpy()), E.t.to_numpy().astype(np.int64)
+    assert (t >= 0).all() and (t < 1 << 42).all()
+    first = np.zeros(len(cat.count), np.int64)
+    first[1:] = pd.Series(t).groupby(rows).min().reindex(np.arange(1, len(cat.count))).to_numpy()
+    return first, np.sort((rows.astype(np.int64) << 42) | t)
+
+
 def age_bucket(days: np.ndarray) -> np.ndarray:
     """Days from a purchase to the reference date (negative: bought after it) -> one of AGE_BUCKETS, log2-spaced."""
     d = np.asarray(days, float)
@@ -230,7 +241,7 @@ def example(fans: Fans, i: int, rng: np.random.Generator, hide: str = "random", 
         keep = keep[:rng.integers(1, len(keep) + 1)]
     keep = np.sort(keep[:max_len])
     pos = rng.choice(item[hidden & has_id])
-    out = {"ctx": ci[keep], "age": age_bucket((ref - ct[keep]) / DAY), "pos": int(pos), "hidden": item[hidden]}
+    out = {"ctx": ci[keep], "age": age_bucket((ref - ct[keep]) / DAY), "pos": int(pos), "hidden": item[hidden], "ref": int(ref)}
     if hard is not None and hard_n:
         out["hard"] = hard.draw(i, rng, hard_kind, hard_n)   # never something the fan holds, the hidden cart included
     return out
@@ -257,6 +268,8 @@ def collate(batch: list) -> dict:
     out = {"ctx": ctx, "age": age}
     if H:
         out["pos"] = torch.tensor([b["pos"] for b in batch]); out["hidden"] = hid
+    if "ref" in batch[0]:
+        out["ref"] = torch.tensor([b["ref"] for b in batch], dtype=torch.long)
     if "hard" in batch[0]:
         out["hard"] = torch.from_numpy(np.stack([b["hard"] for b in batch]))
     return out

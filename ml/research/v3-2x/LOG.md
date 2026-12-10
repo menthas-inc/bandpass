@@ -83,3 +83,36 @@ Findings: with the round's close.
 Bar: `e2a3/corr25` (20 epochs, D10), recall@300 and adds@300, cutoff 2026-09-15, one seed, listed from the last
 step; guard D15. Arms: `age`, `age+vel`, `k4`, `wide-wd`. Halving: the best arm goes to stage B if recall@300 is
 up by 0.5 or more (five times the seed sd of 0.10); a second only if it is a different kind of change. Cap $30.
+Ran: 6f40505 plus the track's worktree (the code is in this commit) · `uvx modal run --detach A::experiment --spec
+a-cg/spec*.json` · an Opus agent; T4, one run 40 to 80 minutes (the first `agevel` 241) · about $8 (the month's
+metered total 213.26 to 215.64 for the four follow-up runs; the first seven ran beside the other tracks).
+Result (the runs' cards, `runs/a-cg/<arm>-T2026-09-15-s0/card.json`, and `a-cg/summary-a-cg.json`; 3,000 fans, one
+seed, listed from the last step; the reference rerun the same way: recall@300 11.58, @100 6.80, adds@300 3.01):
+
+| Arm | recall@300 | minus ref | @100 | adds@300 | new band | minutes |
+| --- | --- | --- | --- | --- | --- | --- |
+| `age` | 13.97 | +2.39 [+1.61, +3.15] | 8.75 | 3.74 | 11.77 | 82 |
+| `agevel` (exact 30-day count, slow scoring) | 14.43 | **+2.86 [+2.10, +3.61]** | 8.90 | 4.14 | 12.37 | 241 |
+| `agevel-grid7` (7-day cells, fast scoring) | 14.36 | | 8.69 | 4.06 | 11.92 | 47 |
+| `agevel-grid` (30-day cells) | 14.11 | | 8.82 | 3.90 | 11.85 | 41 |
+| `agevel-loo` (30-day cells, first-buyer positives dropped) | 13.88 | | 8.67 | 3.66 | 11.60 | 42 |
+| `k4` (round-robin), `k4max` | 12.05, 11.91 | +0.47, +0.33 | 6.95 | 2.80 | 10.02 | 51 |
+| `wide-wd` at 1e-5, 1e-6 | 12.14, 11.95 | +0.57, +0.37 | 7.31 | 3.12 | 9.86 | 54, 61 |
+
+`agevel` against the reference by stratum at 300: albums with 5 to 49 buyers +5.64 [+4.49, +6.89], with 50 or
+more +3.60, a band new to the fan +2.82, a band the fan holds +3.95; adds@300 +1.13 [+0.52, +1.76]. The guard
+holds with room.
+Reading: the album side had no clock and the ranker's first feature was the album's age: with an age bucket the
+model finds a fifth more at 300 and a quarter more at 100, most of it on little-bought albums, which are mostly
+recent ones. The month's sales add a half point more or nothing (one seed: 14.43, 14.36, 14.11 against 13.97).
+Masking albums not yet sold at the example's date takes 30% of the random negatives away, which were free wins
+for the model before. Read from the code: an album's first sale and sales are taken from purchases before the
+cutoff only (`data.album_times`; its test was seen red by removing the filter on a copy); in training a fan who is
+an album's first buyer in the data makes it age 0 by construction, a mismatch with serving and no leak into
+validation: dropping those examples (`loo`) costs 0.2, so they stay. Several fan vectors and regularised width
+are under the bar or at it (+0.47, +0.57) and are dropped: E7 and N14's open half are answered for now.
+Chosen for stage B: `agevel-grid7` (`album_age`, `album_vel="grid"`, `vel_cell_days=7`): the exact count's level
+at 1.2 times the reference's minutes. Not run on this main checkout: the cg tests (no pytest on the Mac's ml
+python; the agent ran them green in its worktree, data 20, model 14, fit 9); stage B runs them in the image.
+Next: stage B: the ten cutoffs' models at 40 epochs with it, then the ranker's tables with its lists and `src5`.
+Findings: with the round's close.

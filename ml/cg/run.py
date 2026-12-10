@@ -45,6 +45,10 @@ DEFAULTS = dict(
     keep_every=4,                                                     # epochs between the checkpoints a stopped training goes on from (0: none); the final model's epoch is 93 s on a T4
     val_every=0.25, patience=8,                                       # validations an epoch (R8); validations without a gain before stopping
     avg_tail=0.0,                                                     # the share of the schedule, at its end, whose checks' weights are averaged and listed beside the run's own list (0: off)
+    vel_cell_days=30,                                                 # the sales grid's cell width in days (album_vel "grid")
+    album_age=False, album_vel=False, album_loo=False,                # album_vel: True counts the 30 days before each date exactly, "grid" reads 30-day cells ending at the cutoff (the newest whole cell before the date); album_loo: an example whose positive has no sale before its date is left out                                 # the album's age and its sales in the month at the reference date, on the scored side; albums not yet sold then are no negative (round 3, a-cg; the catalogue needs `first` and `sales`: data.album_times)
+    k_fuse="max",                                                     # with k > 1, a list is the best cosine over the vectors ("max") or each vector's own ranking in turn ("rr", round_robin)
+    wd_tables=0.0,                                                    # AdamW's decoupled weight decay on the embedding tables alone (round 3, a-cg; `weight_decay` is every parameter's)
     list_from="best",                                                 # the weights a run's list is drawn from: its "best" validation check (every entry to 2026-12-01; chosen on the scored fans) or its "last" step, which is all the night can serve
     log_every=50, hist_every=500, workers=4,
 )
@@ -99,7 +103,13 @@ class CG(L.LightningModule):
         self.cfg, self.cat, self.val = cfg, cat, val
         self.halves, self.avg, self.avg_n = [], {}, 0         # each check's recall on the two halves; the tail's averaged weights
         self.m = M.Towers(cat.tensors(), cat.sizes, dim=cfg["dim"], depth=cfg["depth"], heads=cfg["heads"], k=cfg["k"], parts=tuple(cfg["parts"]), temperature=cfg["temperature"],
-                          untied=cfg["untied"], fan_mlp=cfg["fan_mlp"], item_mix=cfg["item_mix"], tok_mlp=cfg["tok_mlp"], id_drop=cfg["id_drop"])
+                          untied=cfg["untied"], fan_mlp=cfg["fan_mlp"], item_mix=cfg["item_mix"], tok_mlp=cfg["tok_mlp"], id_drop=cfg["id_drop"],
+                          album_age=AGE_B if cfg["album_age"] else 0, album_vel=VEL_B if cfg["album_vel"] else 0)
+        self.timed = bool(cfg["album_age"] or cfg["album_vel"])
+        if self.timed:                                        # every row's first sale, and every sale as a sorted (row << 42 | t) key, before T
+            self.register_buffer("first", torch.as_tensor(cat.first, dtype=torch.long), persistent=False)
+            self.register_buffer("sales", torch.as_tensor(cat.sales if cfg["album_vel"] is True else np.zeros(0, np.int64), dtype=torch.long), persistent=False)
+        self._shown = False
         every = np.arange(1, len(cat.count))                  # "thin": the albums with no id of their own, for scoring a list of them apart (never trained on: E5e)
         ids = torch.as_tensor({"id": cat.ids, "all": every, "thin": every[np.asarray(cat.id_of)[every] == 0]}[cfg["pool"]])
         p = torch.as_tensor(cat.count[ids], dtype=torch.float); p = p / p.sum()
@@ -110,15 +120,61 @@ class CG(L.LightningModule):
         for k, v in (("ids", ids), ("logq", logq), ("at", at), ("logpop", torch.log(torch.as_tensor(cat.count[ids], dtype=torch.float)))):
             self.register_buffer(k, v, persistent=False)
         self._seen, self._snap = [], None
+        if cfg["album_vel"] == "grid":
+            self.cell = cfg["vel_cell_days"] * D.DAY
+            self.register_buffer("vel_grid", torch.as_tensor(vel_grid(cat, at.numpy(), self.cell)), persistent=False)
+
+    # ---------- the album's time, at a reference date ----------
+    def _times(self, ref: torch.Tensor, rows: torch.Tensor) -> tuple:
+        """`ref` [B] dates (ms), `rows` [N] -> ([(table, bucket [B, N])], alive [B, N]): the album's age in days since its first
+        sale and its sales in the 30 days before the date, as buckets; `alive`: it had been sold by the date."""
+        d = ref[:, None] - self.first[rows][None]
+        out = []
+        if self.cfg["album_age"]:
+            out.append((self.m.alb_age.weight, torch.bucketize(d.clamp(min=0) // D.DAY, self.age_edges, right=True)))
+        if self.cfg["album_vel"] == "grid":                   # one gather: the newest 30-day cell that ends at or before the date
+            g = self.vel_grid
+            k = ((self.cat.T - ref + self.cell - 1) // self.cell).clamp(0, g.shape[1] - 1)
+            out.append((self.m.alb_vel.weight, g.flatten()[self.at[rows][None] * g.shape[1] + k[:, None]].long()))
+        elif self.cfg["album_vel"]:
+            key = rows[None] << 42
+            n = torch.searchsorted(self.sales, key | ref[:, None]) - torch.searchsorted(self.sales, key | (ref[:, None] - 30 * D.DAY))
+            out.append((self.m.alb_vel.weight, vel_of(n)))
+        return out, (d > 0 if self.cfg["album_loo"] else d >= 0)
+
+    @property
+    def age_edges(self) -> torch.Tensor:                      # floor(log2(days + 1)) as a lookup: 1, 3, 7, ... 4095 days
+        return torch.tensor([2 ** b - 1 for b in range(1, AGE_B)], device=self.first.device)
+
+    def scored(self, rows: torch.Tensor) -> torch.Tensor:
+        """Albums as scored at serving: their parts, plus their age and month of sales at the cutoff when the model has them."""
+        v = self.m.items(rows)
+        if not self.timed:
+            return v
+        ex, _ = self._times(torch.full((1,), int(self.cat.T), dtype=torch.long, device=rows.device), rows)
+        return v + sum(E[i[0]] for E, i in ex)
 
     # ---------- training ----------
     def _loss(self, b):
         u = self.m.fans(b["ctx"], b["age"])
-        neg = torch.cat([b["pos"], self.ids[torch.randint(len(self.ids), (self.cfg["uniform"],), device=self.device)]])
-        logits = self.m.score(u, self.m.items(neg))
+        neg = self._neg = torch.cat([b["pos"], self.ids[torch.randint(len(self.ids), (self.cfg["uniform"],), device=self.device)]])
         R = len(self.logq)                                    # a negative the fan holds, or hid in the same cart, is not a negative
         own = (torch.arange(len(u), device=self.device)[:, None] * R + torch.cat([b["ctx"], b["hidden"]], 1)).flatten()
         valid = ~torch.isin(torch.arange(len(u), device=self.device)[:, None] * R + neg[None], own)
+        if self.timed:                                        # each example's albums as they were at its date; one not yet sold then is no negative
+            assert "hard" not in b, "album_age/album_vel with hard negatives is not built"
+            ex, alive = self._times(b["ref"], neg)
+            logits = self.m.score_time(u, self.m.items(neg), ex)
+            valid = valid & alive
+            self._unborn = 1 - alive.float().mean()
+            here = alive[torch.arange(len(u)), torch.arange(len(u))]                    # the positive had a sale before its own date
+            self._pos_unborn = 1 - here.float().mean()
+            if not self._shown:                               # once: are the buckets populated as expected
+                self._shown = True
+                print("album time buckets (live pairs):", {n: torch.bincount(i[alive].flatten(), minlength=len(E)).tolist() for n, (E, i) in zip(("age", "vel"), ex)},
+                      "unborn share", float(self._unborn), flush=True)
+        else:
+            logits = self.m.score(u, self.m.items(neg))
         mine = neg[None] == b["pos"][:, None]
         pos = logits[torch.arange(len(u)), torch.arange(len(u))]
         logq, ok = self.logq[neg], valid & ~mine
@@ -128,6 +184,8 @@ class CG(L.LightningModule):
             hl, hv = self.m.rows(u, self.m.items(h)), (h > 0) & (h != b["pos"][:, None])
             self._hard = (hl, hv)
             return M.sampled_softmax(pos, torch.cat([logits, hl], 1), torch.cat([logq, logq.new_zeros(h.shape[1])]), torch.cat([ok, hv], 1)), pos, logits, valid, mine
+        if self.timed and self.cfg["album_loo"]:              # an album with no sale before the date could not be listed then: not a positive
+            return M.sampled_softmax(pos[here], logits[here], logq, ok[here]), pos, logits, valid, mine
         return M.sampled_softmax(pos, logits, logq, ok), pos, logits, valid, mine
 
     def training_step(self, b, _):
@@ -137,6 +195,8 @@ class CG(L.LightningModule):
             self.log_dict({"train/loss": loss, "train/temperature": self.m.log_temp.exp(), "train/positive_first": 1 - beaten.float().mean(),
                            "train/owned_negatives": 1 - (valid | mine).float().mean(), "train/context_len": (b["ctx"] > 0).sum(1).float().mean()},
                           batch_size=len(pos))
+            if self.timed:                                    # `owned_negatives` counts these too
+                self.log_dict({"train/unborn_negatives": self._unborn, "train/positive_unborn": self._pos_unborn}, batch_size=len(pos))
             if self._hard is not None:                        # how many of the chosen negatives are real, and how often one outranks the hidden album
                 hl, hv = self._hard
                 self.log_dict({"train/hard_found": hv.float().mean(), "train/hard_above_positive": ((hl >= pos[:, None]) & hv).any(1).float().mean()}, batch_size=len(pos))
@@ -174,6 +234,19 @@ class CG(L.LightningModule):
             self.log(f"update/{name}", d / torch.sqrt(sum((o ** 2).sum() for o in old)).clamp(min=1e-12))
         self._snap = None
 
+    @property
+    def fused(self) -> bool:
+        return self.cfg["k"] > 1 and self.cfg["k_fuse"] == "rr"
+
+    def fuse_k(self, u: torch.Tensor, V: torch.Tensor, drop: torch.Tensor, n: int) -> list:
+        """With `k_fuse` "rr": per fan, positions in V of each vector's own top n (`drop` [B, N] left out), fused by round_robin."""
+        un, vn = torch.nn.functional.normalize(u, dim=-1), torch.nn.functional.normalize(V, dim=-1)
+        per = []
+        for k in range(u.shape[1]):                           # one vector at a time: [B, N] scores, not [B, K, N]
+            best, idx = (un[:, k] @ vn.T).masked_fill(drop, float("-inf")).topk(min(n, len(V)), 1)
+            per.append([i[np.isfinite(b)] for b, i in zip(best.cpu().numpy(), idx.cpu().numpy())])
+        return [round_robin([p[j] for p in per], n) for j in range(len(u))]
+
     def on_save_checkpoint(self, ck):                         # what a training that goes on needs and the weights do not hold
         ck["tail"] = {"halves": [[float(a), float(b)] for a, b in self.halves], "avg": self.avg, "avg_n": int(self.avg_n)}   # plain numbers and tensors: the checkpoint is read back as data, not as code
 
@@ -181,13 +254,21 @@ class CG(L.LightningModule):
         t = ck.get("tail")
         if t: self.halves, self.avg, self.avg_n = [tuple(h) for h in t["halves"]], dict(t["avg"]), int(t["avg_n"])
 
-    def configure_optimizers(self):
+    def param_groups(self) -> list:
         c = self.cfg
         dense = self.m.dense(); mine = {id(p) for p in dense}
+        tables = [p for t in (self.m.emb, self.m.held) if t is not None for p in t.parameters()] if c["wd_tables"] else []
+        mine |= {id(p) for p in tables}
         groups = [{"params": [p for p in self.parameters() if id(p) not in mine], "lr": c["lr"]}]
         if dense:                                             # layers learn at their own, lower rate; the schedule scales both
             groups.append({"params": dense, "lr": c["lr_dense"] if c["lr_dense"] is not None else c["lr"] / 10})
-        opt = torch.optim.AdamW(groups, weight_decay=c["weight_decay"])
+        if tables:
+            groups.append({"params": tables, "lr": c["lr"], "weight_decay": c["wd_tables"]})
+        return groups
+
+    def configure_optimizers(self):
+        c = self.cfg
+        opt = torch.optim.AdamW(self.param_groups(), weight_decay=c["weight_decay"])
         total = max(int(self.trainer.estimated_stepping_batches), c["warmup"] + 1)
         shape = lambda s: (s + 1) / c["warmup"] if s < c["warmup"] else 0.5 * (1 + math.cos(math.pi * min(1.0, (s - c["warmup"]) / (total - c["warmup"]))))
         return {"optimizer": opt, "lr_scheduler": {"scheduler": torch.optim.lr_scheduler.LambdaLR(opt, shape), "interval": "step"}}
@@ -200,7 +281,7 @@ class CG(L.LightningModule):
         self._seen.append((self.m.fans(b["ctx"], b["age"]), b["ctx"], b.get("pos")))
 
     def on_validation_epoch_end(self):
-        V = self.m.items(self.ids)
+        V = self.scored(self.ids)
         K = self.cfg["k"]
         tops, firsts, cosines, wins = [], [], [], torch.zeros(K)
         for u, ctx, pos in self._seen:
@@ -210,7 +291,10 @@ class CG(L.LightningModule):
             s = s.masked_fill(mine > 0, float("-inf"))
             best, idx = s.topk(min(300, s.shape[1]), 1)
             rows, real = self.ids[idx].cpu().numpy(), torch.isfinite(best).cpu().numpy()
-            tops += [r[k] for r, k in zip(rows, real)]        # in a catalogue smaller than the list, what the fan holds would fill its tail
+            if self.fused:
+                tops += [self.ids.cpu().numpy()[f] for f in self.fuse_k(u, V, ~torch.isfinite(s), 300)]
+            else:
+                tops += [r[k] for r, k in zip(rows, real)]    # in a catalogue smaller than the list, what the fan holds would fill its tail
             if pos is not None:
                 firsts.append((s > s.gather(1, self.at[pos][:, None])).sum(1).cpu())
             if K > 1:                                         # do the K vectors differ, and does one of them win everything (R6, I12)
@@ -269,7 +353,7 @@ def lists(cfg: dict, cat: D.Catalog, fans: D.Fans, weights: str, want: dict | No
     has_id = torch.as_tensor(cat.id_of[model.ids.cpu().numpy()] > 0, device=dev)
     parts, at = [], 0
     with torch.no_grad():
-        V = model.m.items(model.ids)
+        V = model.scored(model.ids)
         for b in DataLoader(Serving(fans, cat.T, cfg["max_len"]), batch_size=128, shuffle=False, collate_fn=D.collate):
             ctx = b["ctx"].to(dev)
             s = model.m.score(model.m.fans(ctx, b["age"].to(dev)), V)
@@ -277,6 +361,12 @@ def lists(cfg: dict, cat: D.Catalog, fans: D.Fans, weights: str, want: dict | No
             mine = torch.zeros_like(s).scatter_reduce_(1, held.clamp(min=0), (held >= 0).float(), "amax")
             s = s.masked_fill(mine > 0, float("-inf"))
             tops = [tuple(x.cpu().numpy() for x in s.masked_fill(~m, float("-inf")).topk(min(k, s.shape[1]), 1)) for m in (has_id, ~has_id)]
+            if model.fused:                                   # the list of albums with an id: each vector's own ranking in turn
+                fused = model.fuse_k(model.m.fans(ctx, b["age"].to(dev)), V, ~torch.isfinite(s) | ~has_id[None], k)
+                best, idx = np.full_like(tops[0][0], -np.inf), np.zeros_like(tops[0][1])
+                for j, f in enumerate(fused):
+                    idx[j, :len(f)] = f; best[j, :len(f)] = s[j, torch.as_tensor(f, dtype=torch.long, device=dev)].cpu().numpy()
+                tops[0] = (best, idx)
             pool = model.ids.cpu().numpy()
             for j in range(len(ctx)):
                 fan = int(fans.fans[at + j])
@@ -295,6 +385,44 @@ def lists(cfg: dict, cat: D.Catalog, fans: D.Fans, weights: str, want: dict | No
                                            "cg_top": np.concatenate(place[0]), "thin_top": np.concatenate(place[1])}))
             at += len(ctx)
     return pd.concat(parts, ignore_index=True).groupby(["fan", "album"], as_index=False).agg(cg=("cg", "max"), cg_top=("cg_top", "max"), thin_top=("thin_top", "max"))
+
+
+def round_robin(ranks: list, n: int) -> np.ndarray:
+    """Rankings fused in turn: each takes its best not yet taken, until n are taken or none is left; each gives n / len(ranks)."""
+    out, seen, at = [], set(), [0] * len(ranks)
+    while len(out) < n:
+        moved = False
+        for k, r in enumerate(ranks):
+            while at[k] < len(r) and r[at[k]] in seen: at[k] += 1
+            if at[k] < len(r) and len(out) < n:
+                seen.add(r[at[k]]); out.append(r[at[k]]); at[k] += 1; moved = True
+        if not moved: break
+    return np.asarray(out, dtype=np.int64)
+
+
+AGE_B, VEL_B = 13, 16                                         # the album's age: log2 days, 0 to 12 and over; its month of sales: 0, 1, 2-3, 4-7, ... to 15
+
+
+CELL = 30 * 86_400_000                                       # the sales grid's cell: 30 days, the last one ending at the cutoff
+
+
+def vel_grid(cat, at: np.ndarray, cell: int = CELL) -> np.ndarray:
+    """[albums in the pool, cells] uint8: each album's sales bucket in each 30-day cell before T (cell k is [T - 30(k + 1) d, T - 30 k d));
+    a last column of zeros stands for every cell older than the data."""
+    rows, t = cat.sales >> 42, cat.sales & ((1 << 42) - 1)
+    pos, cell = at[rows], (cat.T - 1 - t) // cell
+    keep = pos >= 0
+    nc = int(cell.max()) + 2 if len(cell) else 1
+    n = np.bincount(pos[keep] * nc + cell[keep], minlength=int((at >= 0).sum()) * nc).reshape(-1, nc)
+    return vel_of(torch.as_tensor(n)).numpy().astype(np.uint8)
+
+
+def age_of(days: torch.Tensor) -> torch.Tensor:
+    return torch.floor(torch.log2(days.double() + 1)).long().clamp(0, AGE_B - 1)
+
+
+def vel_of(n: torch.Tensor) -> torch.Tensor:
+    return torch.where(n > 0, torch.floor(torch.log2(n.clamp(min=1).double())).long() + 1, 0).clamp(0, VEL_B - 1)
 
 
 class Kept(ModelCheckpoint):

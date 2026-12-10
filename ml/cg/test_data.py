@@ -112,6 +112,26 @@ def test_serving_and_ages():
     assert D.age_bucket(np.array([0]))[0] == 14 and D.age_bucket(np.array([-1]))[0] == 11
 
 
+def test_example_carries_its_reference_date():
+    _, _, fans, r = setup(); i = int(np.flatnonzero(fans.fans == 1)[0])
+    ex = D.example(fans, i, np.random.default_rng(0), hide="newest")
+    assert ex["ref"] == T0 + 30 * DAY                                            # the hidden cart's first purchase: the date the fan side's ages count from
+    out = D.collate([ex, D.example(fans, i, np.random.default_rng(0), hide="newest")])
+    assert out["ref"].tolist() == [T0 + 30 * DAY] * 2
+    assert "ref" not in D.collate([D.serving(fans, i, T)])                       # at serving the date is the cutoff, not a batch's
+
+
+def test_album_times_are_read_from_purchases_before_the_cutoff_only():
+    C, cat, _, r = setup()
+    first, keys = D.album_times(C, cat)
+    assert first[r[10]] == T0 and first[r[12]] == T0 + 3 * DAY + 10 * H and first[r[14]] == T0 + 23 * DAY and first[r[16]] == T0 + 90 * DAY
+    assert len(first) == len(cat.count) and (first[1:] < T).all()
+    rows, t = keys >> 42, keys & ((1 << 42) - 1)
+    assert (np.diff(keys) >= 0).all() and len(keys) == int(cat.count.sum())    # every sale before T once, sorted by album then date
+    assert (t[rows == r[16]] == T0 + 90 * DAY).all() and (rows == r[16]).sum() == 4     # 16's fifth sale, after T, is not read
+    assert (t < T).all()
+
+
 def hard_world():
     """Fan 1 holds A (band 100) and B (band 200). Band 100 also has C (5 buyers) and D (thin); fans 2 to 6 hold A, C and E (band 300)."""
     rows = [(1, 10, 100, 0), (1, 20, 200, 10 * DAY)]                                 # ten days apart: each purchase its own cart

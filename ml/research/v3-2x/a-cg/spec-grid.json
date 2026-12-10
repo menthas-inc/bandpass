@@ -1,0 +1,33 @@
+{
+ "name": "a-cg",
+ "release": "v14",
+ "cutoffs": [
+  "2026-09-15"
+ ],
+ "seeds": [
+  0
+ ],
+ "reference": "ref",
+ "base": {
+  "epochs": 20,
+  "warmup": 300,
+  "lr": 0.01,
+  "patience": 100000,
+  "depth": 2,
+  "heads": 4,
+  "uniform": 16384,
+  "correction": 0.25,
+  "list_from": "last"
+ },
+ "arms": {
+  "agevel-grid": {
+   "album_age": true,
+   "album_vel": "grid"
+  },
+  "agevel-grid7": {
+   "album_age": true,
+   "album_vel": "grid",
+   "vel_cell_days": 7
+  }
+ }
+}

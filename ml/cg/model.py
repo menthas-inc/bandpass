@@ -18,7 +18,8 @@ AGE_BUCKETS = 27                  # data.py's
 class Towers(nn.Module):
     def __init__(self, cat: dict, sizes: dict, dim: int = 64, depth: int = 0, heads: int = 4, k: int = 1,
                  parts: tuple = ("id", "band", "label", "genre"), temperature: float = 0.07,
-                 untied: bool = False, fan_mlp: int = 0, item_mix: str = "sum", tok_mlp: int = 0, id_drop: float = 0.0):
+                 untied: bool = False, fan_mlp: int = 0, item_mix: str = "sum", tok_mlp: int = 0, id_drop: float = 0.0,
+                 album_age: int = 0, album_vel: int = 0):
         """`cat`: per catalogue row, the index of each part (row 0 is padding and every part of it is 0).
         The topology options (03-topology-review.md), each off by default:
           `untied`    a second set of tables for an album as something a fan holds, apart from the album as something scored;
@@ -28,7 +29,9 @@ class Towers(nn.Module):
           `item_mix`  "gate": the album's parts weighted per album (a softmax, starting at the plain sum) instead of summed;
           `id_drop`   in training, each album's own id is hidden with this chance wherever the album appears (held, hidden
                       or a negative), so its band, label and genre have to stand in: a regulariser on the id tables, and
-                      what an album with no id of its own is to the model anyway (DropoutNet; 03-topology-review.md T9)."""
+                      what an album with no id of its own is to the model anyway (DropoutNet; 03-topology-review.md T9);
+          `album_age`, `album_vel`  this many buckets of the album's age and of its sales in the month, at the reference date, each
+                      a table added to the album as something scored (never as something held), starting at zero (round 3, a-cg)."""
         super().__init__()
         self.parts, self.k, self.depth, self.item_mix, self.id_drop = tuple(parts), k, depth, item_mix, id_drop
         for p in {*self.parts, "id"}:
@@ -56,6 +59,10 @@ class Towers(nn.Module):
             self.queries = nn.Parameter(torch.randn(k, dim) * dim ** -0.5)
             self.pool = nn.MultiheadAttention(dim, heads, batch_first=True)
         self.log_temp = nn.Parameter(torch.tensor(math.log(temperature)))
+        self.alb_age = nn.Embedding(album_age, dim) if album_age else None
+        self.alb_vel = nn.Embedding(album_vel, dim) if album_vel else None
+        for e in (self.alb_age, self.alb_vel):
+            if e is not None: nn.init.zeros_(e.weight)
 
     def items(self, rows: torch.Tensor, held: bool = False) -> torch.Tensor:
         """Catalogue rows -> vectors: the parts' embeddings summed (or weighted per album). Row 0 (padding) is the zero
@@ -90,6 +97,23 @@ class Towers(nn.Module):
         s = torch.einsum("bkd,nd->bkn", F.normalize(u, dim=-1), F.normalize(v, dim=-1)).amax(1)
         return s / self.log_temp.exp().clamp(0.01, 1.0)
 
+    def score_time(self, u: torch.Tensor, v: torch.Tensor, extras: list) -> torch.Tensor:
+        """`score` with each album its own vector per fan: [B, K, d] fans against [N, d] items, the album (j) scored for fan (i)
+        as v_j plus E[idx[i, j]] for each (E [n, d], idx [B, N]) in `extras`. The cosine is read from dot products, so the
+        [B, N, d] vectors are never built: u.(v + e) = u.v + u.e, and |v + e|^2 from v.v, v.e, e.e and e.f."""
+        B, K, N = len(u), u.shape[1], len(v)
+        un = F.normalize(u, dim=-1)
+        dot = torch.einsum("bkd,nd->bkn", un, v)
+        norm2 = (v * v).sum(-1).expand(B, N)
+        # gathers only: their backward is a scatter-add into the small tables, where indexing a [B, N] tensor's backward sorts it
+        for n, (E, idx) in enumerate(extras):
+            dot = dot + torch.einsum("bkd,ed->bke", un, E).gather(2, idx[:, None, :].expand(B, K, N))
+            norm2 = norm2 + (E * E).sum(-1).expand(B, -1).gather(1, idx) + 2 * (E @ v.T).gather(0, idx)
+            for E2, idx2 in extras[n + 1:]:
+                norm2 = norm2 + 2 * (E @ E2.T).flatten().expand(B, -1).gather(1, idx * len(E2) + idx2)
+        s = (dot / norm2.clamp(min=0).sqrt().clamp(min=1e-12)[:, None, :]).amax(1)
+        return s / self.log_temp.exp().clamp(0.01, 1.0)
+
     def rows(self, u: torch.Tensor, v: torch.Tensor) -> torch.Tensor:
         """[B, K, d] fans each against their own [B, n, d] items -> [B, n]: for negatives that are a fan's alone."""
         s = torch.einsum("bkd,bnd->bkn", F.normalize(u, dim=-1), F.normalize(v, dim=-1)).amax(1)
@@ -116,6 +140,8 @@ class Towers(nn.Module):
                 g[f"layer_{i}"] = list(layer.parameters())
         if self.k > 1:
             g["queries"] = [self.queries, *self.pool.parameters()]
+        for name, e in (("album_age", self.alb_age), ("album_vel", self.alb_vel)):
+            if e is not None: g[name] = [e.weight]
         return g
 
 

@@ -245,6 +245,11 @@ def train(job: dict) -> dict:
                 weights = f"{d}/ckpt/last.ckpt"
             else:
                 weights = [f for f in glob.glob(f"{d}/ckpt/*.ckpt") if not f.endswith("last.ckpt")][0]
+        if cfg.get("album_age") or cfg.get("album_vel"):      # the album's first sale and sales, from the release's purchases before the cutoff (a kept catalogue predates them)
+            import pandas as pd, bench as B, data as D
+            C = B.purchases(pd.read_parquet(f"{VOL}/dataset/{job['release']}/tables/collection.parquet", columns=B.COLUMNS))
+            p["cat"].first, p["cat"].sales = D.album_times(C, p["cat"]); del C
+            print("album times:", len(p["cat"].sales), "sales before T;", int((p["cat"].first[1:] >= p["cat"].T).sum()), "rows first sold at or after T", flush=True)
         card = R.fit({**cfg, "name": job["name"], "seed": job["seed"]}, p["cat"], tr, val, run_dir,
                      card={k: job[k] for k in ("name", "arm", "release", "commit")}, weights=weights, kept=vol.commit)
         with open(f"{root}/_done/{run}.json", "w") as f: json.dump(card, f)
@@ -311,7 +316,7 @@ def summarize(name: str, reference: str = "") -> dict:
             mine = seeds_of(runs, arm)
             versus[arm] = {"reference": reference, "seeds": [len(mine), len(ref)],
                            "adds@300": {s: B.versus(mine, ref, stratum=s, base=base) for s in ("all", "new_band", "old_new_band", "single")},
-                           "recall@300": {s: B.versus(mine, ref, stratum=s) for s in ("all", "new_band", "own_band", "old_new_band", "single")},
+                           "recall@300": {s: B.versus(mine, ref, stratum=s) for s in ("all", "new_band", "own_band", "old_new_band", "single", "buyers_5_49", "buyers_50+")},
                            "recall@100": {s: B.versus(mine, ref, k=100, stratum=s) for s in ("all", "new_band")}}
     return {"rows": rows, "spread": spread, "versus": versus}
 
@@ -1194,6 +1199,21 @@ def experiment_board(spec: str):
     out = summarize.remote(s["name"], s.get("reference", ""))
     (Path(spec).resolve().parent / f"summary-{s['name']}.json").write_text(json.dumps(out, indent=1))
     board(out["rows"]); print(json.dumps({"spread": out["spread"], "versus": out["versus"]}, indent=1))
+
+
+@app.function(image=image, volumes={VOL: vol}, cpu=4, memory=(8_192, 32_768), timeout=3600)
+def summarize_kept(name: str, reference: str = ""):
+    """`summarize` with no client waiting: the result is left at runs/<name>/summary.json (a loaded Mac drops a long remote call)."""
+    out = summarize.local(name, reference)
+    with open(f"{VOL}/runs/{name}/summary.json", "w") as f: json.dump(out, f, indent=1)
+    vol.commit()
+
+
+@app.local_entrypoint()
+def experiment_summary(spec: str):
+    """`modal run --detach`: `summarize_kept` started and left running; fetch runs/<name>/summary.json with `modal volume get` when the app has stopped."""
+    s, _ = jobs_of(spec)
+    summarize_kept.spawn(s["name"], s.get("reference", ""))
 
 
 @app.local_entrypoint()

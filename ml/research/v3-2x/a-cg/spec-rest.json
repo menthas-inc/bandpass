@@ -1,0 +1,40 @@
+{
+ "name": "a-cg",
+ "release": "v14",
+ "cutoffs": [
+  "2026-09-15"
+ ],
+ "seeds": [
+  0
+ ],
+ "reference": "ref",
+ "base": {
+  "epochs": 20,
+  "warmup": 300,
+  "lr": 0.01,
+  "patience": 100000,
+  "depth": 2,
+  "heads": 4,
+  "uniform": 16384,
+  "correction": 0.25,
+  "list_from": "last"
+ },
+ "arms": {
+  "ref": {},
+  "age": {
+   "album_age": true
+  },
+  "k4": {
+   "k": 4,
+   "k_fuse": "rr"
+  },
+  "wide-wd01": {
+   "dim": 128,
+   "wd_tables": 0.01
+  },
+  "wide-wd1": {
+   "dim": 128,
+   "wd_tables": 0.1
+  }
+ }
+}
