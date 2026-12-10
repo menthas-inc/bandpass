@@ -413,8 +413,10 @@ def vel_grid(cat, at: np.ndarray, cell: int = CELL) -> np.ndarray:
     pos, cell = at[rows], (cat.T - 1 - t) // cell
     keep = pos >= 0
     nc = int(cell.max()) + 2 if len(cell) else 1
-    n = np.bincount(pos[keep] * nc + cell[keep], minlength=int((at >= 0).sum()) * nc).reshape(-1, nc)
-    return vel_of(torch.as_tensor(n)).numpy().astype(np.uint8)
+    # Only the cells with a sale are counted: a dense count is [albums, cells] int64, tens of GB over every album at serving.
+    key, n = np.unique(pos[keep] * nc + cell[keep], return_counts=True)
+    g = np.zeros(int((at >= 0).sum()) * nc, np.uint8); g[key] = vel_of(torch.as_tensor(n)).numpy()
+    return g.reshape(-1, nc)
 
 
 def age_of(days: torch.Tensor) -> torch.Tensor:
@@ -474,7 +476,8 @@ def fit(cfg: dict, cat: D.Catalog, train: D.Fans, val: dict, run_dir: str, card:
     elif plain:
         trainer.fit(model, tr, ckpt_path=last if from_step is not None else None)
         from safetensors.torch import save_model               # numbers only: a file carried between runs must not be code (spec 025 AC-3)
-        save_model(model, os.path.join(run_dir, "weights.safetensors"))
+        # The config rides in the file's own metadata (text, not code), so whoever loads the weights builds the model they fit.
+        save_model(model, os.path.join(run_dir, "weights.safetensors"), metadata={"config": json.dumps({k: (list(v) if isinstance(v, tuple) else v) for k, v in cfg.items()})})
     else:
         trainer.fit(model, tr, va, ckpt_path=last if from_step is not None else None)
         # The last step's weights, written here: Lightning's `save_last` copies the newest checkpoint it saved, which is the

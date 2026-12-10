@@ -125,14 +125,16 @@ def _cg():
 def model_lists(folder: str, C: pd.DataFrame, fans: list, T: int, want: dict | None = None, k: int = N_CG, cfg: dict | None = None) -> pd.DataFrame:
     """The model in `folder`, as of T, for `fans`: its top `k`, its thin `k`, and its score for each of `want`'s albums it can
     place. Albums sold before T that its catalogue never saw are put after its own (their band, label and genre where
-    it knows them), so a week-old model can still score and list them."""
+    it knows them), so a week-old model can still score and list them. The model is built as its weights say it was trained
+    (`cfg`: for a file from before they said); a model with the album's time reads each album's age and week of sales as of T."""
     D, R, J = _cg()
     cat = D.Catalog.load(os.path.join(folder, "catalog.npz")); E = C[C.t < T]
     new = E[~E.album.isin(cat.row.index)].drop_duplicates("album")
     ext = cat.appended(new.album.to_numpy(), band=new.band_id.to_numpy(), label=new.label_id.to_numpy(), genre=new.genre_id.to_numpy())
     Cs, later = D.stale(E, ext, T)
+    cfg = J.config(folder, cfg); J.times(later, Cs, cfg)
     F = D.Fans(Cs, later, fans=[int(f) for f in fans])
-    return R.lists({**(cfg or J.FINAL)}, later, F, os.path.join(folder, "weights.safetensors"), want, k=k)
+    return R.lists(cfg, later, F, os.path.join(folder, "weights.safetensors"), want, k=k)
 
 
 def table(C: pd.DataFrame, A: pd.DataFrame, fans: list, folder: str, T: int, cfg: dict | None = None) -> pd.DataFrame:
@@ -228,10 +230,26 @@ def models() -> dict:
     return out
 
 
-def _days(p: dict, M: dict):
-    """The kept tables ({day: file}) and, for each of the plan's cutoffs, the day whose table or model is its (None: neither)."""
+def one_kind(p: dict, M: dict) -> tuple:
+    """The kind of model (cg.kind) the week's ranker is fit on, its gate model's ("plain" with none), and the models of that kind:
+    a ranker fit on one kind's lists and gated or served on another's would be read on scores it never saw (round 3, a-cg)."""
+    _, _, J = _cg()
+    gd = nearest(p["gate"], {d: T for d, (_, T) in M.items()})
+    kind = J.kind(M[gd][0]) if gd else "plain"
+    return kind, {d: v for d, v in M.items() if J.kind(v[0]) == kind}
+
+
+def same_kind(ev: dict, folder: str) -> bool:
+    """Was the ranker in `ev` fit on the kind of model in `folder` (a ranker from before kinds were written was fit on plain)."""
+    return ev.get("cg_kind", "plain") == _cg()[2].kind(folder)
+
+
+def _days(p: dict, M: dict, kind: str = "plain"):
+    """The kept tables of this kind ({day: file}) and, for each of the plan's cutoffs, the day whose table or model is its (None:
+    neither). A table's kind is in its account; one kept before kinds were written is plain."""
     tdir = os.path.join(recs.OUT, "tables"); os.makedirs(tdir, exist_ok=True)
-    kept = {os.path.basename(f)[:-8]: f for f in glob.glob(os.path.join(tdir, "*.parquet"))}        # <day>.parquet: a table by its own cutoff's day
+    of = lambda f: (json.load(open(f[:-8] + ".fans.json")) if os.path.exists(f[:-8] + ".fans.json") else {}).get("kind", "plain")
+    kept = {os.path.basename(f)[:-8]: f for f in glob.glob(os.path.join(tdir, "*.parquet")) if of(f) == kind}        # <day>.parquet: a table by its own cutoff's day
     days = assign(p["anchors"], {d: int(pd.read_parquet(f, columns=["T"])["T"].iloc[0]) for d, f in kept.items()}, {d: T for d, (_, T) in M.items()})
     return kept, list(zip(p["anchors"], days))
 
@@ -241,7 +259,7 @@ def _make(d, C, A, person, seen, M, n_fans, cfg) -> pd.DataFrame:
     tdir = os.path.join(recs.OUT, "tables"); T = M[d][1]
     fans = sorted(set(recs.sample_fans(C, T, person, ("train",), n_fans, d, seen)) | ({person} if (C.fan_id == person).any() else set()))   # the person trains, never scores
     t = table(C, A, fans, M[d][0], T, cfg)
-    with open(os.path.join(tdir, d + ".fans.json"), "w") as f: json.dump({"T": T, "fans_sha": hashlib.sha256(",".join(map(str, fans)).encode()).hexdigest()[:16], "fans": len(fans), "rows": len(t)}, f)
+    with open(os.path.join(tdir, d + ".fans.json"), "w") as f: json.dump({"T": T, "fans_sha": hashlib.sha256(",".join(map(str, fans)).encode()).hexdigest()[:16], "fans": len(fans), "rows": len(t), "kind": _cg()[2].kind(M[d][0])}, f)
     t.to_parquet(os.path.join(tdir, d + ".parquet.part")); os.replace(os.path.join(tdir, d + ".parquet.part"), os.path.join(tdir, d + ".parquet"))
     return t
 
@@ -251,7 +269,7 @@ def table_next(cfg: dict | None = None, n_fans: int = FANS_PER_CUTOFF) -> int:
     the runner, which keeps each as it is made: the first training makes five, and one that stops goes on from those it has."""
     C, A, person, rel = load()
     with open(os.path.join(recs.OUT, "plan.json")) as f: p = json.load(f)
-    M = models(); kept, each = _days(p, M); todo = [d for _, d in each if d is not None and d not in kept]
+    kind, M = one_kind(p, models()); kept, each = _days(p, M, kind); todo = [d for _, d in each if d is not None and d not in kept]
     if todo: _make(todo[0], C, A, person, recs.last_read(rel), M, n_fans, cfg); log(f"table {todo[0]} made, {len(todo) - 1} to make")
     with open(os.path.join(recs.OUT, "left.json"), "w") as f: json.dump({"left": max(0, len(todo) - 1)}, f)
     return max(0, len(todo) - 1)
@@ -264,7 +282,7 @@ def train(cfg: dict | None = None, n_fans: int = FANS_PER_CUTOFF, n_gate: int = 
     import lightgbm as lgb
     C, A, person, rel = load(); seen = recs.last_read(rel)
     with open(os.path.join(recs.OUT, "plan.json")) as f: p = json.load(f)
-    M = models(); kept, each = _days(p, M)
+    kind, M = one_kind(p, models()); kept, each = _days(p, M, kind)
     tabs, days = [], []
     for target, d in each:
         if d is None: log(f"cutoff {target}: no candidate model within {NEAR_DAYS} days and no table within {LOOSE_DAYS}: left out"); continue
@@ -288,7 +306,7 @@ def train(cfg: dict | None = None, n_fans: int = FANS_PER_CUTOFF, n_gate: int = 
             r["served"] = recalls(rows0, s0, C, gT, 100); niche["served"] = float(recalls(rows0, s0, C, gT, 300, niche=True).mean() * 100)
             diff = paired(r["cg"], r["served"]); replace, why = verdict(diff, niche["cg"], niche["served"]); served = ev0.get("serve")
         else: why = "the one in service cannot be scored on this table: not compared"
-    ev = {"release": rel, "cutoff": day_of(gT), "val_fans": int(len(gate_fans)), "train_rows": int(sum(len(t) for t in tabs)), "cutoffs": days, "variant": "cg",
+    ev = {"release": rel, "cutoff": day_of(gT), "val_fans": int(len(gate_fans)), "train_rows": int(sum(len(t) for t in tabs)), "cutoffs": days, "variant": "cg", "cg_kind": kind,
           "features": feats, "features_base": FEATURES, "recall100": {k: round(float(v.mean()) * 100, 2) for k, v in r.items()} | {"model": round(float(r["cg"].mean()) * 100, 2)},
           "niche300": {k: round(v, 2) for k, v in niche.items()}, "model_minus_blend": paired(r["cg"], r["blend"]), "cg_minus_base": paired(r["cg"], r["base"]),
           **({"cg_minus_served": diff} if diff else {}), "gate": {"replace": bool(replace), "why": why, "served": served}, "serve": "cg",
@@ -322,6 +340,8 @@ def predict(fans: list | None = None, cfg: dict | None = None) -> dict:
     if mode == "cg":
         try:
             with open(os.path.join(cgd, "pointer.json")) as f: run = json.load(f).get("run")
+            if not same_kind(ev, cgd):                        # round 3, a-cg: a ranker is never fed a kind of model it was not fit on
+                log("recs2: the candidate model in use is of another kind than the ranker was fit on"); raise TypeError("kind")
             L = model_lists(cgd, C, ask, T, cfg=cfg); extra = extras(L, thin=True, cg_k=N_CG, thin_k=N_THIN)
         except Exception as e:                                # the model is there and cannot be used: the night goes on without it (AC-14)
             log(f"recs2: the candidate model could not list: {type(e).__name__}: the ranker without it"); mode = "base" if os.path.exists(os.path.join(md, "ranker-base.txt")) else None

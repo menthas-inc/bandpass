@@ -84,13 +84,20 @@ class Train(Night):
         near = lambda target, days, within=NEAR: min((d for d in days if abs(ms(d) - ms(target)) <= within * 86_400_000), key=lambda d: abs(ms(d) - ms(target)), default=None)
         dated = sorted(m[1] for m in map(day.match, self.work.list("models/dated/")) if m); tables = sorted(m[1] for m in map(day.match, self.work.list("tables/")) if m)
         had = set()
+        # A ranker is fit on one kind of model's lists, its gate model's (recs2.one_kind): a kept table of another kind is set
+        # aside, so its day's model is brought and the table made again (round 3, a-cg). Written before kinds were: plain.
+        g = near(plan.get("gate", "1970-01-01"), dated)
+        try: kind = (self._json(self.work, f"models/dated/{g}.json") or {}).get("kind", "plain") if g else "plain"
+        except (Refused, BucketError, AttributeError, ValueError): kind = "plain"
         def table(d):
             try:
                 t = self._json(self.work, f"tables/{d}.json")
                 if [f.get("name") for f in t["files"]] != [f"{d}.parquet", f"{d}.fans.json"]: raise Refused("its list is not one")
                 for f in t["files"]: self._bring_file(f"tables/{f['name']}", f, f"recs/tables/{f['name']}")
+                with open(os.path.join(self.data, "recs/tables", f"{d}.fans.json")) as f:
+                    if (json.load(f) or {}).get("kind", "plain") != kind: raise Refused("of another kind than the gate's model")
                 had.add(d); return True
-            except (Refused, BucketError, KeyError, TypeError, AttributeError) as e:
+            except (Refused, BucketError, KeyError, TypeError, AttributeError, ValueError) as e:
                 for n in (f"{d}.parquet", f"{d}.fans.json"):
                     if os.path.exists(os.path.join(self.data, "recs/tables", n)): os.remove(os.path.join(self.data, "recs/tables", n))
                 self.out(f"{self.ask['run']} table {d} {type(e).__name__}"); return False
@@ -113,7 +120,6 @@ class Train(Night):
             if m: model(m); used.add(m); continue
             t = near(target, free, LOOSE)
             if t and table(t): used.add(t)
-        g = near(plan.get("gate", "1970-01-01"), dated)
         if g: model(g)
         return had
 

@@ -123,6 +123,103 @@ class Made(unittest.TestCase):
         self.assertNotIn("pickle", type(e.exception).__module__); self.assertEqual(os.listdir(d / "vectors"), [])
 
 
+TIMED = {**TINY, "album_age": True, "album_vel": "grid", "vel_cell_days": 7}
+CUT = T - 14 * DAY
+
+
+class Timed(unittest.TestCase):
+    """A model with the album's age and week of sales on the scored side (round 3, a-cg's `agevel-grid7`), made as of CUT and
+    listed later. Albums 600 and 601 share a band and genre, 600 first sold 400 days before T and 601 twenty; 500 is first
+    sold after CUT."""
+    EXTRA = [*[(f, "a", 600, 600.0, 5, -400) for f in range(1, 7)], *[(f, "a", 601, 601.0, 5, -20) for f in range(1, 7)],
+             *[(f, "a", 500, 500.0, 11, -3) for f in range(2, 5)], (7, "a", 601, 601.0, 5, -2)]
+
+    @classmethod
+    def setUpClass(cls):
+        cls.t = Path(tempfile.mkdtemp()); cls.rel = release(cls.t / "keep", extra=cls.EXTRA); cls.out = cls.t / "model"
+        cg.prep(str(cls.rel), str(cls.out), CUT, cfg=TIMED); cg.train(str(cls.out), cfg=TIMED, accelerator="cpu")
+        cls.C = cg.read(str(cls.rel)); cls.T1 = int(cls.C.t.max()) + 1
+    @classmethod
+    def tearDownClass(cls): shutil.rmtree(cls.t, True)
+
+    def test_prep_keeps_each_albums_first_sale_and_sales_from_before_the_cutoff_only(self):
+        cat = D.Catalog.load(str(self.out / "catalog.npz")); self.assertTrue((self.out / "times.npz").exists(), "a timed model's prep keeps the album times for its training")
+        z = np.load(self.out / "times.npz", allow_pickle=False); first, sales = D.album_times(self.C[self.C.t < CUT], cat)
+        self.assertTrue(np.array_equal(z["first"], first) and np.array_equal(z["sales"], sales))
+        self.assertLess(int((z["sales"] & ((1 << 42) - 1)).max()), CUT); self.assertNotIn(500, cat.albums.tolist())
+        plain = self.t / "plain"; cg.prep(str(self.rel), str(plain), CUT, cfg=TINY); self.assertFalse((plain / "times.npz").exists(), "an untimed model's prep is as it was")
+
+    def test_a_model_says_the_config_that_trained_it_and_one_that_says_none_is_read_as_it_was(self):
+        import recs2, torch
+        from safetensors.torch import load_file, save_file, save_model
+        import run as R
+        self.assertEqual({k: cg.config(str(self.out))[k] for k in ("album_age", "album_vel", "vel_cell_days", "depth")}, {"album_age": True, "album_vel": "grid", "vel_cell_days": 7, "depth": 1})
+        fans = [2, 3, 5]
+        L = recs2.model_lists(str(self.out), self.C, fans, self.T1, k=5)          # today's FINAL has no time: the model's own config is read
+        self.assertTrue(len(L) and L.cg.notna().all())
+        # A model saved before configs travelled: its file says nothing and it is read as the untimed FINAL it was trained as,
+        # whatever FINAL says now.
+        old = self.t / "old"; old.mkdir(); shutil.copy(self.out / "catalog.npz", old / "catalog.npz")
+        cat = D.Catalog.load(str(old / "catalog.npz")); torch.manual_seed(0)
+        save_model(R.CG({**R.DEFAULTS, **{k: v for k, v in cg.FINAL.items() if k not in cg.TIMED}, "pool": "all"}, cat, {"overfit": True}), str(old / "weights.safetensors"))
+        save_file(load_file(str(old / "weights.safetensors")), str(old / "weights.safetensors"))       # no metadata, as every file before
+        before = recs2.model_lists(str(old), self.C, fans, self.T1, k=5)
+        was = dict(cg.FINAL); cg.FINAL.update(album_age=True, album_vel="grid", vel_cell_days=7)
+        try: after = recs2.model_lists(str(old), self.C, fans, self.T1, k=5)
+        finally: cg.FINAL.clear(); cg.FINAL.update(was)
+        pd.testing.assert_frame_equal(before, after)
+        self.assertFalse(cg.config(str(old))["album_age"])
+
+    def test_taste_reads_each_album_as_scored_on_the_lists_day_and_near_reads_its_parts_alone(self):
+        import torch
+        import run as R
+        from safetensors import safe_open
+        from safetensors.torch import load_file, save_file
+        m0 = self.t / "alike"; shutil.copytree(self.out, m0); p = str(m0 / "weights.safetensors")
+        cat = D.Catalog.load(str(m0 / "catalog.npz")); a, b = (int(cat.id_of[r]) for r in cat.rows([600, 601])); self.assertTrue(a and b)
+        with safe_open(p, "pt") as f: meta = f.metadata()
+        w = load_file(p); g = torch.Generator().manual_seed(0); w["m.emb.id.weight"][b] = w["m.emb.id.weight"][a]        # 601's parts made 600's
+        for k in ("m.alb_age.weight", "m.alb_vel.weight"): w[k] = torch.randn(w[k].shape, generator=g)
+        save_file(w, p, metadata=meta)
+        cg.near(str(m0), k=3); N = {int(r[0]): r[1:].tolist() for r in np.fromfile(m0 / "near.bin", dtype="<i8").reshape(-1, 4)}
+        self.assertEqual((N[600][0], N[601][0]), (601, 600), "alike in their parts, each is the other's nearest, whatever their ages")
+        with torch.no_grad(): V = torch.nn.functional.normalize(cg.model_of(str(m0), cat).m.items(torch.as_tensor(cat.ids)), dim=-1).numpy()
+        keys = cat.albums[cat.ids - 1]; S = V @ V.T; np.fill_diagonal(S, -np.inf)
+        self.assertEqual({int(k): N[int(k)] for k in keys}, {int(k): keys[np.argsort(-S[i], kind="stable")[:3]].tolist() for i, k in enumerate(keys)}, "the order is the parts' own")
+        d = Path(tempfile.mkdtemp()); self.addCleanup(shutil.rmtree, d, True); shutil.copytree(self.rel, d / "dataset" / "v3"); (d / "cg").mkdir(); (d / "vectors").mkdir()
+        for n in ("weights.safetensors", "catalog.npz"): shutil.copy(m0 / n, d / "cg" / n)
+        (d / "cg/pointer.json").write_text(json.dumps({"run": RUN})); cg.vectors(str(d), [2, 3])
+        db = sqlite3.connect(d / "vectors/vectors.db"); A, F = ({i: np.frombuffer(v, "<f4") for i, v in db.execute(f"select id, v from {t}")} for t in ("album", "fan")); db.close()
+        self.assertGreater(abs(float(F[2] @ A[600]) - float(F[2] @ A[601])), 1e-3, "and to a fan's taste their ages differ")
+        # Each album as the model scores it on the night's day: its parts, plus its age and its week of sales then, read from
+        # the night's purchases; 500 was first sold after the model's cutoff.
+        ext = cat.appended([500], band=[11.0], label=[np.nan], genre=[1.0]); m = cg.model_of(str(m0), ext); E = self.C[self.C.t < self.T1]
+        for album in (601, 500):
+            t = E.t[E.album == album].to_numpy(); n = int(((t >= self.T1 - 7 * DAY) & (t < self.T1)).sum())
+            with torch.no_grad():
+                v = m.m.items(torch.as_tensor(ext.rows([album]))) + m.m.alb_age.weight[R.age_of(torch.tensor([(self.T1 - t.min()) // DAY]))] + m.m.alb_vel.weight[R.vel_of(torch.tensor([n]))]
+            self.assertTrue(np.allclose(A[album], (v / v.norm())[0].numpy(), atol=1e-5), album)
+
+    def test_a_ranker_is_fit_and_served_on_one_kind_of_model_its_gates(self):
+        import recs, recs2
+        plain = self.t / "plain-model"; cg.prep(str(self.rel), str(plain), CUT); cg.train(str(plain), cfg=TINY, accelerator="cpu")
+        timed = "album_age=True,album_vel=grid,vel_cell_days=7"
+        self.assertEqual((cg.kind(str(plain)), cg.kind(str(self.out))), ("plain", timed))
+        out = self.t / "recs"; (out / "tables").mkdir(parents=True); was = recs.OUT; recs.OUT = str(out); self.addCleanup(setattr, recs, "OUT", was)
+        ms = lambda d: int(pd.Timestamp(d, tz="UTC").timestamp() * 1000)
+        for day, k in (("2026-07-12", None), ("2026-08-09", timed), ("2026-09-06", "plain")):      # a table kept before kinds were written is plain
+            pd.DataFrame({"T": [ms(day)]}).to_parquet(out / "tables" / f"{day}.parquet"); (out / "tables" / f"{day}.fans.json").write_text(json.dumps({} if k is None else {"kind": k}))
+        M = {"2026-07-13": (str(plain), ms("2026-07-13")), "2026-09-05": (str(self.out), ms("2026-09-05")), "2026-10-25": (str(self.out), ms("2026-10-25"))}
+        p = {"gate": "2026-10-25", "anchors": ["2026-07-12", "2026-08-09", "2026-09-06"]}
+        kind, M2 = recs2.one_kind(p, M); kept, each = recs2._days(p, M2, kind)
+        self.assertEqual((kind, sorted(M2), sorted(kept)), (timed, ["2026-09-05", "2026-10-25"], ["2026-08-09"]))
+        self.assertEqual(each, [("2026-07-12", None), ("2026-08-09", "2026-08-09"), ("2026-09-06", "2026-09-05")], "a table or a model of another kind is no cutoff's")
+        self.assertEqual((recs2.one_kind({"gate": "2026-10-25"}, {})[0]), "plain", "no gate model: the kind every model was before")
+        # The night lists through the model only with a ranker fit on its kind; one fit on another kind is not fed it.
+        self.assertTrue(recs2.same_kind({"cg_kind": timed}, str(self.out))); self.assertTrue(recs2.same_kind({}, str(plain)))
+        self.assertFalse(recs2.same_kind({}, str(self.out))); self.assertFalse(recs2.same_kind({"cg_kind": timed}, str(plain)))
+
+
 class Weekly(unittest.TestCase):
     def setUp(self):
         import test_night as tn

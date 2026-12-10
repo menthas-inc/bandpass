@@ -73,11 +73,20 @@ class Recs2(Train):
         super().setUp(); os.environ["BANDPASS_RECS"] = "2"; self.addCleanup(os.environ.pop, "BANDPASS_RECS", None); self.release("v12")
     def put(self, key, body):
         p = self.work.root / key; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(body); return {"name": key.split("/")[-1], "size": len(body), "sha256": tn.hashlib.sha256(body.encode()).hexdigest()}
-    def dated(self, day, run):
+    def dated(self, day, run, kind=None):
         files = [self.put(f"models/{run}/weights.safetensors", "w " + day), self.put(f"models/{run}/catalog.npz", "c " + day)]
-        self.put(f"models/dated/{day}.json", json.dumps({"run": run, "T": 1, "release": "v12", "files": files}))
-    def table(self, day):
-        t = self.put(f"tables/{day}.parquet", "kept table " + day); self.put(f"tables/{day}.json", json.dumps({"files": [t, self.put(f"tables/{day}.fans.json", "{}")]}))
+        self.put(f"models/dated/{day}.json", json.dumps({"run": run, "T": 1, "release": "v12", "files": files, **({"kind": kind} if kind else {})}))
+    def table(self, day, kind=None):
+        t = self.put(f"tables/{day}.parquet", "kept table " + day); self.put(f"tables/{day}.json", json.dumps({"files": [t, self.put(f"tables/{day}.fans.json", json.dumps({"kind": kind}) if kind else "{}")]}))
+
+    def test_a_kept_table_of_another_kind_than_the_gates_model_is_set_aside_and_made_again_from_its_days_model(self):
+        # Round 3, a-cg: the candidate model gained the album's time. A ranker is fit on one kind of model's lists, its gate's.
+        k = "album_age=True,album_vel=grid,vel_cell_days=7"
+        self.served(); self.table("2026-07-12"); self.dated("2026-07-12", "t-20260712-000000b1", kind=k); self.table("2026-08-09", kind=k); self.dated("2026-10-25", "t-20261025-000000b4", kind=k)
+        self.put_ask(); self.assertEqual(self.train(), 0, self.said); b = json.loads((self.data / "brought.json").read_text())
+        self.assertEqual(b["tables"], ["2026-08-09.fans.json", "2026-08-09.parquet"], "a table of the gate's kind comes as it is; one of another kind is set aside")
+        self.assertEqual(sorted({x.split("/")[0] for x in b["cg"]}), ["2026-07-12", "2026-10-25"], "and its day's model comes to make it again")
+        self.assertEqual((self.work.root / "tables/2026-07-12.parquet").read_text(), "table of 2026-07-12", "the table made again is kept in its place")
     def served(self):
         files = [self.put("models/t-20261122-00000000/ranker.txt", "the tree in service"), self.put("models/t-20261122-00000000/eval.json", "{}")]
         self.put("models/current.json", json.dumps({"run": "t-20261122-00000000", "trained_at": 1_700_000_000_000, "files": files}))

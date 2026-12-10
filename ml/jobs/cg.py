@@ -64,10 +64,42 @@ def dates(keep: str) -> dict:
     return {"release": v, "gate": day_of(gate), "anchors": [day_of(a) for a in anchors], "needed": [day_of(gate), day_of(anchors[-1])]}
 
 
-def prep(release: str, out: str, T: int | None = None) -> dict:
+TIMED = ("album_age", "album_vel", "vel_cell_days")                   # the album's age and week of sales on the scored side (round 3, a-cg)
+
+
+def timed(cfg: dict) -> bool:
+    return bool(cfg.get("album_age") or cfg.get("album_vel"))
+
+
+def times(cat, C, cfg: dict):
+    """`cat` with each album's first sale and its sales, from C's purchases before cat.T (data.album_times), when the model reads
+    them. A catalogue served later (data.stale) has the serving day as its T: the age and the week of sales are that day's."""
+    import data as D
+    if timed(cfg): cat.first, cat.sales = D.album_times(C, cat)
+    return cat
+
+
+def config(folder: str, cfg: dict | None = None) -> dict:
+    """The config the model in `folder` was trained with, which its weights carry (run.fit). A file from before they did says
+    none: it was trained as `cfg` or FINAL without the album's time, which no model of that age had."""
+    import run as R
+    from safetensors import safe_open
+    with safe_open(os.path.join(folder, "weights.safetensors"), "pt") as f: said = (f.metadata() or {}).get("config")
+    return {**R.DEFAULTS, **(json.loads(said) if said else {k: v for k, v in (cfg or FINAL).items() if k not in TIMED})}
+
+
+def kind(folder: str) -> str:
+    """What the model's lists and scores are to the ranker: "plain", or its album time's keys. A ranker is fit on tables of one
+    kind, its gate model's, and the night feeds it only a model of that kind (recs2.one_kind, same_kind; ml/jobs/train.py)."""
+    c = config(folder)
+    return ",".join(f"{k}={c[k]}" for k in TIMED) if timed(c) else "plain"
+
+
+def prep(release: str, out: str, T: int | None = None, cfg: dict | None = None) -> dict:
     """The catalogue as of the release's last purchase (or as of T, for a model of an earlier day), and the fans the round trains
     on (its training bucket: the validation and locked fans stay unseen by every model, so a gate or a later test on them
-    means what it did in the research). Nothing dated T or later is read: the catalogue and the fans both cut there."""
+    means what it did in the research). Nothing dated T or later is read: the catalogue and the fans both cut there.
+    A model with the album's time (`cfg`, FINAL when not given) also keeps each album's first sale and sales (times.npz)."""
     import numpy as np
     import data as D
     from recs import bucket
@@ -75,6 +107,10 @@ def prep(release: str, out: str, T: int | None = None) -> dict:
     cat = D.Catalog(C, T)
     ids = np.sort(C.fan_id.unique()); fans = D.Fans(C, cat, fans=ids[[bucket(int(f)) == "train" for f in ids]])
     os.makedirs(out, exist_ok=True); cat.save(os.path.join(out, "catalog.npz")); fans.save(os.path.join(out, "fans.npz"))
+    if timed(cfg or FINAL):
+        times(cat, C, cfg or FINAL)
+        with open(os.path.join(out, "times.npz.part"), "wb") as f: np.savez(f, first=cat.first, sales=cat.sales)
+        os.replace(os.path.join(out, "times.npz.part"), os.path.join(out, "times.npz"))
     return {"T": T, "albums": len(cat.albums), "with_id": cat.sizes["id"], "fans": len(fans), "purchases": int(len(C))}
 
 
@@ -84,16 +120,27 @@ MAX_STARTS = 6       # of one run's training: Modal starts a function again when
 def train(out: str, cfg: dict | None = None, accelerator: str = "auto", kept=None) -> dict:
     """`kept`: called after each checkpoint the training keeps (ml/cg/run.py: every four epochs), so one whose container is
     taken back goes on from the last of them instead of from its first step."""
+    import numpy as np
     import data as D, run as R
-    return R.fit(cfg or FINAL, D.Catalog.load(os.path.join(out, "catalog.npz")), D.Fans.load(os.path.join(out, "fans.npz")), None, out, accelerator=accelerator, kept=kept)
+    cat = D.Catalog.load(os.path.join(out, "catalog.npz"))
+    if timed(cfg or FINAL):
+        z = np.load(os.path.join(out, "times.npz"), allow_pickle=False); cat.first, cat.sales = z["first"], z["sales"]
+    return R.fit(cfg or FINAL, cat, D.Fans.load(os.path.join(out, "fans.npz")), None, out, accelerator=accelerator, kept=kept)
 
 
-def model_of(folder: str, cat, cfg: dict | None = None):
-    """The model in `folder` over `cat`, every album it has a row for listable. Its weights are read as safetensors and as nothing
-    else: a file of another kind raises there and is never unpickled."""
+def model_of(folder: str, cat, cfg: dict | None = None, C=None):
+    """The model in `folder` over `cat`, every album it has a row for listable, built as its weights say it was trained (`cfg`:
+    for a file from before they said). Its weights are read as safetensors and as nothing else: a file of another kind raises
+    there and is never unpickled. A model with the album's time reads it from C's purchases before cat.T; with no C, no
+    album has a sale, which is right only where the parts alone are read (the check's rank, `near`)."""
+    import numpy as np
     import run as R
     from safetensors.torch import load_model
-    m = R.CG({**R.DEFAULTS, **(cfg or FINAL), "pool": "all"}, cat, {"overfit": True})
+    cfg = config(folder, cfg)
+    if timed(cfg):
+        if C is not None: times(cat, C, cfg)
+        else: cat.first, cat.sales = np.zeros(len(cat.count), np.int64), np.zeros(0, np.int64)
+    m = R.CG({**cfg, "pool": "all"}, cat, {"overfit": True})
     load_model(m, os.path.join(folder, "weights.safetensors"))
     return m.eval()
 
@@ -104,7 +151,8 @@ def tops(folder: str, cat, C, fans: list, cfg: dict | None, T: int, k: int = 100
     Cs, later = D.stale(C, cat, T)
     F = D.Fans(Cs, later, fans=fans)
     if not len(F): return {}
-    L = R.lists({**(cfg or FINAL)}, later, F, os.path.join(folder, "weights.safetensors"), k=k)
+    cfg = config(folder, cfg); times(later, Cs, cfg)
+    L = R.lists(cfg, later, F, os.path.join(folder, "weights.safetensors"), k=k)
     return {int(f): set(x[x.cg_top > 0].album.tolist()) for f, x in L.groupby("fan")}
 
 
@@ -167,7 +215,8 @@ def near(out: str, k: int = 100, block: int = 512, cfg: dict | None = None) -> d
 def vectors(data: str, fans: list, cfg: dict | None = None) -> dict | None:
     """The night's (spec 025 AC-5): <data>/vectors/vectors.db from the model in <data>/cg and tonight's release. A vector for
     every album and stand-alone track the catalogue knows; for one first sold since, from its band, label and genre where
-    the model knows them, and no row where it knows none; for every listed fan, from their purchases up to tonight."""
+    the model knows them, and no row where it knows none; for every listed fan, from their purchases up to tonight. A model
+    with the album's time adds each album's age and week of sales as of tonight to its album vectors (not to `near`)."""
     import glob
     import numpy as np, torch
     import data as D, run as R
@@ -184,8 +233,8 @@ def vectors(data: str, fans: list, cfg: dict | None = None) -> dict | None:
     new = C[~C.album.isin(cat.row.index)].drop_duplicates("album")
     ext = cat.appended(new.album.to_numpy(), band=new.band_id.to_numpy(), label=new.label_id.to_numpy(), genre=new.genre_id.to_numpy())
     Cs, later = D.stale(C, ext, T)
-    full = {**R.DEFAULTS, **(cfg or FINAL)}
-    m = model_of(cgd, later, cfg); dim = full["dim"]
+    full = config(cgd, cfg)
+    m = model_of(cgd, later, cfg, C=Cs); dim = full["dim"]
     os.makedirs(os.path.dirname(out), exist_ok=True)
     db = sqlite3.connect(out + ".part")
     db.executescript("create table album(id integer primary key, v blob); create table fan(id integer primary key, v blob); create table near(id integer primary key, v blob); create table meta(k text primary key, v);")
@@ -194,7 +243,9 @@ def vectors(data: str, fans: list, cfg: dict | None = None) -> dict | None:
     with torch.no_grad():
         rows = torch.arange(1, len(later.albums) + 1)
         for at in range(0, len(rows), 200_000):
-            r = rows[at:at + 200_000]; v = m.m.items(r); n = v.norm(dim=1); ok = (n > 0).numpy()     # nothing known of it: no vector, and no row
+            # /taste scores a fan against the album as the lists do (run.CG.scored: with the album's age and week of sales tonight);
+            # `near` is likeness, from the parts alone (near()). Nothing known of its parts: no vector, and no row.
+            r = rows[at:at + 200_000]; ok = (m.m.items(r).norm(dim=1) > 0).numpy(); v = m.scored(r); n = v.norm(dim=1)
             v = (v / n.clamp(min=1e-12)[:, None]).numpy()
             db.executemany("insert into album values (?, ?)", [(int(later.albums[int(i) - 1]), blob(x)) for i, x, k in zip(r.tolist(), v, ok) if k]); albums += int(ok.sum())
         F = D.Fans(Cs, later, fans=[int(f) for f in fans])
@@ -228,7 +279,7 @@ def weekly(work, keep: str, now=lambda: int(time.time() * 1000), out=print, comm
     def step(name, made, fn):
         if all(os.path.exists(os.path.join(d, n)) for n in made): out(f"{run} {name} kept"); return
         t0 = time.time(); fn(); commit(); out(f"{run} {name} {round(time.time() - t0)}s")
-    step("prep", ("catalog.npz", "fans.npz"), lambda: prep(os.path.join(kept, v), d, day_ms(as_of) if as_of else None))
+    step("prep", ("catalog.npz", "fans.npz", *(("times.npz",) if timed(cfg or FINAL) else ())), lambda: prep(os.path.join(kept, v), d, day_ms(as_of) if as_of else None, cfg=cfg))
     # A training goes on from its last kept checkpoint, so a start is seldom wasted; one that keeps starting all the same (a
     # container taken back inside its first minutes each time, or a fault that looks like it) is stopped here, not by the bill.
     starts = os.path.join(d, "starts")
@@ -263,7 +314,7 @@ def weekly(work, keep: str, now=lambda: int(time.time() * 1000), out=print, comm
     if not h["ok"]: return 1
     import data as D
     cut = D.Catalog.load(os.path.join(d, "catalog.npz")).T; tmp = os.path.join(d, "pointer.json")
-    with open(tmp, "w") as f: json.dump({"run": run, "T": cut, "release": v, "files": [x for x in files if x["name"] in ("weights.safetensors", "catalog.npz")]}, f)
+    with open(tmp, "w") as f: json.dump({"run": run, "T": cut, "release": v, "kind": kind(d), "files": [x for x in files if x["name"] in ("weights.safetensors", "catalog.npz")]}, f)
     work.put(tmp, f"models/dated/{as_of or day_of(cut)}.json")
     if not as_of:
         with open(tmp, "w") as f: json.dump({"run": run, "trained_at": now(), "release": v, "files": files}, f)

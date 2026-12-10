@@ -130,6 +130,18 @@ night's `vectors` step copies it into the file's `near` table. Tests: `ml/jobs/t
   put, one night is read, `BANDPASS_RANKER=base` is tried once and put back. Status lines on 006 and 022; an entry
   in `docs/tech/decisions.md`.
 
+## 3b · The album's time in the candidate model (research 3, a-cg `agevel-grid7`)
+
+- [ ] **3b.1 · Built 2026-12-09, not deployed.** FINAL gains `album_age`, `album_vel="grid"`, `vel_cell_days=7` (its own
+  line in `ml/jobs/cg.py`, **held back** until research 3's stage B is scored: without it nothing changes). Prep keeps each album's first sale and sales before the cutoff (`times.npz`); the weights carry
+  the config that trained them (safetensors metadata) and every loader builds from it, a file without one as the untimed
+  FINAL; lists and `/taste`'s album vectors read the album's age and week of sales on the list's day, `near` the parts alone.
+  A model's kind (`cg.kind`) is in its dated pointer, each table's account and the ranker's `eval.json`: a ranker is fit on
+  its gate model's kind only, the runner sets aside a kept table of another kind, and the night feeds the ranker no other
+  kind (the base ranker instead). Tests: `ml/jobs/test_cg.py` (17), `test_train.py` (15), `ml/local/test_recs2.py` (10),
+  `ml/cg/test_fit.py`, each new test seen red first. Open: the switch-over (dated models of the new kind for the five
+  cutoffs and the gate, their tables, a ranker gated) and its read, the person's call.
+
 ## 4 · Tracks in the list (AC-18 to AC-20)
 
 - [x] **4.1 · The web takes a track item.** *(Built 2026-12-03 on `claude/recs-web-883f7a`. The red was the worker's: `LocalRecsSchema` dropped the list. The page already drew a track card by its `t<id>` key, so the `wiring.test.ts` case named here was green on arrival and pins that; an item naming neither id still fails the list.)* `src/worker/recommend.test.ts`: a list with one item that has a track and
