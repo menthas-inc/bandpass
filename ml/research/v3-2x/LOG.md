@@ -2,6 +2,17 @@
 
 Newest first. The entry format and the rules are in `../README.md`.
 
+## 2026-12-09 · b-all · the timed candidate model and the five sources together, through the ranker
+Bar: `ref` (round 2's `final` on the select half, `a-rank/summary-ar0.json`: recall@100 12.34, @300 18.11, niche
+at 300 17.25), three cutoffs, one seed, fans paired, release v14. Arms: `cg2` (`final` with the candidate model
+replaced by `agevel-grid7` at 40 epochs, trained as of each of the ten cutoffs, its top 600 and thin 300);
+`cg2+src5` (the five sources of a-rank on top); `cg2+all` (their features too); `bag5` (the best arm's five fits,
+scores averaged a fan). Rule: **the best arm goes to the night if recall@100 over `ref` has an interval above zero
+and the guard holds (niche at 300 no more than 0.5 below `ref`'s, D20); between arms within each other's interval
+the leaner one goes.** Expected: +1.0 to +2.0 at 100, +2.5 to +4.0 at 300; nowhere near twice. Not a confirmation:
+these fans chose the arms. The check on new time is the night's own gate after the switch. Cap $55 (stop at $271
+metered).
+
 ## 2026-12-08 · a-like · does a cart signal, a second step or a learned fusion make Like this better on both rulers
 Bar: today's walk (`server_recent`) and Blended (`rrf_taste`), 2,400 seeds at 2026-09-15, release v14; ruler 1
 recall@100 on the fan's next 30 days, ruler 2 ("same cart", new) recall@20 and @100. An arm goes on if ruler 2 over
