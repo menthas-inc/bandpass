@@ -13,6 +13,34 @@ the leaner one goes.** Expected: +1.0 to +2.0 at 100, +2.5 to +4.0 at 300; nowhe
 these fans chose the arms. The check on new time is the night's own gate after the switch. Cap $55 (stop at $271
 metered).
 
+Result (2026-12-10; `b-all/versus.json`, `bag5-finish.json`, `fit-*.json`; select half, 5,396 fans, three cutoffs,
+one seed, paired over `ref`):
+
+| arm | level @100 | over `ref` @100 | @200 | @300 | niche 5-49 @300 | new band @300 | own band @300 | candidates hold |
+|---|---|---|---|---|---|---|---|---|
+| `ref` | 12.34 | | | 18.11 | 17.25 | 12.65 | 34.78 | 23.67 |
+| `cg2` | 12.74 | +0.40 [+0.18, +0.66] | +0.71 | +0.98 [+0.68, +1.29] | +2.77 | +1.30 | +0.09 | 24.84 |
+| `cg2+src5` | 12.93 | **+0.59 [+0.32, +0.85]** | +1.21 | **+1.66 [+1.33, +1.96]** | +4.54 | +1.84 | +1.37 | 29.41 |
+| `cg2+all` | 13.07 | +0.73 [+0.48, +0.98] | +1.18 | +1.67 [+1.36, +1.98] | +4.52 | +1.89 | +1.43 | 29.41 |
+| `bag5` (of `cg2+all`) | 13.16 | +0.82 [+0.56, +1.07] | +1.31 | +1.80 [+1.47, +2.12] | +4.79 | +2.02 | +1.65 | 29.41 |
+
+Between arms: `cg2+src5` over `cg2` +0.19 [-0.02, +0.41] at 100, +0.68 [+0.44, +0.91] at 300; `cg2+all` over
+`cg2+src5` +0.14 [-0.01, +0.30] at 100, +0.01 at 300; `bag5` over `cg2+all` +0.09 [-0.02, +0.21] at 100, +0.12
+[+0.01, +0.25] at 300.
+Reading: every arm clears the rule and the guard holds with room (niche up 2.8 to 4.8). Under the expected range
+at 100 (+0.6 to +0.8 against +1.0 to +2.0) and at 300 (+1.7 against +2.5 to +4.0): the candidate model's fifth
+more at 300 as a source is a point at 300 through the ranker, which already had the album's age as its first
+feature. The sources are the list's length again (candidates hold 29.4 from 23.7; +0.68 at 300 over `cg2`), the
+features and the bag a tenth each at 100 with intervals touching zero. By the rule's tie clause the leaner arm
+goes: **`cg2+src5`**, +4.8% at 100, +9.2% at 300. At 100 on albums with 50 buyers or more nothing moves (-0.2).
+Beside it: `r3cg` at 40 epochs lists 14.02 at 300 on 2026-09-15 against 14.36 for the 20-epoch screen (one seed,
+the run's own validation fans): doubling the epochs bought nothing for the source there. Not available: adds@300
+(the kept lists are the ranker's 300 alone). Cost: the pass that chained the bag's fifteen fits in sequence met
+its own 6-hour limit before pairing; the pairing and the last cutoff ran apart after. Stage B about $34
+($215.6 to $249.65 metered).
+Next: `src5` in `recs.cases` and `recs2`, FINAL's three keys, the dated models' backfill, the Sunday gate.
+Findings: with the round's close.
+
 ## 2026-12-08 · a-like · does a cart signal, a second step or a learned fusion make Like this better on both rulers
 Bar: today's walk (`server_recent`) and Blended (`rrf_taste`), 2,400 seeds at 2026-09-15, release v14; ruler 1
 recall@100 on the fan's next 30 days, ruler 2 ("same cart", new) recall@20 and @100. An arm goes on if ruler 2 over

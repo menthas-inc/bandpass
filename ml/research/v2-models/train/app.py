@@ -508,6 +508,14 @@ def lag_of(cfg: dict) -> int:
     return cfg.get("lag_days", cfg.get("label_days", 30))
 
 
+def timed(cfg: dict, cat, C) -> None:
+    """A model with the album's age or sales (round 3, a-cg) reads each album's first sale and sales before the cutoff from
+    the release's purchases: a kept catalogue predates them (as `train` does)."""
+    if cfg.get("album_age") or cfg.get("album_vel"):
+        import data as D
+        cat.first, cat.sales = D.album_times(C, cat)
+
+
 def lists_path(rel: str, lists: str, day: str, kind: str) -> str:
     return f"{VOL}/bench/{rel}/rank/lists/{lists.replace('/', '-')}/{day}-{kind}.parquet"
 
@@ -541,7 +549,9 @@ def cg_lists(rel: str, day: str, kind: str, src: str, seed: int = 0, of: str = "
     base = pd.read_parquet(f"{VOL}/bench/{rel}/rank/{day}-{kind}{f'-{of}-raw' if of else ''}.parquet", columns=["fan", "album"])
     want = {int(f): x.album.to_numpy() for f, x in base.groupby("fan")}
     C = release(rel)[0]
+    timed(card["config"], cat, C)
     if model_day:
+        assert not (card["config"].get("album_age") or card["config"].get("album_vel")), "a timed model's lists at a later day are not built"
         C, cat = D.stale(C, cat, int(pd.Timestamp(day, tz="UTC").timestamp() * 1000))
     out = R.lists(card["config"], cat, D.Fans(C, cat, fans=list(want)), weights, want, k=k)
     os.makedirs(os.path.dirname(to), exist_ok=True)
@@ -590,8 +600,8 @@ def rank_table(rel: str, day: str, kind: str, n: int = RANK_FANS, variant: str =
     rows only the thin list named; "wide@k600" as "cgthin" with the walk and EASE 600 long too and each row's place in
     the model's lists kept, to cut any ratio of sources from (rank.take); "pick@k600" the shape R6 chose, built as it
     is: the night's 300 from the walk and EASE, the model's first 600, its thin list's first 300. A "+name" after a
-    variant ("pick@k600+stale") is the same shape under a name of its own, from an older model's lists (S3): a row for
-    an album that model never saw keeps no score."""
+    variant ("pick@k600+stale") is the same shape under a name of its own, from another model's lists; "+stale" (S3) is
+    an older model's, where a row for an album that model never saw keeps no score."""
     paths()
     import time
     import bench as B, recs, rank as R
@@ -627,7 +637,7 @@ def rank_table(rel: str, day: str, kind: str, n: int = RANK_FANS, variant: str =
             F = build(extra, wide=int(tag[1:]) if what == "wide" else 0)
             F.to_parquet(raw + ".part"); os.replace(raw + ".part", raw); vol.commit()
             return {"day": day, "kind": kind, "n": n, "variant": variant, "stage": "raw", "rows": len(F), "minutes": round((time.time() - t0) / 60, 1)}
-        F = R.with_cg(pd.read_parquet(raw), pd.read_parquet(lists_path(rel, lists, day, f"{lk}-{variant}")), keep_tops=what in ("wide", "pick"), missing=bool(alt))
+        F = R.with_cg(pd.read_parquet(raw), pd.read_parquet(lists_path(rel, lists, day, f"{lk}-{variant}")), keep_tops=what in ("wide", "pick"), missing=alt == "stale")   # only an older model's lists may leave a row unscored
     else:
         assert not variant, variant
         F = build()
@@ -641,41 +651,44 @@ AR_LISTS, AR_FANS = "r1cg/final@k600", 3000   # round 3 (a-rank): the model whos
 
 
 @app.function(image=image, volumes={VOL: vol}, cpu=8, memory=(32_768, 131_072), timeout=3 * 3600, max_containers=6)
-def ar_table(rel: str, day: str, kind: str, variant: str = "ar3") -> dict:
+def ar_table(rel: str, day: str, kind: str, variant: str = "ar3", lists: str = AR_LISTS, table: str = "pick@k600", n: int = AR_FANS) -> dict:
     """Round 3 (a-rank, ml/research/v3-2x/a-rank): a kept `pick@k600` table with rank/more.py's sources and features, kept as
     bench/<rel>/rank/<day>-<kind>-<variant>.parquet with its checks in a .json beside it; a kept one is not built again
     (about half an hour: short enough to lose whole). Training: the first AR_FANS of the 12,000-fan table's fans in the
     night's order (rank.first_fans, the fans `"fans": 3000` reads from that table) and the person; validation: the table's
     fans. Rows the new sources add get the night's features from recs.cases and the model's score from its vectors
-    (`cg_new`, checked on the old rows against the kept lists' own score)."""
+    (`cg_new`, checked on the old rows against the kept lists' own score). Stage B: `lists` another model's (its vectors
+    read here), `table` the kept table built from them, `n` training fans (a training table of other than AR_FANS is
+    named `-n<n>`, as rank_fit reads it)."""
     paths()
     import pickle, time
     import numpy as np, pandas as pd, torch
     import torch.nn.functional as Fn
     import data as D, run as RN, recs, rank as R, more as MO
-    root = f"{VOL}/bench/{rel}/rank"; to = f"{root}/{day}-{kind}-{variant}.parquet"
+    root = f"{VOL}/bench/{rel}/rank"; to = f"{root}/{day}-{kind}{f'-n{n}' if kind == 'train' and n != AR_FANS else ''}-{variant}.parquet"
     vol.reload()
     if os.path.exists(to):
         return {"day": day, "kind": kind, "kept": True}
     t0, T = time.time(), R.day_ms(day)
     C, person, first, seen = release(rel)
-    base = pd.read_parquet(f"{root}/{day}-{kind}{'-n12000' if kind == 'train' else ''}-pick@k600.parquet")
+    base = pd.read_parquet(f"{root}/{day}-{kind}{'-n12000' if kind == 'train' else ''}-{table}.parquet")
     if kind == "train":
-        base = base[base.fan.isin(R.first_fans(set(base.fan.unique()) - {person}, day, AR_FANS) | {person})].reset_index(drop=True)
+        base = base[base.fan.isin(R.first_fans(set(base.fan.unique()) - {person}, day, n) | {person})].reset_index(drop=True)
     fans = sorted(int(f) for f in base.fan.unique())
-    run = AR_LISTS.partition("@")[0]
+    run = lists.partition("@")[0]
     d = f"{VOL}/runs/{run.split('/')[0]}/{run.split('/')[1]}-T{day}-s0"
     card = json.load(open(f"{d}/card.json"))
     assert card.get("last_saved"), f"{run} at {day} did not keep its last step"
     with open(f"{VOL}/bench/{rel}/{day}.pkl", "rb") as f:
         cat = pickle.load(f)["cat"]
     assert int(cat.T) == T, (cat.T, T)
+    timed(card["config"], cat, C)
     cfg = {**RN.DEFAULTS, **card["config"], "pool": "all"}    # as run.lists builds it
     model = RN.CG(cfg, cat, {"overfit": True})
     ck = torch.load(f"{d}/ckpt/last.ckpt", map_location="cpu", weights_only=False)
     model.load_state_dict(ck.get("state_dict", ck)); model.eval()
     with torch.no_grad():
-        V = Fn.normalize(model.m.items(model.ids), dim=-1).numpy()
+        V = Fn.normalize(model.scored(model.ids), dim=-1).numpy()   # as run.lists scores them: a timed model's albums with their age and sales at T
         vidx = pd.Index(cat.albums[model.ids.numpy() - 1])
         allf, us = D.Fans(C, cat), []                         # every fan with a purchase before T: the knn's pool and the table's fans
         for b in torch.utils.data.DataLoader(RN.Serving(allf, cat.T, cfg["max_len"]), batch_size=512, shuffle=False, collate_fn=D.collate):
@@ -715,6 +728,7 @@ def ar_table(rel: str, day: str, kind: str, variant: str = "ar3") -> dict:
     a, b = R.take(F, **ref), R.take(base, **ref)
     checks["ref_rows"] = [len(a), len(b), len(base)]
     assert len(a) == len(b) and (a[["fan", "album"]].to_numpy() == b[["fan", "album"]].to_numpy()).all(), f"the reference's cut must give the kept table's: {checks['ref_rows']}"
+    assert checks["cg_new_minus_cg"][1.0] < 1e-3, f"the vectors read here do not score as the kept lists do: {checks['cg_new_minus_cg']}"   # ar3: 1.1e-5
     F.to_parquet(to + ".part"); os.replace(to + ".part", to)
     with open(to[:-8] + ".json", "w") as f: json.dump(checks, f, indent=1)
     vol.commit()
@@ -768,10 +782,18 @@ def rank_fit(job: dict) -> dict:
         cs = B.cases(C, T, B.pick(C, T, seen, RANK_FANS, person=person, which=HALF[vk]), first)
         tr = [train_table(d) for d in train_days]
         va = taste(cut(pd.read_parquet(f"{root}/{day}-{vk}{vvar}.parquet")), T)
-        m = R.fit(tr, feats, job["seed"], grade=cfg.get("grade"), gain=cfg.get("gain", 2.0), **cfg.get("params", {}))
-        lists.append((cs, R.ranked(va, m.predict(va[feats]))))
+        scores = []
+        for s in cfg.get("bag") or [job["seed"]]:             # "bag": [seeds], each fit's scores averaged a row before ranking (stage B's bag5)
+            kept_at = f"{VOL}/runs/{job['name']}/{job['arm']}-s{job['seed']}-bag/{day}-s{s}.npy" if cfg.get("bag") else None
+            if kept_at and os.path.exists(kept_at) and len(np.load(kept_at)) == len(va):   # a bag's fit already done before a restart
+                scores.append(np.load(kept_at)); continue
+            m = R.fit(tr, feats, s, grade=cfg.get("grade"), gain=cfg.get("gain", 2.0), **cfg.get("params", {}))
+            scores.append(m.predict(va[feats])); gain += m.booster_.feature_importance("gain")
+            if kept_at:
+                os.makedirs(os.path.dirname(kept_at), exist_ok=True); np.save(kept_at, scores[-1]); vol.commit()
+        lists.append((cs, R.ranked(va, R.bag(scores))))
         blend.append((cs, R.ranked(va, va.blend))); cand.append((cs, R.ranked(va, va.blend, k=10**9)))
-        gain += m.booster_.feature_importance("gain"); rows_n.append(int(sum(len(t) for t in tr)))
+        rows_n.append(int(sum(len(t) for t in tr)))
         recs.log(f"{job['arm']} seed {job['seed']} cutoff {day}: fit on {rows_n[-1]:,} rows of {train_days}")
     out = f"{VOL}/runs/{job['name']}"; os.makedirs(out, exist_ok=True)
     with open(f"{out}/{job['arm']}-s{job['seed']}.pkl", "wb") as f:
@@ -1003,6 +1025,35 @@ def rank_versus(rel: str, cutoffs: list, name: str, arms: list, reference: str, 
     return out
 
 
+@app.function(image=rank_image, volumes={VOL: vol}, timeout=3 * 3600, nonpreemptible=True)
+def versus_kept(rel: str, cutoffs: list, name: str, pairs: list, out: str) -> dict:
+    """Stage B: kept lists paired after the fact, [[arms], reference] a pair, into runs/<name>/<out>.json. Each pair is
+    kept as it ends (a restart does only the missing ones); minutes a pair."""
+    path = f"{VOL}/runs/{name}/{out}.json"
+    vol.reload()
+    res = json.load(open(path)) if os.path.exists(path) else {}
+    for arms, ref in pairs:
+        key = f"{','.join(arms)} over {ref}"
+        if key not in res:
+            res[key] = rank_versus.remote(rel, cutoffs, name, arms, ref)
+            with open(path, "w") as f: json.dump(res, f)
+            vol.commit()
+    return res
+
+
+@app.function(image=rank_image, volumes={VOL: vol}, timeout=4 * 3600, nonpreemptible=True)
+def bag_finish(job: dict, missing: list, refs: list) -> dict:
+    """Stage B's bag5 when its pass stopped: the seeds of the `missing` cutoffs fitted in parallel (each keeps its scores where
+    rank_fit's bag reads them), then the bag whole (every seed's scores read back), then it paired with `refs`."""
+    seeds = job["config"]["bag"]
+    list(rank_fit.map([{**job, "cutoffs": [d], "config": {**job["config"], "bag": [s]}} for d in missing for s in seeds]))
+    fit = rank_fit.remote(job)                                # overwrites the one-seed jobs' lists with the bag's own
+    res = {"fit": fit, "versus": {r: rank_versus.remote(job["release"], job["cutoffs"], job["name"], [job["arm"]], r) for r in refs}}
+    with open(f"{VOL}/runs/{job['name']}/{job['arm']}-finish.json", "w") as f: json.dump(res, f)
+    vol.commit()
+    return res
+
+
 def rank_prepare(s: dict, cfgs: list) -> tuple:
     """The tables a ranker spec's configurations read, built where missing: the night's own, a candidate model's lists
     for them, the rebuilt ones in two calls with a scoring of their rows between. Called inside a Modal function."""
@@ -1015,6 +1066,10 @@ def rank_prepare(s: dict, cfgs: list) -> tuple:
     want = sorted({(s["release"], d, vk, RANK_FANS, c.get("table", ""), src) for c in cfgs for d in s["cutoffs"]}
                   | {(s["release"], d, "train", c.get("table_fans", RANK_FANS), c.get("table", ""), src) for c in cfgs for d in days(c)})
     listed = []
+    ar = s.get("ar")                                          # {"variant", "lists", "table", "n"}: round 3's a-rank tables (ar_table) built first, from kept tables
+    if ar:
+        listed += list(ar_table.starmap([(s["release"], d, "train", ar["variant"], ar["lists"], ar["table"], ar["n"]) for d in sorted({d for c in cfgs for d in days(c)})]
+                                        + [(s["release"], d, vk, ar["variant"], ar["lists"], ar["table"], ar["n"]) for d in s["cutoffs"]]))
     if src:                                                   # a candidate model's lists rest on the night's own tables, so those first
         list(rank_table.starmap(base))
         listed = list(cg_lists.starmap([(rel, d, lk(kind, n), src) for rel, d, kind, n in base]))
@@ -1060,8 +1115,14 @@ def rank_experiment(s: dict, rev: str) -> dict:
         jobs = [{"name": s["name"], "arm": arm, "release": s["release"], "cutoffs": s["cutoffs"], "seed": seed, "commit": rev, "config": {**s.get("base", {}), **over},
                  "val_kind": s.get("val_kind", "val")} for arm, over in s["arms"].items() for seed in s["seeds"]]
         fits = list(rank_fit.map(jobs))
+        arms = dict(s["arms"])
+        if s.get("bag"):                                      # {"name", "seeds"}: the best arm by recall@100 fitted at these seeds, scores averaged a row (stage B's bag5)
+            best = max(zip(fits, jobs), key=lambda fj: fj[0]["row"]["metrics"]["all"]["recall@100"][0])[1]
+            bj = {**best, "arm": s["bag"]["name"], "seed": 0, "config": {**best["config"], "bag": s["bag"]["seeds"]}}
+            jobs.append(bj); fits.append(rank_fit.remote(bj))
+            arms[bj["arm"]] = {**s["arms"][best["arm"]], "bag": s["bag"]["seeds"], "bagged": best["arm"]}
         spread = {}
-        for arm in s["arms"]:
+        for arm in arms:
             mine = [f["row"] for f, j in zip(fits, jobs) if j["arm"] == arm]
             for stratum, k in (("all", "recall@100"), ("all", "recall@300"), ("buyers_5_49", "recall@300"), ("buyers_50+", "recall@300"), ("new_band", "recall@300"), ("own_band", "recall@300")):
                 v = np.array([r["metrics"][stratum][k][0] for r in mine], float)
@@ -1071,9 +1132,12 @@ def rank_experiment(s: dict, rev: str) -> dict:
                "candidates": {j["arm"]: f["candidates"] for f, j in zip(fits, jobs)}, "gains": {j["arm"]: f["gain"] for f, j in zip(fits, jobs)},
                "gain": fits[0]["gain"], "train_rows": {j["arm"]: f["train_rows"] for f, j in zip(fits, jobs)}, "fit_minutes": [f["minutes"] for f in fits]}
         if s.get("reference"):
-            res["versus"] = rank_versus.remote(s["release"], s["cutoffs"], s["name"], list(s["arms"]), s["reference"], s.get("val_kind", "val"))
+            res["versus"] = rank_versus.remote(s["release"], s["cutoffs"], s["name"], list(arms), s["reference"], s.get("val_kind", "val"))
         for ref in s.get("references", []):                   # other references, "experiment/arm", each its own pairing
-            res[f"versus {ref}"] = rank_versus.remote(s["release"], s["cutoffs"], s["name"], list(s["arms"]), ref, s.get("val_kind", "val"))
+            res[f"versus {ref}"] = rank_versus.remote(s["release"], s["cutoffs"], s["name"], list(arms), ref, s.get("val_kind", "val"))
+        if s.get("bag"):
+            res["bagged"] = best["arm"]
+            res["versus bag"] = rank_versus.remote(s["release"], s["cutoffs"], s["name"], [s["bag"]["name"]], f"{s['name']}/{best['arm']}", s.get("val_kind", "val"))
         if src:
             res["cg_check"] = rank_cg_check.remote(s["release"], sorted({d for days in g.values() for d in days}), src)
         with open(f"{out}/summary.json", "w") as f: json.dump(res, f)
@@ -1268,11 +1332,17 @@ def rank_one(day: str, kind: str = "train", release: str = ""):
 
 
 @app.local_entrypoint()
-def ar_build(days: str, release: str = ""):
+def ar_build(days: str, release: str = "", variant: str = "ar3", lists: str = AR_LISTS, table: str = "pick@k600", n: int = AR_FANS):
     """`modal run --detach`: round 3's a-rank tables (ar_table), one a "<day>:<kind>" in `days`, spawned and left running."""
     rel = release or pinned()
     for x in days.split(","):
-        d, k = x.split(":"); print("spawned", d, k, ar_table.spawn(rel, d, k).object_id)
+        d, k = x.split(":"); print("spawned", d, k, ar_table.spawn(rel, d, k, variant, lists, table, n).object_id)
+
+
+@app.local_entrypoint()
+def lists_one(day: str, kind: str, src: str, release: str = ""):
+    """`modal run --detach`: one cutoff's lists from a candidate model (cg_lists), spawned and left running: the first proof before a whole prepare."""
+    print("spawned", day, kind, src, cg_lists.spawn(release or pinned(), day, kind, src).object_id)
 
 
 @app.local_entrypoint()
@@ -1287,6 +1357,20 @@ def ranker(spec: str):
     s = json.load(open(spec))
     rank_experiment.spawn(s, commit())
     print(f"started {s['name']}: {len(s['arms'])} arms x {len(s['seeds'])} seeds at {len(s['cutoffs'])} cutoffs")
+
+
+@app.local_entrypoint()
+def finish(spec: str, what: str):
+    """`modal run --detach`: a ranker spec's "finish" block after its pass stopped: `--what versus` (its pairs, versus_kept)
+    or `--what bag` (its bag's missing cutoffs, bag_finish); each spawned and left running."""
+    s = json.load(open(spec)); f = s["finish"]
+    if what == "versus":
+        print("spawned versus", versus_kept.spawn(s["release"], s["cutoffs"], s["name"], f["pairs"], "versus").object_id)
+    else:
+        b = f["bag"]
+        job = {"name": s["name"], "arm": s["bag"]["name"], "release": s["release"], "cutoffs": s["cutoffs"], "seed": 0, "commit": commit(),
+               "config": {**s.get("base", {}), **s["arms"][b["of"]], "bag": s["bag"]["seeds"]}, "val_kind": s.get("val_kind", "val")}
+        print("spawned bag", bag_finish.spawn(job, b["missing"], b["refs"]).object_id)
 
 
 @app.local_entrypoint()

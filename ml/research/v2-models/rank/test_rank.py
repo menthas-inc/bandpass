@@ -194,6 +194,13 @@ def test_ranked_orders_each_fan_by_score():
     assert r[7].tolist() == [2, 3] and r[8].tolist() == [5, 4]
 
 
+def test_bag_averages_the_scores_before_ranking():
+    F = pd.DataFrame({"fan": [7, 7, 7, 8, 8], "album": [1, 2, 3, 4, 5]})
+    a, b = [3.0, 0.0, 1.0, 1.0, 0.0], [0.0, 4.0, 1.0, 0.0, 3.0]    # means 1.5, 2, 1 and 0.5, 1.5: neither fit's own order
+    r = R.ranked(F, R.bag([a, b]))
+    assert r[7].tolist() == [2, 1, 3] and r[8].tolist() == [5, 4]
+
+
 def test_fit_is_the_nights_and_repeats_with_its_seed():
     try: import lightgbm                                     # macOS wheels want libomp from Homebrew; the image has it
     except OSError: print("skipped here (no libomp): runs on Modal, app.py::rank_check"); return

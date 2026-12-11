@@ -1,0 +1,23 @@
+{
+  "name": "b-all",
+  "release": "v14",
+  "cutoffs": ["2026-08-15", "2026-09-15", "2026-10-15"],
+  "seeds": [0],
+  "val_kind": "val",
+  "reference": "ar0/ref",
+  "references": ["b-all/cg2"],
+  "ar": {"variant": "ar3cg2", "lists": "r3cg/agevel-grid7@k600", "table": "pick@k600+r3cg", "n": 12000},
+  "bag": {"name": "bag5", "seeds": [0, 1, 2, 3, 4]},
+  "finish": {"pairs": [[["cg2", "cg2+src5", "cg2+all"], "ar0/ref"], [["cg2+src5", "cg2+all"], "b-all/cg2"], [["cg2+all"], "b-all/cg2+src5"]],
+             "bag": {"of": "cg2+all", "missing": ["2026-10-15"], "refs": ["b-all/cg2+all", "ar0/ref"]}},
+  "base": {"table_fans": 12000, "fans": 12000, "grade": ["niche"]},
+  "arms": {
+    "cg2": {"table": "pick@k600+r3cg", "take": {"walk": 300, "ease": 300, "cg": 600, "thin": 300},
+            "add_features": ["cg", "cg_rank", "src_cg", "src_thin"]},
+    "cg2+src5": {"table": "ar3cg2", "take": {"walk": 300, "ease": 300, "cg": 600, "thin": 300, "more": ["src_wdecay", "src_wr180", "src_wr365", "src_knn", "src_cart"]},
+                 "add_features": ["cg", "cg_rank", "src_cg", "src_thin", "wr180", "wr365", "knn", "cart", "src_wdecay", "src_wr180", "src_wr365", "src_knn", "src_cart"]},
+    "cg2+all": {"table": "ar3cg2", "take": {"walk": 300, "ease": 300, "cg": 600, "thin": 300, "more": ["src_wdecay", "src_wr180", "src_wr365", "src_knn", "src_cart"]},
+                "add_features": ["cg", "cg_rank", "src_cg", "src_thin", "wr180", "wr365", "knn", "cart", "src_wdecay", "src_wr180", "src_wr365", "src_knn", "src_cart",
+                                 "xs_max10", "xs_mean10", "xs_max", "xs_mean", "nbr30", "nbr90"]}
+  }
+}

@@ -176,6 +176,11 @@ def ranked(F: pd.DataFrame, score, k: int = 300) -> dict:
     return {int(f): x.album.to_numpy()[:k] for f, x in G.groupby("fan", sort=False)}
 
 
+def bag(scores: list) -> np.ndarray:
+    """Several fits' scores for the same rows, averaged a row (stage B's bag5)."""
+    return np.mean([np.asarray(s, float) for s in scores], axis=0)
+
+
 def keep(path: str, job: dict, result: dict) -> None:
     """A finished fit's result beside its lists, with the job it answers: what a restarted run reads before fitting again."""
     import json, os
