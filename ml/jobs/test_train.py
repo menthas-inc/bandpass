@@ -3,6 +3,7 @@ import json, os, shutil, unittest
 import test_night as tn
 from test_night import NOW, SECRET
 import train as tr
+import cg
 
 RUN = "t-20261129-0a1b2c3d"
 
@@ -77,16 +78,27 @@ class Recs2(Train):
         files = [self.put(f"models/{run}/weights.safetensors", "w " + day), self.put(f"models/{run}/catalog.npz", "c " + day)]
         self.put(f"models/dated/{day}.json", json.dumps({"run": run, "T": 1, "release": "v12", "files": files, **({"kind": kind} if kind else {})}))
     def table(self, day, kind=None):
+        kind = kind or (cg.ranker_kind("plain") if cg.SRC5 else None)                  # unsaid: a table of the plain model, as the switch makes one (written before kinds were: none)
         t = self.put(f"tables/{day}.parquet", "kept table " + day); self.put(f"tables/{day}.json", json.dumps({"files": [t, self.put(f"tables/{day}.fans.json", json.dumps({"kind": kind}) if kind else "{}")]}))
 
     def test_a_kept_table_of_another_kind_than_the_gates_model_is_set_aside_and_made_again_from_its_days_model(self):
         # Round 3, a-cg: the candidate model gained the album's time. A ranker is fit on one kind of model's lists, its gate's.
         k = "album_age=True,album_vel=grid,vel_cell_days=7"
-        self.served(); self.table("2026-07-12"); self.dated("2026-07-12", "t-20260712-000000b1", kind=k); self.table("2026-08-09", kind=k); self.dated("2026-10-25", "t-20261025-000000b4", kind=k)
+        self.served(); self.table("2026-07-12"); self.dated("2026-07-12", "t-20260712-000000b1", kind=k); self.table("2026-08-09", kind=cg.ranker_kind(k)); self.dated("2026-10-25", "t-20261025-000000b4", kind=k)
         self.put_ask(); self.assertEqual(self.train(), 0, self.said); b = json.loads((self.data / "brought.json").read_text())
         self.assertEqual(b["tables"], ["2026-08-09.fans.json", "2026-08-09.parquet"], "a table of the gate's kind comes as it is; one of another kind is set aside")
         self.assertEqual(sorted({x.split("/")[0] for x in b["cg"]}), ["2026-07-12", "2026-10-25"], "and its day's model comes to make it again")
         self.assertEqual((self.work.root / "tables/2026-07-12.parquet").read_text(), "table of 2026-07-12", "the table made again is kept in its place")
+
+    def test_with_the_five_sources_on_a_kept_table_without_them_is_set_aside_and_one_with_them_comes(self):
+        # Research 3, b-all: a table's kind says its sources too (cg.ranker_kind); the dated model's pointer says the model's alone.
+        k = "album_age=True,album_vel=grid,vel_cell_days=7"; was = cg.SRC5; cg.SRC5 = True; self.addCleanup(setattr, cg, "SRC5", was)
+        self.served(); self.table("2026-07-12", kind=k); self.dated("2026-07-12", "t-20260712-000000c1", kind=k); self.table("2026-08-09", kind=k + "+src5"); self.dated("2026-10-25", "t-20261025-000000c4", kind=k)
+        self.put_ask(); self.assertEqual(self.train(), 0, self.said); b = json.loads((self.data / "brought.json").read_text())
+        self.assertEqual(b["tables"], ["2026-08-09.fans.json", "2026-08-09.parquet"], "the table with the sources comes; the one without them is set aside")
+        self.assertEqual(sorted({x.split("/")[0] for x in b["cg"]}), ["2026-07-12", "2026-10-25"], "and its day's model comes to make it again")
+        cg.SRC5 = False; self.put_ask(run="t-20261129-0a1b2c3e"); self.assertEqual(self.train(), 0, self.said)
+        self.assertNotIn("2026-08-09.parquet", json.loads((self.data / "brought.json").read_text())["tables"], "the switch off: a table with the sources is set aside in turn")
     def served(self):
         files = [self.put("models/t-20261122-00000000/ranker.txt", "the tree in service"), self.put("models/t-20261122-00000000/eval.json", "{}")]
         self.put("models/current.json", json.dumps({"run": "t-20261122-00000000", "trained_at": 1_700_000_000_000, "files": files}))

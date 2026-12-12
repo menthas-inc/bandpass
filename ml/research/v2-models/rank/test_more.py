@@ -149,6 +149,46 @@ def test_rerank_gives_a_built_table_its_own_ranks_and_take_keeps_more_sources_ro
     assert len(R.take(W)) == len(W) - 3 and len(R.take(W, more=("src_knn",))) == len(W) - 1
 
 
+def test_the_nights_port_builds_the_arms_table():
+    """Research 3's port (ml/local/recs2.py: sourced, more, widen, cut) against this round's own build of `cg2+src5` (more.build
+    and the steps of train/app.py ar_table, restated here), on one small world: the same rows, every feature the arm read
+    equal. The model's lists are made from the vectors (cg = U.V / temp, as the round checked the kept lists against them)."""
+    import rank as R, recs2 as R2
+    C = C0.assign(ent=C0.album); fans = [FAN, 2, 3, 4]; temp = 0.07              # `ent`, the scenes' item, as rank.table passes it
+    A = pd.DataFrame({"ent_type": "a", "ent_id": np.sort(C.album.unique()), "first_purchase": C.groupby("album").t.min().sort_index().to_numpy()})
+    was = (recs.N_WALK, recs.N_EASE, recs.EASE_ITEMS, R2.N_CG, R2.N_THIN)
+    recs.N_WALK, recs.N_EASE, recs.EASE_ITEMS, R2.N_CG, R2.N_THIN = 30, 30, 200, 20, 10     # short lists, so the sources add rows to a 420-album world
+    try:
+        g = recs.Graph(C, T)
+        rows = []
+        for f in fans:
+            mine = set(C.album[(C.fan_id == f) & (C.t < T)]); alb = np.array([a for a in g.ents if a not in mine])
+            s = (V[VI.get_indexer(alb)] @ U[UI.get_loc(f)]) / temp; o = np.argsort(-s, kind="stable")
+            top_, thin_ = np.zeros(len(alb), int), np.zeros(len(alb), int); top_[o[:20]] = np.arange(1, 21); thin_[o[20:30]] = np.arange(1, 11)
+            rows.append(pd.DataFrame({"fan": f, "album": alb, "cg": s.astype(np.float32), "cg_top": top_, "thin_top": thin_}))
+        L = pd.concat(rows, ignore_index=True)
+        F0 = recs.cases(g, C, fans, A, extra=R2.extras(L, thin=True, cg_k=20, thin_k=10))
+        # the round's: the kept table, more.build over it, the added rows from their own cases call, the reference's ranks kept, take
+        base = R2.with_cg(F0, L, keep_tops=True)
+        Mx, new = M.build(g, C, T, fans, {int(f): x.album.to_numpy() for f, x in base.groupby("fan")}, U, UI, V, VI, temp)
+        assert new, "the sources add rows here"
+        N = recs.cases(g, C, sorted(new), A, extra=new)
+        N = N.merge(pd.DataFrame([(f, a) for f, v in new.items() for a in v], columns=["fan", "album"]), on=["fan", "album"]).drop(columns="src_extra")
+        N = N.assign(src_walk=np.int8(0), src_ease=np.int8(0), src_new=np.int8(0), cg_top=0, thin_top=0, src_cg=np.int8(0), src_thin=np.int8(0), cg=np.nan)
+        F = pd.concat([base.assign(old=True), N.assign(old=False)], ignore_index=True).merge(Mx, on=["fan", "album"], how="left", validate="one_to_one")
+        F["cg"] = np.where(F.old, F.cg, F.cg_new).astype(np.float32)
+        F = F.drop(columns=["old", "cg_new"]); F["cg_rank"] = F.cg_rank.fillna(F.cg.groupby(F.fan.to_numpy()).rank(ascending=False)).astype(np.float32)
+        want = R.take(F, walk=30, ease=30, cg=20, thin=10, more=tuple(M.FLAGS))
+        # the night's
+        got = R2.cut(R2.with_cg(R2.widen(F0, g, C, A, R2.sourced(g, C, U, UI)), L, keep_tops=True, missing=True))
+    finally:
+        recs.N_WALK, recs.N_EASE, recs.EASE_ITEMS, R2.N_CG, R2.N_THIN = was
+    cols = list(dict.fromkeys(recs.FEATURES + R2.CG_FEATURES + R2.SRC_FEATURES))
+    a, b = got.sort_values(["fan", "album"]).reset_index(drop=True), want.sort_values(["fan", "album"]).reset_index(drop=True)
+    assert len(a) > len(base) and (a[["fan", "album"]].to_numpy() == b[["fan", "album"]].to_numpy()).all(), (len(a), len(b))
+    pd.testing.assert_frame_equal(a[cols], b[cols], check_dtype=False, rtol=1e-5, atol=1e-6)
+
+
 if __name__ == "__main__":
     for n, f in list(globals().items()):
         if n.startswith("test_"):

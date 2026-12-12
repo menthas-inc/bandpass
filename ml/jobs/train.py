@@ -89,6 +89,8 @@ class Train(Night):
         g = near(plan.get("gate", "1970-01-01"), dated)
         try: kind = (self._json(self.work, f"models/dated/{g}.json") or {}).get("kind", "plain") if g else "plain"
         except (Refused, BucketError, AttributeError, ValueError): kind = "plain"
+        from cg import ranker_kind                            # a table of this week's sources too (research 3, b-all): one made without them is set aside
+        kind = ranker_kind(kind)
         def table(d):
             try:
                 t = self._json(self.work, f"tables/{d}.json")

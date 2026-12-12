@@ -98,14 +98,15 @@ class Graph:
         h = C[(C.t < self.T) & C.fan_id.isin(fans)]
         return {f: (x.album.to_numpy(), x.t.to_numpy(), x.band_id.to_numpy(), x.label_id.to_numpy(), x.ent.to_numpy()) for f, x in h.groupby("fan_id")}
 
-    def walk(self, H: sp.csr_matrix, selves: np.ndarray) -> np.ndarray:
-        """RP3 (alpha 0.5, beta 0): history -> other buyers -> their albums. The case's own row is skipped."""
+    def walk(self, H: sp.csr_matrix, selves: np.ndarray, Xa: sp.csr_matrix | None = None, Xb: sp.csr_matrix | None = None) -> np.ndarray:
+        """RP3 (alpha 0.5, beta 0): history -> other buyers -> their albums. The case's own row is skipped. `Xa`, `Xb`: the
+        two steps' edges weighted otherwise (recs2's walks by the purchase's age), the degrees still the graph's own counts."""
         X, a = self.X, 0.5
         fdeg = np.asarray(X.sum(1)).ravel()
-        Pui = sp.diags(np.where(fdeg > 0, 1 / np.maximum(fdeg, 1) ** a, 0).astype(np.float32)) @ X
+        Pui = sp.diags(np.where(fdeg > 0, 1 / np.maximum(fdeg, 1) ** a, 0).astype(np.float32)) @ (X if Xb is None else Xb)
         out = np.zeros((H.shape[0], X.shape[1]), np.float32)
         Hn = sp.diags(1 / np.maximum(np.asarray(H.sum(1)).ravel(), 1e-9)) @ H
-        XT = X.T.tocsr()
+        XT = (X if Xa is None else Xa).T.tocsr()
         for own in (True, False):
             rows = np.flatnonzero((selves >= 0) == own)
             if not len(rows):

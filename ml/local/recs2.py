@@ -86,6 +86,142 @@ def with_cg(F: pd.DataFrame, L: pd.DataFrame, keep_tops: bool = False, missing: 
     return out if keep_tops else out.drop(columns=["cg_top", "thin_top"])
 
 
+def take(F: pd.DataFrame, walk: int = 300, ease: int = 300, cg: int = 300, thin: int = 300, more: tuple = ()) -> pd.DataFrame:
+    """A wide table cut to so many albums a source (R6): a row stays if some source still lists it (the walk's and EASE's
+    first `walk` and `ease` by their own rank among the candidates, the model's first `cg`, its thin list's first
+    `thin`, or the new releases, which are never cut), and the listed-by flags say what is true after the cut. The
+    night's rank features were computed on the wide table and are not recomputed. `more`: other sources' flags (SRC_FLAGS)
+    whose rows stay too. Moved from the research's rank.py, which imports it back."""
+    w = (F.src_walk.to_numpy() > 0) & (F.rp3_rank.to_numpy() <= walk)
+    e = (F.src_ease.to_numpy() > 0) & (F.ease_rank.to_numpy() <= ease)
+    c = (F.cg_top.to_numpy() > 0) & (F.cg_top.to_numpy() <= cg)
+    t = (F.thin_top.to_numpy() > 0) & (F.thin_top.to_numpy() <= thin)
+    keep = w | e | c | t | (F.src_new.to_numpy() > 0)
+    for s in more:
+        keep |= F[s].to_numpy() > 0
+    out = F.assign(src_walk=w.astype(np.int8), src_ease=e.astype(np.int8), src_cg=c.astype(np.int8), src_thin=t.astype(np.int8))
+    return out[keep].reset_index(drop=True)
+
+
+# ---------- five more sources (research 3, b-all `cg2+src5`; the research's ml/research/v2-models/rank/more.py) ----------
+# Each lists its top N_SRC albums by its score (positive scores only, nothing the fan holds), everything cut at T:
+#   wdecay   the walk from the history weighted 0.5^(age / 90 d); its score is the table's own rp3_decay
+#   wr180    the walk over edges weighted by the other fans' purchase age, half-life 180 d (wr365: 365 d)
+#   knn      the KNN_K nearest graph fans by the candidate model's fan vector, what they bought in the KNN_DAYS before T
+#   cart     what other fans bought in the same 72-hour cart as one of the fan's newest CART_SEEDS purchases
+N_SRC, HL_RECENT, KNN_K, KNN_DAYS, CART_GAP, CART_SEEDS = 300, (180, 365), 200, 60, 72 * 3_600_000, 20
+SOURCES = ["wdecay", "wr180", "wr365", "knn", "cart"]
+SRC_FLAGS = [f"src_{s}" for s in SOURCES]
+SRC_FEATURES = ["wr180", "wr365", "knn", "cart", *SRC_FLAGS]     # the arm's columns as it was fitted (b-all/fit-cg2+src5.json)
+
+
+def pool(folder: str, C: pd.DataFrame, T: int, fans, cfg: dict | None = None) -> tuple:
+    """The model in `folder`'s unit vector for each of `fans` (the graph's) as of T, and their ids: knn's neighbours."""
+    D, R, J = _cg()
+    Cs, later = _stale(folder, C, T)
+    F = D.Fans(Cs, later, fans=[int(f) for f in fans])
+    return J.fan_vectors(J.model_of(folder, later, cfg, C=Cs), F, T, J.config(folder, cfg)["max_len"]), pd.Index(F.fans)
+
+
+def sourced(g, C: pd.DataFrame, U: np.ndarray, uidx: pd.Index) -> dict:
+    """What the five sources read of the whole graph as of g.T, made once a table or a night: the edges weighted by age, the
+    carts, the neighbours' vectors and their purchases in the KNN_DAYS before T.
+    shortcut: g.walk transposes its edges at each call, as the night's own walk does (seven a fan with the sources, two without);
+    not measured at the real size: hold the transposes here if the first night's predict step grows past its budget."""
+    import scipy.sparse as sp
+    T = g.T; E = C[C.t < T]
+    Eg = E[E.album.isin(g.ents)]
+    fi, ei, tt = g.row.get_indexer(Eg.fan_id), g.col.get_indexer(Eg.album), Eg.t.to_numpy()
+    edges = lambda w, m: sp.csr_matrix((np.asarray(w, np.float32), (fi[m], ei[m])), shape=g.X.shape)
+    every = np.ones(len(tt), bool)
+    Ek = E.sort_values(["fan_id", "t"], kind="stable"); f, t = Ek.fan_id.to_numpy(), Ek.t.to_numpy()
+    new = np.r_[True, (f[1:] != f[:-1]) | (np.diff(t) > CART_GAP)] if len(Ek) else np.zeros(0, bool)
+    j = g.col.get_indexer(Ek.album); m = j >= 0
+    K = sp.csr_matrix((np.ones(int(m.sum()), np.float32), ((np.cumsum(new) - 1)[m], j[m])), shape=(int(new.sum()), len(g.ents)))
+    gu = uidx.get_indexer(g.fans); at = np.flatnonzero(gu >= 0)
+    rk = tt >= T - KNN_DAYS * DAY
+    return {"E": E, "pen": np.maximum(g.pop, 1) ** 0.2, "K": K, "KT": K.T.tocsr(), "U": U, "uidx": uidx, "Up": U[gu[at]],
+            "pool_of": pd.Series(np.arange(len(at)), index=g.fans[at]), "R60": edges(np.ones(int(rk.sum())), rk)[at].tocsr(),
+            **{hl: edges(np.power(0.5, (T - tt) / (hl * DAY)), every) for hl in HL_RECENT}}
+
+
+def top(score: np.ndarray, own: np.ndarray, n: int = N_SRC) -> np.ndarray:
+    s = score.copy(); s[own] = 0
+    s[~np.isfinite(s)] = 0
+    pos = np.flatnonzero(s > 0)
+    return pos if len(pos) <= n else pos[np.argpartition(-s[pos], n)[:n]]
+
+
+def more(g, S: dict, fans: list, base: dict) -> tuple:
+    """The five sources for `fans` as of g.T (S: `sourced`): (one row a fan and album of `base` ({fan: album ids}, the table's
+    rows) and of the sources' tops, with the four scores and five flags; {fan: album ids the sources add to base})."""
+    import scipy.sparse as sp
+    pen, K, KT, U, uidx, Up, pool_of, R60 = (S[k] for k in ("pen", "K", "KT", "U", "uidx", "Up", "pool_of", "R60"))
+    h = S["E"][S["E"].fan_id.isin(fans)].sort_values(["fan_id", "t"], kind="stable")
+    hist = {f: (x.album.to_numpy(), x.t.to_numpy()) for f, x in h.groupby("fan_id")}
+    parts, new = [], {}
+    for k in range(0, len(fans), 64):
+        chunk = fans[k:k + 64]
+        Hi, Hj, Hd, Si, Sj = [], [], [], [], []
+        for i, f in enumerate(chunk):
+            alb, t = hist.get(f, (np.zeros(0, np.int64), np.zeros(0)))
+            j = g.col.get_indexer(alb); m = j >= 0
+            Hi += [i] * int(m.sum()); Hj += list(j[m]); Hd += list(np.power(0.5, (g.T - t[m]) / (recs.HALF_LIFE_DAYS * DAY)))
+            js = g.col.get_indexer(alb[-CART_SEEDS:]); js = js[js >= 0]
+            Si += [i] * len(js); Sj += list(js)
+        shape = (len(chunk), len(g.ents))
+        H = sp.csr_matrix((np.ones(len(Hi), np.float32), (Hi, Hj)), shape=shape)
+        Hdec = sp.csr_matrix((np.asarray(Hd, np.float32), (Hi, Hj)), shape=shape)
+        Hs = sp.csr_matrix((np.ones(len(Si), np.float32), (Si, Sj)), shape=shape)
+        selves = g.row.get_indexer(chunk)
+        score = {"wdecay": g.walk(Hdec, selves) / pen, **{f"wr{hl}": g.walk(H, selves, S[hl], S[hl]) / pen for hl in HL_RECENT},
+                 "cart": np.asarray(((Hs @ KT) @ K).todense(), np.float32) / pen, "knn": np.zeros(shape, np.float32)}
+        ui = uidx.get_indexer(chunk); q = np.flatnonzero(ui >= 0)
+        if len(q) and len(Up):
+            sims = Up @ U[ui[q]].T                            # the graph's fans against this chunk's: a block, never all against all
+            for c, i in enumerate(q):
+                s = sims[:, c]
+                if chunk[i] in pool_of.index: s[pool_of[chunk[i]]] = -np.inf     # never the fan themself
+                nb = np.argpartition(-s, min(KNN_K, len(s) - 1))[:KNN_K]; nb = nb[np.isfinite(s[nb])]
+                score["knn"][i] = R60[nb].T @ s[nb]
+        for i, f in enumerate(chunk):
+            alb, _ = hist.get(f, (np.zeros(0, np.int64), None))
+            if not len(alb): continue
+            own_ = g.col.get_indexer(alb); own_ = own_[own_ >= 0]
+            tops = {s: top(score[s][i], own_) for s in SOURCES}
+            b = g.col.get_indexer(np.asarray(base.get(f, []), np.int64)); b = b[b >= 0]
+            cols = np.unique(np.concatenate([b, *tops.values()]))
+            added = np.setdiff1d(cols, b)
+            if len(added): new[f] = g.ents[added]
+            parts.append(pd.DataFrame({"fan": f, "album": g.ents[cols], **{s: score[s][i][cols].astype(np.float32) for s in SRC_FEATURES[:4]},
+                                       **{f"src_{s}": np.isin(cols, tops[s]).astype(np.int8) for s in SOURCES}}))
+    M = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame(columns=["fan", "album", *SRC_FEATURES])
+    return M, new
+
+
+def widen(F: pd.DataFrame, g, C: pd.DataFrame, A: pd.DataFrame, S: dict) -> pd.DataFrame:
+    """recs.cases' rows with the model's extras (F, before with_cg), and the rows the five sources add, as the research built its
+    table (train/app.py ar_table): the added rows' features from their own recs.cases call, none of the night's sources'
+    flags on them, every row's four scores and five flags; `old` marks F's rows. Then with_cg (keep_tops), then `cut`."""
+    M, new = more(g, S, sorted(int(f) for f in F.fan.unique()), {int(f): x.album.to_numpy() for f, x in F.groupby("fan")})
+    N = recs.cases(g, C, sorted(new), A, extra=new) if new else F.iloc[:0]
+    N = N.merge(pd.DataFrame([(f, a) for f, v in new.items() for a in v], columns=["fan", "album"]).astype(F[["fan", "album"]].dtypes.to_dict()), on=["fan", "album"])
+    N = N.assign(src_walk=np.int8(0), src_ease=np.int8(0), src_new=np.int8(0))
+    out = pd.concat([F.assign(old=True), N.assign(old=False)], ignore_index=True).merge(M, on=["fan", "album"], how="left", validate="one_to_one")
+    assert out[SRC_FLAGS].notna().all(axis=None), "a row the sources did not score"
+    return out
+
+
+def cut(F: pd.DataFrame) -> pd.DataFrame:
+    """A widened table with the model on it, as the arm was scored: the model's rank on F's own rows among them alone (ranks over
+    the widened rows cut the reference's own: a-rank `ar1`), an added row's among all; no added row is the model's listed; then
+    take at the night's lengths with the sources' rows kept, and no re-rank after the cut (a-rank `ar2`)."""
+    o = F.old.to_numpy()
+    F.loc[o, "cg_rank"] = F[o].groupby("fan").cg.rank(ascending=False).astype(np.float32)
+    F.loc[~o, ["cg_top", "thin_top"]] = 0
+    return take(F, walk=recs.N_WALK, ease=recs.N_EASE, cg=N_CG, thin=N_THIN, more=SRC_FLAGS).drop(columns=["old", "cg_top", "thin_top"])
+
+
 def graded(F: pd.DataFrame, grade: list) -> np.ndarray:
     """The label with some purchases counted more (R3): 2 where a bought album is by a band the fan holds nothing of
     ("new_band") or has under NICHE_BUYERS buyers ("niche"), 1 for any other purchase, 0 otherwise."""
@@ -128,23 +264,32 @@ def model_lists(folder: str, C: pd.DataFrame, fans: list, T: int, want: dict | N
     it knows them), so a week-old model can still score and list them. The model is built as its weights say it was trained
     (`cfg`: for a file from before they said); a model with the album's time reads each album's age and week of sales as of T."""
     D, R, J = _cg()
-    cat = D.Catalog.load(os.path.join(folder, "catalog.npz")); E = C[C.t < T]
-    new = E[~E.album.isin(cat.row.index)].drop_duplicates("album")
-    ext = cat.appended(new.album.to_numpy(), band=new.band_id.to_numpy(), label=new.label_id.to_numpy(), genre=new.genre_id.to_numpy())
-    Cs, later = D.stale(E, ext, T)
+    Cs, later = _stale(folder, C, T)
     cfg = J.config(folder, cfg); J.times(later, Cs, cfg)
     F = D.Fans(Cs, later, fans=[int(f) for f in fans])
     return R.lists(cfg, later, F, os.path.join(folder, "weights.safetensors"), want, k=k)
 
 
-def table(C: pd.DataFrame, A: pd.DataFrame, fans: list, folder: str, T: int, cfg: dict | None = None) -> pd.DataFrame:
+def _stale(folder: str, C: pd.DataFrame, T: int) -> tuple:
+    """The purchases before T and the model's catalogue serving at T, with the albums it never saw put after its own."""
+    D, _, _ = _cg()
+    cat = D.Catalog.load(os.path.join(folder, "catalog.npz")); E = C[C.t < T]
+    new = E[~E.album.isin(cat.row.index)].drop_duplicates("album")
+    ext = cat.appended(new.album.to_numpy(), band=new.band_id.to_numpy(), label=new.label_id.to_numpy(), genre=new.genre_id.to_numpy())
+    return D.stale(E, ext, T)
+
+
+def table(C: pd.DataFrame, A: pd.DataFrame, fans: list, folder: str, T: int, cfg: dict | None = None, wide: bool = False) -> pd.DataFrame:
     """The ranker's rows for `fans` as of T with the model in `folder` on them, and the label: the night's candidates, the
-    model's first N_CG and its thin list's first N_THIN, every feature, the model's score for every row it can place."""
+    model's first N_CG and its thin list's first N_THIN, every feature, the model's score for every row it can place.
+    `wide`: and the five sources' rows and columns (SRC_FEATURES)."""
     g = recs.Graph(C, T)
     L = model_lists(folder, C, fans, T, cfg=cfg)
     F = recs.cases(g, C, list(fans), A, extra=extras(L, thin=True, cg_k=N_CG, thin_k=N_THIN))
+    if wide: F = widen(F, g, C, A, sourced(g, C, *pool(folder, C, T, g.fans, cfg)))
     want = {int(f): x.album.to_numpy() for f, x in F.groupby("fan")}
-    F = with_cg(F, model_lists(folder, C, fans, T, want=want, cfg=cfg), missing=True)
+    F = with_cg(F, model_lists(folder, C, fans, T, want=want, cfg=cfg), keep_tops=wide, missing=True)
+    if wide: F = cut(F)
     F["y"], _ = recs.labels(F, C, T)
     log(f"table {day_of(T)}: {F.fan.nunique()} fans, {len(F):,} rows, {int(F.y.sum()):,} positives, {int(F.cg.isna().sum()):,} rows the model could not place")
     return F
@@ -236,12 +381,18 @@ def one_kind(p: dict, M: dict) -> tuple:
     _, _, J = _cg()
     gd = nearest(p["gate"], {d: T for d, (_, T) in M.items()})
     kind = J.kind(M[gd][0]) if gd else "plain"
-    return kind, {d: v for d, v in M.items() if J.kind(v[0]) == kind}
+    return J.ranker_kind(kind), {d: v for d, v in M.items() if J.kind(v[0]) == kind}
+
+
+def wide(kind: str) -> bool:
+    """Does a table or ranker of this kind carry the five sources (cg.ranker_kind)."""
+    return kind.endswith("+src5")
 
 
 def same_kind(ev: dict, folder: str) -> bool:
-    """Was the ranker in `ev` fit on the kind of model in `folder` (a ranker from before kinds were written was fit on plain)."""
-    return ev.get("cg_kind", "plain") == _cg()[2].kind(folder)
+    """Was the ranker in `ev` fit on the kind of model in `folder` (a ranker from before kinds were written was fit on plain).
+    Its sources are its own: the night widens the table for a ranker fit with them, whatever cg.SRC5 says now."""
+    return ev.get("cg_kind", "plain").removesuffix("+src5") == _cg()[2].kind(folder)
 
 
 def _days(p: dict, M: dict, kind: str = "plain"):
@@ -256,10 +407,10 @@ def _days(p: dict, M: dict, kind: str = "plain"):
 
 def _make(d, C, A, person, seen, M, n_fans, cfg) -> pd.DataFrame:
     """Day d's table from its model, kept: its account first, the table last, so a table that is there is whole."""
-    tdir = os.path.join(recs.OUT, "tables"); T = M[d][1]
+    tdir = os.path.join(recs.OUT, "tables"); T = M[d][1]; J = _cg()[2]; kind = J.ranker_kind(J.kind(M[d][0]))
     fans = sorted(set(recs.sample_fans(C, T, person, ("train",), n_fans, d, seen)) | ({person} if (C.fan_id == person).any() else set()))   # the person trains, never scores
-    t = table(C, A, fans, M[d][0], T, cfg)
-    with open(os.path.join(tdir, d + ".fans.json"), "w") as f: json.dump({"T": T, "fans_sha": hashlib.sha256(",".join(map(str, fans)).encode()).hexdigest()[:16], "fans": len(fans), "rows": len(t), "kind": _cg()[2].kind(M[d][0])}, f)
+    t = table(C, A, fans, M[d][0], T, cfg, wide=wide(kind))
+    with open(os.path.join(tdir, d + ".fans.json"), "w") as f: json.dump({"T": T, "fans_sha": hashlib.sha256(",".join(map(str, fans)).encode()).hexdigest()[:16], "fans": len(fans), "rows": len(t), "kind": kind}, f)
     t.to_parquet(os.path.join(tdir, d + ".parquet.part")); os.replace(os.path.join(tdir, d + ".parquet.part"), os.path.join(tdir, d + ".parquet"))
     return t
 
@@ -291,8 +442,8 @@ def train(cfg: dict | None = None, n_fans: int = FANS_PER_CUTOFF, n_gate: int = 
     if len(tabs) < 3 or gd is None:
         raise SystemExit(f"recs2: {len(tabs)} cutoffs with a table and {'no' if gd is None else 'a'} model for the gate: no ranker this week")
     gT = M[gd][1]; gate_fans = recs.sample_fans(C, gT, person, ("val",), n_gate, "gate", seen)
-    va = table(C, A, gate_fans, M[gd][0], gT, cfg)
-    feats = FEATURES + CG_FEATURES
+    va = table(C, A, gate_fans, M[gd][0], gT, cfg, wide=wide(kind))
+    feats = FEATURES + CG_FEATURES + (SRC_FEATURES if wide(kind) else [])
     new = fit(tabs, feats, grade=["niche"]); base = fit([own(t) for t in tabs], FEATURES)
     r = {"cg": recalls(va, new.predict(va[feats]), C, gT, 100), "base": recalls(own(va), base.predict(own(va)[FEATURES]), C, gT, 100), "blend": recalls(own(va), own(va).blend, C, gT, 100)}
     niche = {"cg": float(recalls(va, new.predict(va[feats]), C, gT, 300, niche=True).mean() * 100)}
@@ -336,13 +487,14 @@ def predict(fans: list | None = None, cfg: dict | None = None) -> dict:
     g = recs.Graph(C, T); have = set(C.fan_id.unique()); ask = [f for f in (fans if fans is not None else [person]) if f in have]
     for f in (fans or []):
         if f not in have: log(f"fan {f}: no purchases in the release, no list")
-    run = None
+    run = S = None
     if mode == "cg":
         try:
             with open(os.path.join(cgd, "pointer.json")) as f: run = json.load(f).get("run")
             if not same_kind(ev, cgd):                        # round 3, a-cg: a ranker is never fed a kind of model it was not fit on
                 log("recs2: the candidate model in use is of another kind than the ranker was fit on"); raise TypeError("kind")
             L = model_lists(cgd, C, ask, T, cfg=cfg); extra = extras(L, thin=True, cg_k=N_CG, thin_k=N_THIN)
+            S = sourced(g, C, *pool(cgd, C, T, g.fans, cfg)) if wide(ev.get("cg_kind", "plain")) else None   # a ranker fit with the five sources is never fed a table without them
         except Exception as e:                                # the model is there and cannot be used: the night goes on without it (AC-14)
             log(f"recs2: the candidate model could not list: {type(e).__name__}: the ranker without it"); mode = "base" if os.path.exists(os.path.join(md, "ranker-base.txt")) else None
             if mode is None: return recs.predict(fans)
@@ -353,7 +505,9 @@ def predict(fans: list | None = None, cfg: dict | None = None) -> dict:
         F = recs.cases(g, C, [fan], A, extra={fan: extra.get(fan, np.zeros(0, np.int64))} if mode == "cg" else None)
         if not len(F): log(f"fan {fan}: no candidates, no list"); return None
         if mode == "cg":
-            F = with_cg(F, model_lists(cgd, C, [fan], T, want={fan: F.album.to_numpy()}, cfg=cfg), missing=True)
+            if S is not None: F = widen(F, g, C, A, S)
+            F = with_cg(F, model_lists(cgd, C, [fan], T, want={fan: F.album.to_numpy()}, cfg=cfg), keep_tops=S is not None, missing=True)
+            if S is not None: F = cut(F)
         elif "src_extra" in F: F = F.drop(columns="src_extra")
         F["score"] = booster.predict(F[feats])
         if not tracks: F = F[F.album > 0]                     # before the cut, so the list stays 200

@@ -16,7 +16,8 @@ COLUMNS = ["fan_id", "item_type", "item_id", "album", "band_id", "label_id", "ge
 # The round's final (ml/research/v2-models/04-candidate-model.md; the card of r1cg/final): two layers over a fan's newest 256
 # purchases, 16,384 uniform negatives a step, the popularity correction at a quarter, 40 epochs, its last step kept.
 FINAL = dict(dim=64, depth=2, heads=4, k=1, parts=("id", "band", "label", "genre"), temperature=0.07, pool="id", max_len=256,
-             batch=1024, uniform=16384, correction=0.25, lr=0.01, warmup=300, epochs=40, clip=1.0)
+             batch=1024, uniform=16384, correction=0.25, lr=0.01, warmup=300, epochs=40, clip=1.0,
+             album_age=True, album_vel="grid", vel_cell_days=7)                 # research 3, b-all: the album's age and week of sales (a-cg `agevel-grid7`)
 KEPT = ("weights.safetensors", "catalog.npz", "health.json")       # what a week's model is, in the bucket (with near.bin, when it is fit to serve); fans.npz is the training step's alone
 RANK_BAND, OVERLAP_FLOOR, ENFORCED = 0.2, 0.3, False                 # the check's bands: estimates until four weeks' own numbers set them (spec 025 AC-4), and then enforced
 
@@ -93,6 +94,16 @@ def kind(folder: str) -> str:
     kind, its gate model's, and the night feeds it only a model of that kind (recs2.one_kind, same_kind; ml/jobs/train.py)."""
     c = config(folder)
     return ",".join(f"{k}={c[k]}" for k in TIMED) if timed(c) else "plain"
+
+
+# Research 3, b-all `cg2+src5` (ml/research/v3-2x/LOG.md): the week's tables and ranker carry five more candidate sources and
+# their columns (recs2.more). The one switch: it decides what the Sunday training makes; the night follows the ranker it has.
+SRC5 = True
+
+
+def ranker_kind(model_kind: str) -> str:
+    """A table's and a ranker's kind: its model's (`kind`), and "+src5" when the training makes them with the five sources."""
+    return model_kind + ("+src5" if SRC5 else "")
 
 
 def prep(release: str, out: str, T: int | None = None, cfg: dict | None = None) -> dict:
@@ -212,6 +223,18 @@ def near(out: str, k: int = 100, block: int = 512, cfg: dict | None = None) -> d
     return {"albums": n, "k": k}
 
 
+def fan_vectors(m, F, T: int, max_len: int):
+    """Each of F's fans (data.Fans) as a unit vector from their purchases before T, a row a fan in F.fans' order: /taste's
+    fans (vectors) and the nearest fans of recs2's `knn` source."""
+    import numpy as np, torch
+    import data as D, run as R
+    from torch.utils.data import DataLoader
+    with torch.no_grad():
+        out = [torch.nn.functional.normalize(m.m.fans(b["ctx"], b["age"])[:, 0], dim=-1).numpy()
+               for b in (DataLoader(R.Serving(F, T, max_len), batch_size=128, shuffle=False, collate_fn=D.collate) if len(F) else ())]
+    return np.concatenate(out) if out else np.zeros((0, 0), np.float32)
+
+
 def vectors(data: str, fans: list, cfg: dict | None = None) -> dict | None:
     """The night's (spec 025 AC-5): <data>/vectors/vectors.db from the model in <data>/cg and tonight's release. A vector for
     every album and stand-alone track the catalogue knows; for one first sold since, from its band, label and genre where
@@ -249,10 +272,8 @@ def vectors(data: str, fans: list, cfg: dict | None = None) -> dict | None:
             v = (v / n.clamp(min=1e-12)[:, None]).numpy()
             db.executemany("insert into album values (?, ?)", [(int(later.albums[int(i) - 1]), blob(x)) for i, x, k in zip(r.tolist(), v, ok) if k]); albums += int(ok.sum())
         F = D.Fans(Cs, later, fans=[int(f) for f in fans])
-        at = 0
-        for b in (DataLoader(R.Serving(F, T, full["max_len"]), batch_size=128, shuffle=False, collate_fn=D.collate) if len(F) else ()):
-            u = torch.nn.functional.normalize(m.m.fans(b["ctx"], b["age"])[:, 0], dim=-1).numpy()
-            db.executemany("insert into fan values (?, ?)", [(int(F.fans[at + j]), blob(x)) for j, x in enumerate(u)]); at += len(u); n_fans += len(u)
+        u = fan_vectors(m, F, T, full["max_len"])
+        db.executemany("insert into fan values (?, ?)", [(int(f), blob(x)) for f, x in zip(F.fans, u)]); n_fans = len(u)
     near = os.path.join(cgd, "near.bin")                       # slice 2: each album's nearest, one row an album; none before the first week that makes them
     if os.path.exists(near):
         a = np.fromfile(near, dtype="<i8").reshape(-1, 101)

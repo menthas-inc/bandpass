@@ -133,7 +133,7 @@ night's `vectors` step copies it into the file's `near` table. Tests: `ml/jobs/t
 ## 3b · The album's time in the candidate model (research 3, a-cg `agevel-grid7`)
 
 - [ ] **3b.1 · Built 2026-12-09, not deployed.** FINAL gains `album_age`, `album_vel="grid"`, `vel_cell_days=7` (its own
-  line in `ml/jobs/cg.py`, **held back** until research 3's stage B is scored: without it nothing changes). Prep keeps each album's first sale and sales before the cutoff (`times.npz`); the weights carry
+  line in `ml/jobs/cg.py`, turned on 2026-12-11 with `SRC5`, after stage B). Prep keeps each album's first sale and sales before the cutoff (`times.npz`); the weights carry
   the config that trained them (safetensors metadata) and every loader builds from it, a file without one as the untimed
   FINAL; lists and `/taste`'s album vectors read the album's age and week of sales on the list's day, `near` the parts alone.
   A model's kind (`cg.kind`) is in its dated pointer, each table's account and the ranker's `eval.json`: a ranker is fit on
@@ -141,6 +141,38 @@ night's `vectors` step copies it into the file's `near` table. Tests: `ml/jobs/t
   kind (the base ranker instead). Tests: `ml/jobs/test_cg.py` (17), `test_train.py` (15), `ml/local/test_recs2.py` (10),
   `ml/cg/test_fit.py`, each new test seen red first. Open: the switch-over (dated models of the new kind for the five
   cutoffs and the gate, their tables, a ranker gated) and its read, the person's call.
+- [ ] **3b.2 · Built 2026-12-11, not deployed: five more sources for the ranker (research 3, b-all `cg2+src5`).** `recs2.py`
+  `sourced`, `more`, `widen`, `cut` (the research's `rank/more.py` and `train/app.py ar_table`, its walk folded into
+  `recs.Graph.walk`'s new edge arguments, `take` moved here from `rank.py`): `wdecay`, `wr180`, `wr365`, `knn` (the 200 nearest
+  graph fans by the model's fan vectors, `cg.fan_vectors`, in blocks of 64 asking fans), `cart`; their top 300 join the table
+  after the night's candidates and the model's 600 and 300; the added rows get their own `recs.cases` call; the model's rank on
+  the old rows stays theirs; `take` at the night's lengths; no re-rank. The ranker gains `wr180 wr365 knn cart` and the five
+  `src_*` (the arm as fitted). One switch, `cg.SRC5`: a table's and a ranker's kind gains `+src5` (`cg.ranker_kind`), the
+  runner sets aside kept tables without it, and the night feeds a ranker its own kind whatever the switch says. FINAL's three
+  keys and `SRC5 = True` are one edit in `ml/jobs/cg.py`, on since 2026-12-11. Tests, each seen red: `test_recs2.py` (the cut at T per
+  source; the week and night with the switch), `test_cg.py`, `test_train.py`; the parity test is `rank/test_more.py`.
+  Not measured: the night's added time and memory at the real fan count.
+
+  **The switch-over, both changes together** (FINAL's keys and the sources; the ranker can only be fit on the new kind's
+  tables, so every dated model and table of the old kind is stale at deploy: the six days' models and the five kept tables).
+  1. Merge, then `JOBS_RECS=2 JOBS_TRACKS=1 modal deploy ml/jobs/app.py`. Nights until Saturday: unchanged (the plain
+     model and the ranker fit on it).
+  2. Saturday 08:00 EST, on its clock: the week's model of the new kind and up to two dated ones (the gate's and the newest
+     cutoff's); about three T4 hours. `models/cg.json` moves to it, so **Sunday's 04:00 night serves the base ranker** (the
+     ranker in service is of the old kind and is not fed it).
+  3. When it has ended: `modal run ml/jobs/app.py --job dates`, then `modal run ml/jobs/app.py --job cg --as-of d1,d2,d3,d4`
+     with the four older `anchors` it prints (three containers at a time, about an hour each: about two hours).
+  4. Sunday 06:30 EST, on its clock: the refit makes all five tables and the gate's again (the old ones are set aside),
+     fits on the widened rows (b-all: 116 million rows a fit against 83), and gates against the ranker in service scored on
+     the same rows. Estimate, not measured: 6 to 8 hours (the first training was 4 h 32 min for five narrower tables) inside the
+     10-hour limit. Read it on `/night` and in `eval.json`: `cg_kind` ends in `+src5`, `features` end in the five `src_*`.
+  5. Monday 04:00 EST: the new ranker with the new model, if the gate replaced. If it kept the old one, the base ranker
+     serves until a Sunday replaces it.
+  Spend, from 2026-12-03's measured $9.40 for seven T4 trainings and a first ranker training: about $10 to $15 in all.
+  **The way back:** `JOBS_RANKER=base` at a deploy serves the base ranker at once. To undo both, revert the held-back edit
+  and deploy; point `models/cg.json` and `models/current.json` back at the previous week's runs (the sweep keeps both for
+  80 days); the next Sunday remakes plain tables. With only the sources turned off (`SRC5 = False`), the ranker in service
+  keeps its sources until a Sunday fits one without them.
 
 ## 4 · Tracks in the list (AC-18 to AC-20)
 

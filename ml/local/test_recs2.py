@@ -74,6 +74,30 @@ class Pure(unittest.TestCase):
         self.assertEqual(R2.assign(["2026-08-16"], {}, {"2026-08-09": ms("2026-08-09")}), [None]); self.assertEqual(R2.assign(["2026-09-21"], kept, {}), [None])
 
 
+    def test_the_five_sources_read_no_purchase_from_T_on(self):
+        # Research 3, b-all: a purchase planted after T changes no source's score or list; the same one before T does (so the plant reaches it).
+        T, H = 300 * DAY, 3_600_000; rng = np.random.default_rng(3)
+        C0 = pd.DataFrame([(f, int(a), float(a % 60), T + int(d) * DAY) for f in range(1, 91) for a, d in zip(rng.choice(np.arange(1, 421), 40, replace=False), rng.integers(-200, 0, 40))],
+                          columns=["fan_id", "album", "band_id", "t"]).assign(label_id=np.nan).sort_values("t", kind="stable").reset_index(drop=True)
+        U = rng.normal(size=(91, 8)).astype(np.float32); U /= np.linalg.norm(U, axis=1, keepdims=True); ui = pd.Index(np.arange(1, 92))
+        def run(C):
+            g = recs.Graph(C, T); M, new = R2.more(g, R2.sourced(g, C, U, ui), [1, 2, 3], {f: g.ents[:5] for f in (1, 2, 3)})
+            return M.set_index(["fan", "album"]).sort_index(), {f: sorted(v) for f, v in new.items()}
+        plant = lambda C, rows: pd.concat([C, pd.DataFrame(rows, columns=["fan_id", "album", "t"]).assign(band_id=lambda d: (d.album % 60).astype(float), label_id=np.nan)[C.columns]], ignore_index=True).sort_values("t", kind="stable").reset_index(drop=True)
+        mine, held = set(C0.album[C0.fan_id == 1]), C0.album.value_counts()
+        u = int(C0[C0.album.isin(mine) & (C0.fan_id != 1)].fan_id.iloc[0]); theirs = set(C0.album[C0.fan_id == u])
+        z = int(next(a for a in held.index[held >= 2] if a not in mine and a not in theirs))
+        seed = int(C0[C0.fan_id == 1].album.iloc[-1])                                  # fan 1's newest purchase: a cart seed
+        Cs = plant(C0, [(u, seed, T - H)]) if seed not in theirs else C0                 # u's newest cart opens an hour before T with it
+        for name, cols, C, after, before in (("wdecay", ["src_wdecay"], C0, [(1, z, T + DAY)], [(1, z, T - DAY)]),
+                                             ("wr", ["wr180", "wr365", "src_wr180", "src_wr365"], C0, [(u, z, T + DAY)], [(u, z, T - DAY)]),
+                                             ("knn", ["knn", "src_knn"], C0, [(u, z, T + DAY)], [(u, z, T - DAY)]),
+                                             ("cart", ["cart", "src_cart"], Cs, [(u, z, T + H)], [(u, z, T - 2 * H)])):
+            (b, bn), (a, an), (m, _) = run(C), run(plant(C, after)), run(plant(C, before))
+            self.assertTrue(a[cols].equals(b[cols]) and an == bn, f"{name}: a purchase after T reached it")
+            self.assertFalse(m[cols].reindex(b.index).fillna(-1).equals(b[cols].fillna(-1)) and len(m) == len(b), f"{name}: the plant before T must move it")
+
+
 class Week(unittest.TestCase):
     """One world and its models for the class: a model as of each day the plan names."""
     @classmethod
@@ -119,7 +143,7 @@ class Week(unittest.TestCase):
         self.assertEqual(R2.table_next(TINY, n_fans=60), 0, "none to make: none made")
         self.assertEqual(sorted(os.listdir(md)), ["eval.json", "ranker-base.txt", "ranker.txt"]); self.assertEqual(json.loads((md / "eval.json").read_text()), ev)
         self.assertEqual((ev["serve"], ev["gate"], ev["cutoffs"], ev["cutoff"]), ("cg", {"replace": True, "why": "nothing in service to compare with", "served": None}, self.plan["anchors"][-3:], self.plan["gate"]))
-        self.assertEqual(ev["features"][-4:], R2.CG_FEATURES); self.assertEqual(ev["features_base"], recs.FEATURES); self.assertEqual(set(ev["recall100"]), {"cg", "base", "blend", "model"}); self.assertIn("cg", ev["niche300"])
+        self.assertEqual(ev["features"], recs.FEATURES + R2.CG_FEATURES + (R2.SRC_FEATURES if cg.SRC5 else [])); self.assertEqual(ev["features_base"], recs.FEATURES); self.assertEqual(set(ev["recall100"]), {"cg", "base", "blend", "model"}); self.assertIn("cg", ev["niche300"])
         tabs = sorted(os.listdir(self.data / "recs/tables")); self.assertEqual(tabs, sorted(f"{d}.{x}" for d in self.plan["anchors"][-3:] for x in ("fans.json", "parquet")))
         at = {f: os.path.getmtime(self.data / "recs/tables" / f) for f in tabs}
         # The week after: the tables are read, not made again, and the new ranker is set against the one in service on the same rows.
@@ -169,6 +193,32 @@ class Week(unittest.TestCase):
         for i in lone: self.assertEqual((i["title"], i["artist"], i["art_id"], i["band_id"]), (f"details {i['track_id']}", f"band of {i['track_id']}", i["track_id"] + 1, 90 + (i["track_id"] // 10) % 2))
         self.assertTrue(all(("album_id" in i) != (i.get("track_id") in ids) for i in items), "an item is an album or a lone track, never both")
         R2.predict([2], TINY); self.assertTrue(all("album_id" in i for i in json.loads((self.data / "recs/2.json").read_text())["items"]), "unasked, none")
+
+    def test_6_with_the_five_sources_on_the_week_makes_its_tables_and_ranker_with_them_and_the_night_feeds_each_ranker_its_own(self):
+        # Research 3, b-all `cg2+src5`. The switch decides what the week makes; the night follows the ranker it has.
+        if not (self.data / "recs/model/ranker.txt").exists(): R2.train(TINY, n_fans=60, n_gate=40)
+        cgd = self.data / "cg"; shutil.copytree(self.data / "cg-at" / self.plan["gate"], cgd, dirs_exist_ok=True)
+        widened, real = [], R2.widen; R2.widen = lambda *a, **k: widened.append(1) or real(*a, **k)
+        lists = R2.N_CG, R2.N_THIN; R2.N_CG, R2.N_THIN = 10, 5; self.addCleanup(setattr, R2, "N_CG", lists[0]); self.addCleanup(setattr, R2, "N_THIN", lists[1])   # the model's 600 would be this world's whole catalogue: nothing left to add
+        was = cg.SRC5; cg.SRC5 = True
+        try:
+            ev0 = json.loads((self.data / "recs/model/eval.json").read_text())
+            if not R2.wide(ev0["cg_kind"]):                                                # a ranker fit without them, the switch on: served as it was, on the table it knows
+                R2.predict([2], TINY); self.assertEqual((json.loads((self.data / "recs/2.json").read_text())["served"], widened), ("cg", []))
+            else: shutil.rmtree(self.data / "recs/tables")                               # made with the model's 600 by the tests before: made again with the short lists
+            ev = R2.train(TINY, n_fans=60, n_gate=40)
+        finally: cg.SRC5 = was
+        self.assertTrue(R2.wide(ev["cg_kind"])); self.assertEqual(ev["features"], recs.FEATURES + R2.CG_FEATURES + R2.SRC_FEATURES)
+        for d in ev["cutoffs"]:
+            t = pd.read_parquet(self.data / f"recs/tables/{d}.parquet"); self.assertTrue(R2.wide(json.loads((self.data / f"recs/tables/{d}.fans.json").read_text())["kind"]), "a table without the sources is made again")
+            self.assertTrue(set(R2.SRC_FEATURES) <= set(t.columns) and "cg_top" not in t and "old" not in t); self.assertFalse(t.duplicated(["fan", "album"]).any())
+            only = (t[["src_walk", "src_ease", "src_new", "src_cg", "src_thin"]].sum(axis=1) == 0)
+            self.assertTrue((t[R2.SRC_FLAGS].sum(axis=1)[only] > 0).all() and only.any(), "a row no other source names is one of the five's, and there are such rows")
+        widened.clear(); cg.SRC5 = False
+        try: R2.predict([2, 3], TINY)
+        finally: cg.SRC5 = was; R2.widen = real
+        L = json.loads((self.data / "recs/2.json").read_text()); self.assertEqual(L["served"], "cg"); self.assertTrue(0 < len(L["items"]) <= 200)
+        self.assertEqual(len(widened), 2, "the switch off, a ranker fit with the sources is still fed them, a fan at a time")
 
 
 if __name__ == "__main__":

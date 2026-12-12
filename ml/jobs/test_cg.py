@@ -207,17 +207,26 @@ class Timed(unittest.TestCase):
         self.assertEqual((cg.kind(str(plain)), cg.kind(str(self.out))), ("plain", timed))
         out = self.t / "recs"; (out / "tables").mkdir(parents=True); was = recs.OUT; recs.OUT = str(out); self.addCleanup(setattr, recs, "OUT", was)
         ms = lambda d: int(pd.Timestamp(d, tz="UTC").timestamp() * 1000)
-        for day, k in (("2026-07-12", None), ("2026-08-09", timed), ("2026-09-06", "plain")):      # a table kept before kinds were written is plain
+        rk = cg.ranker_kind                                                                           # the tables' kind: the model's, and the sources when cg.SRC5 is on
+        for day, k in (("2026-07-12", None), ("2026-08-09", rk(timed)), ("2026-09-06", rk("plain"))):      # a table kept before kinds were written is plain
             pd.DataFrame({"T": [ms(day)]}).to_parquet(out / "tables" / f"{day}.parquet"); (out / "tables" / f"{day}.fans.json").write_text(json.dumps({} if k is None else {"kind": k}))
         M = {"2026-07-13": (str(plain), ms("2026-07-13")), "2026-09-05": (str(self.out), ms("2026-09-05")), "2026-10-25": (str(self.out), ms("2026-10-25"))}
         p = {"gate": "2026-10-25", "anchors": ["2026-07-12", "2026-08-09", "2026-09-06"]}
         kind, M2 = recs2.one_kind(p, M); kept, each = recs2._days(p, M2, kind)
-        self.assertEqual((kind, sorted(M2), sorted(kept)), (timed, ["2026-09-05", "2026-10-25"], ["2026-08-09"]))
+        self.assertEqual((kind, sorted(M2), sorted(kept)), (rk(timed), ["2026-09-05", "2026-10-25"], ["2026-08-09"]))
         self.assertEqual(each, [("2026-07-12", None), ("2026-08-09", "2026-08-09"), ("2026-09-06", "2026-09-05")], "a table or a model of another kind is no cutoff's")
-        self.assertEqual((recs2.one_kind({"gate": "2026-10-25"}, {})[0]), "plain", "no gate model: the kind every model was before")
+        self.assertEqual((recs2.one_kind({"gate": "2026-10-25"}, {})[0]), rk("plain"), "no gate model: the kind every model was before")
         # The night lists through the model only with a ranker fit on its kind; one fit on another kind is not fed it.
         self.assertTrue(recs2.same_kind({"cg_kind": timed}, str(self.out))); self.assertTrue(recs2.same_kind({}, str(plain)))
         self.assertFalse(recs2.same_kind({}, str(self.out))); self.assertFalse(recs2.same_kind({"cg_kind": timed}, str(plain)))
+        # Research 3, b-all: the five sources are in a table's and a ranker's kind; the switch decides what is made, the ranker what it is fed.
+        for on in (True, False):
+            was = cg.SRC5; cg.SRC5 = on
+            try: kind, M2 = recs2.one_kind(p, M); kept, _ = recs2._days(p, M2, kind)
+            finally: cg.SRC5 = was
+            self.assertEqual((kind, recs2.wide(kind), sorted(kept)), (timed + "+src5" if on else timed, on, ["2026-08-09"] if on == cg.SRC5 else []), "the table was written as the switch stands; a table without the sources is set aside when they are on, and one with them when they are off")
+        self.assertTrue(recs2.same_kind({"cg_kind": timed + "+src5"}, str(self.out))); self.assertFalse(recs2.same_kind({"cg_kind": "plain+src5"}, str(self.out)))
+        self.assertTrue(recs2.wide(timed + "+src5")); self.assertFalse(recs2.wide(timed))
 
 
 class Weekly(unittest.TestCase):
