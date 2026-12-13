@@ -125,7 +125,7 @@ test("the actions are pause, resume and the speed knobs; anything else is refuse
   assert.ok(crawl.rate.pausedUntil > 0);
   assert.equal((await act({ action: "resume" }, { Origin: base })).status, 200);
   assert.equal(crawl.rate.pausedUntil, 0);
-  for (const body of [{ action: "set", ms: 250 }, {}, { action: "drop" }]) assert.equal((await act(body)).status, 400, JSON.stringify(body));
+  for (const body of [{ action: "set", ms: 250 }, { action: "set", ms: 31_000 }, { action: "set" }, { action: "auto" }, {}, { action: "drop" }]) assert.equal((await act(body)).status, 400, JSON.stringify(body));
   assert.equal(crawl.rate.intervalMs, 1_000);   // the refused ones never touched the pace
   // The knobs: slower, faster, and back to a call a second, which a ceiling holds until it is cleared.
   assert.deepEqual(await (await act({ action: "slower" })).json(), { ok: true, intervalMs: 1_250 });
@@ -138,6 +138,22 @@ test("the actions are pause, resume and the speed knobs; anything else is refuse
   assert.equal((await (await act({ action: "reset" })).json()).intervalMs, 1_000);
   assert.equal((await act({ action: "faster" }, { Origin: "https://evil.example" })).status, 403);
   assert.equal(crawl.rate.intervalMs, 1_000);
+});
+
+test("an exact speed, and auto-adjust off lets the hand pass a failure's ceiling down to a call a second", async (t) => {
+  const { call, signIn, crawl } = await serve(t);
+  const { cookie } = await signIn();
+  const act = (body) => call("POST", "/ops/api/crawl", { cookie, body });
+  assert.deepEqual(await (await act({ action: "set", ms: 2_500 })).json(), { ok: true, intervalMs: 2_500 });
+  crawl.rate.ceilingMs = 5_000;
+  assert.equal((await (await act({ action: "set", ms: 2_500 })).json()).intervalMs, 5_000);   // auto on: the ceiling holds
+  assert.equal((await act({ action: "auto", on: false })).status, 200);
+  assert.equal(crawl.rate.auto, false);
+  assert.equal((await (await act({ action: "set", ms: 2_500 })).json()).intervalMs, 2_500);
+  assert.equal((await (await act({ action: "set", ms: 1_000 })).json()).intervalMs, 1_000);
+  assert.equal(crawl.state().rate.auto, false); assert.equal(crawl.state().rate.floorMs, 1_000);
+  assert.equal((await act({ action: "auto", on: true })).status, 200);
+  assert.equal(crawl.rate.auto, true); assert.equal(crawl.rate.intervalMs, 5_000);   // the ceiling is back
 });
 
 test("signing out clears the cookie, and only the one signed in, from this site, can do it", async (t) => {

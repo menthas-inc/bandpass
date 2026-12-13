@@ -23,7 +23,7 @@ import { Atlas } from "./scenes.mjs";
 import { MAX_RESULT, openCrawl } from "./crawl.mjs";
 import { HEADERS as OPS_HEADERS, Ops, file as opsFile } from "./ops.mjs";
 
-const OPS_ACTIONS = ["pause", "resume", "faster", "slower", "reset", "reset_ceiling"];
+const OPS_ACTIONS = ["pause", "resume", "faster", "slower", "reset", "reset_ceiling", "set", "auto"];
 const MAX_LIKE = 64 * 1024;
 const LIKES_A_MINUTE = 30;        // per fan (spec 020 AC-7a)
 const SUPPLIED_A_DAY = 100;       // per fan, of requests that supply buyers
@@ -153,7 +153,10 @@ const OPS_ROUTES = [
   { method: "POST", path: "/ops/api/crawl", limit: 1_024, run: (ctx, body, note, ___, req) => {
     signedIn(ctx, req); sameSite(req);
     if (!OPS_ACTIONS.includes(body?.action)) throw new HttpError(400, "action");
-    const out = crawlOf(ctx).rateAct({ action: body.action });
+    // An exact speed is a call every 1 to 30 s (the ramp's floor to the backoff's end); auto takes a boolean.
+    if (body.action === "set" && !(Number.isFinite(body.ms) && body.ms >= 1_000 && body.ms <= 30_000)) throw new HttpError(400, "ms");
+    if (body.action === "auto" && typeof body.on !== "boolean") throw new HttpError(400, "on");
+    const out = crawlOf(ctx).rateAct({ action: body.action, ms: body.ms, on: body.on });
     note(`action=${body.action}`);
     return opsJson({ ok: true, ...out });
   } },

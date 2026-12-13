@@ -32,9 +32,11 @@ export class RateController {
     this.recent = o.recent ?? [];
     this.okTimes = o.okTimes ?? [];
     this.events = o.events ?? [];
+    /** Off (the person's call, 2026-12-13): the speed is the hand's alone; trouble still pauses, but neither slows it nor sets a ceiling. */
+    this.auto = o.auto ?? true;
   }
   static from(json) { return new RateController(json); }
-  toJSON() { const { intervalMs, floorMs, stepMs, stepFactor, pauseMs, ceilingMs, pausedUntil, lastCallAt, lastStepAt, callsSinceStep, baselineMs, recent, okTimes } = this; return { intervalMs, floorMs, stepMs, stepFactor, pauseMs, ceilingMs, pausedUntil, lastCallAt, lastStepAt, callsSinceStep, baselineMs, recent, okTimes, events: this.events.slice(-50) }; }
+  toJSON() { const { auto, intervalMs, floorMs, stepMs, stepFactor, pauseMs, ceilingMs, pausedUntil, lastCallAt, lastStepAt, callsSinceStep, baselineMs, recent, okTimes } = this; return { auto, intervalMs, floorMs, stepMs, stepFactor, pauseMs, ceilingMs, pausedUntil, lastCallAt, lastStepAt, callsSinceStep, baselineMs, recent, okTimes, events: this.events.slice(-50) }; }
 
   paused(now) { return now < this.pausedUntil; }
   /** Milliseconds until the next call may start. */
@@ -55,7 +57,7 @@ export class RateController {
   }
   trouble(reason, now, retryAfterMs = 0) {
     const failing = this.intervalMs;
-    if (reason !== "network") {
+    if (reason !== "network" && this.auto) {
       this.ceilingMs = Math.min(MAX_CEILING_MS, Math.max(this.ceilingMs ?? 0, failing / 0.8));
       this.intervalMs = Math.min(MAX_INTERVAL_MS, Math.max(this.intervalMs * 2, this.ceilingMs));
     }
@@ -65,7 +67,7 @@ export class RateController {
   }
   /** The ramp: fifteen quiet minutes with at least ten calls make it faster, never past the floor or the ceiling. */
   tick(now) {
-    if (this.paused(now) || this.lastStepAt === null || now - this.lastStepAt < this.stepMs || this.callsSinceStep < 10) return;
+    if (!this.auto || this.paused(now) || this.lastStepAt === null || now - this.lastStepAt < this.stepMs || this.callsSinceStep < 10) return;
     const next = Math.max(this.intervalMs * this.stepFactor, this.floorMs, this.rampFloorMs, this.ceilingMs ?? 0);
     this.lastStepAt = now; this.callsSinceStep = 0;
     if (next < this.intervalMs) { this.events.push({ at: now, type: "ramp", from: this.intervalMs, intervalMs: next }); this.intervalMs = next; }
@@ -77,5 +79,6 @@ export class RateController {
   slower(now) { this.set(this.intervalMs * 1.25, now); }
   pause(now, ms = 60 * MIN) { this.pausedUntil = now + ms; this.events.push({ at: now, type: "paused", until: this.pausedUntil }); }
   resume(now) { this.pausedUntil = 0; this.lastStepAt = now; this.events.push({ at: now, type: "resumed" }); }
+  setAuto(on, now) { this.auto = on; this.lastStepAt = now; this.callsSinceStep = 0; this.events.push({ at: now, type: on ? "auto-on" : "auto-off" }); }
   resetCeiling(now) { this.ceilingMs = null; this.events.push({ at: now, type: "ceiling-reset" }); }
 }

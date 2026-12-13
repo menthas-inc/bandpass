@@ -13,6 +13,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-12-13 · /ops: an exact crawl speed and an auto-adjust switch
+**Surface:** Operator's page (`/ops`, the crawl block)
+**Was:** Slower, Faster and Reset only; the ramp and a failure's ceiling (5 s) always decided the pace.
+**Is:** A seconds field (1 to 30) with Set, and Turn auto-adjust off/on. Off: no ramp, and trouble still pauses but neither slows the crawl nor sets a ceiling, so the hand can go down to a call a second. The pace table says Auto-adjust on or off.
+**Why:** The person, 2026-12-13: 5 s is too slow, 1 s too fast, they want something in between and auto-adjust off.
+**Design system impact:** none.
+
 ### 2026-12-07 · Room for the mini player only while it is drawn; Reset turns the scenes off
 **Surface:** Android app (the feed's Sort and filter sheet, every list page's bottom room, the lists' filter sheets)
 **Was:** Rebuild feed and every list's last row kept clear of the mini player even with nothing playing; Reset left Your scenes on.

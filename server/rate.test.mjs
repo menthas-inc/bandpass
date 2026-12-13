@@ -122,3 +122,17 @@ test("the ramp stops at 1 s (the person's call, 2026-10-19; 0.6 s on 2026-10-18)
   work(r, 32 * MIN, 48 * MIN, 1_000);
   assert.equal(r.intervalMs, 400);
 });
+
+test("auto-adjust off: the ramp holds the speed, trouble pauses but neither slows it nor sets a ceiling; the switch survives a restart", () => {
+  const r = new RateController({ intervalMs: 2_500 });
+  r.setAuto(false, 0); assert.equal(r.auto, false);
+  work(r, 0, 32 * MIN, 2_500);
+  assert.equal(r.intervalMs, 2_500);
+  r.record({ outcome: "challenge", ms: 1 }, 32 * MIN);
+  assert.ok(r.paused(32 * MIN + 1));
+  assert.equal(r.intervalMs, 2_500); assert.equal(r.ceilingMs, null);
+  const again = RateController.from(JSON.parse(JSON.stringify(r.toJSON())));
+  assert.equal(again.auto, false);
+  r.setAuto(true, 40 * MIN); r.resume(40 * MIN); work(r, 40 * MIN, 56 * MIN, 2_500);
+  assert.ok(r.intervalMs < 2_500);
+});

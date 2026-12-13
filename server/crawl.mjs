@@ -100,12 +100,12 @@ export class Crawl {
   }
   rateAct(b) {
     const now = this.now(); const r = this.rate; const a = b?.action;
-    if (a === "reset") r.set(1_000, now); else if (a === "faster") r.faster(now); else if (a === "slower") r.slower(now); else if (a === "set") r.set(Number(b.ms), now);
+    if (a === "reset") r.set(1_000, now); else if (a === "auto" && typeof b.on === "boolean") r.setAuto(b.on, now); else if (a === "faster") r.faster(now); else if (a === "slower") r.slower(now); else if (a === "set") r.set(Number(b.ms), now);
     else if (a === "pause") r.pause(now, Math.min(Number(b.ms) || HOUR, 24 * HOUR)); else if (a === "resume") r.resume(now); else if (a === "reset_ceiling") r.resetCeiling(now);
     else bad("action");
     // On the Mac the slider went down to four calls a second, by a hand on the machine itself. Over the network, where a key
     // is all it takes, the hand stops where the ramp does (a call a second) and at a ceiling a failure set.
-    const least = Math.max(r.rampFloorMs, r.ceilingMs ?? 0);
+    const least = Math.max(r.rampFloorMs, r.auto ? r.ceilingMs ?? 0 : 0);
     if (r.intervalMs < least) r.set(least, now);
     this.saveRate(); return { intervalMs: r.intervalMs };
   }
@@ -131,7 +131,7 @@ export class Crawl {
         noAnswerHour: count("select count(*) n from jobs where state = 'failed' and error = 'no answer' and done_at > ?", now - HOUR) },
       planner: { up: this.planner.child !== null, rssMb: this.planner.rssMb, restartsToday: pr.day === day(now) ? pr.n : 0 },
       // `floorMs`: the least a hand on the page can set from here (rateAct), which is where its slider ends.
-      rate: { intervalMs: rate.intervalMs, floorMs: Math.max(rate.rampFloorMs, rate.ceilingMs ?? 0), ceilingMs: rate.ceilingMs, pausedUntil: rate.pausedUntil > now ? rate.pausedUntil : null, nextRampAt: rate.lastStepAt === null ? null : rate.lastStepAt + rate.stepMs, callsLastMinute: count("select count(*) n from calls where at > ?", now - MIN) },
+      rate: { auto: rate.auto, intervalMs: rate.intervalMs, floorMs: Math.max(rate.rampFloorMs, rate.auto ? rate.ceilingMs ?? 0 : 0), ceilingMs: rate.ceilingMs, pausedUntil: rate.pausedUntil > now ? rate.pausedUntil : null, nextRampAt: rate.lastStepAt === null ? null : rate.lastStepAt + rate.stepMs, callsLastMinute: count("select count(*) n from calls where at > ?", now - MIN) },
       health: { calls15m: total, troubleRate: total ? trouble / total : 0, p50ms: p50, byOutcome: Object.fromEntries(recent.map((r) => [r.outcome, r.n])) },
       queue: {
         queued: count("select count(*) n from jobs where state = 'queued'"), running: count("select count(*) n from jobs where state = 'running'"),

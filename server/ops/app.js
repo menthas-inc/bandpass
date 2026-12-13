@@ -84,6 +84,7 @@ const VARIANT = { model: "Ranker", cg: "Ranker with the candidate model", served
 const EVENT = {
   trouble: (e) => `Trouble (${e.reason}): paused, then a call every ${(e.intervalMs / 1000).toFixed(2)} s`, ramp: (e) => `Faster: a call every ${(e.intervalMs / 1000).toFixed(2)} s`,
   manual: (e) => `Set by hand: a call every ${(e.intervalMs / 1000).toFixed(2)} s`, paused: () => "Paused by hand", resumed: () => "Resumed by hand", "ceiling-reset": () => "Ceiling cleared by hand",
+  "auto-off": () => "Auto-adjust turned off by hand", "auto-on": () => "Auto-adjust turned on by hand",
   dirty: () => "An answer was refused: a stream address was left in it",
 };
 
@@ -179,26 +180,31 @@ function crawl(s, reload) {
   const r = c.rate; const paused = Boolean(r.pausedUntil);
   const left = el("div", {});
   left.append(el("div", { class: "readout" }, el("b", { text: n(r.callsLastMinute) }), el("span", { text: "calls a minute" })),
-    el("p", { class: "sub", text: paused ? `Paused for ${until(r.pausedUntil, now)} more (until ${clock(r.pausedUntil)}). It resumes at a call every ${(r.intervalMs / 1000).toFixed(2)} s.` : `A call every ${(r.intervalMs / 1000).toFixed(2)} s.${r.nextRampAt && r.nextRampAt > now ? ` Faster in ${until(r.nextRampAt, now)} if all stays quiet.` : ""}` }));
+    el("p", { class: "sub", text: paused ? `Paused for ${until(r.pausedUntil, now)} more (until ${clock(r.pausedUntil)}). It resumes at a call every ${(r.intervalMs / 1000).toFixed(2)} s.` : `A call every ${(r.intervalMs / 1000).toFixed(2)} s.${r.auto === false ? " Auto-adjust is off: the speed stays where it is set." : r.nextRampAt && r.nextRampAt > now ? ` Faster in ${until(r.nextRampAt, now)} if all stays quiet.` : ""}` }));
   const mins = new Map((c.perMinute ?? []).map((m) => [m.m, m])); const m0 = Math.floor(now / 60000) - 59;
   left.append(bars(Array.from({ length: 60 }, (_, i) => { const m = mins.get(m0 + i) ?? { ok: 0, bad: 0 }; return { v: m.ok, over: m.bad, label: clock((m0 + i) * 60000), tip: `${clock((m0 + i) * 60000)}\n${n(m.ok)} answered${m.bad ? ` · ${n(m.bad)} trouble` : ""}` }; }),
     { caption: "Calls a minute, the last hour. Ochre is trouble: challenges, 429s and errors.", key: "minutes", fmt: (v) => `${Math.round(v)}` }));
   const note = el("span", { class: "sub", text: paused ? "" : "Pauses for an hour, or until resumed." });
-  const act = (label, action, doing, primary) => {
+  const act = (label, action, doing, primary, extra = () => ({})) => {
     const b = el("button", { type: "button", ...(primary ? { class: "primary" } : {}), text: label }); b.disabled = busy;
     b.addEventListener("click", async () => {
       busy = true; b.disabled = true; note.textContent = doing;
-      try { const res = await fetch("/ops/api/crawl", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) }); if (res.status === 401) return location.replace("/ops/login"); if (!res.ok) note.textContent = "The server refused."; }
+      try { const res = await fetch("/ops/api/crawl", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, ...extra() }) }); if (res.status === 401) return location.replace("/ops/login"); if (!res.ok) note.textContent = "The server refused."; }
       catch { note.textContent = "The server did not answer."; }
       busy = false; await reload();
     });
     return b;
   };
   left.append(el("div", { class: "act" }, act(paused ? "Resume the crawl" : "Pause the crawl", paused ? "resume" : "pause", paused ? "Resuming…" : "Pausing…", true), note));
-  // The speed knobs: a hand stops at a call a second, and at the ceiling a failure set until it is cleared.
+  // The speed knobs: a hand stops at a call a second, and, while auto-adjust is on, at the ceiling a failure set until it is cleared.
   left.append(el("div", { class: "act" }, act("Slower", "slower", "Slowing…"), act("Faster", "faster", "Speeding up…"), act("Reset to 1 a second", "reset", "Resetting…"),
     ...(r.ceilingMs ? [act("Clear the ceiling", "reset_ceiling", "Clearing…")] : [])));
-  if (r.ceilingMs) left.append(el("p", { class: "sub", text: `Never faster than a call every ${(r.ceilingMs / 1000).toFixed(2)} s since trouble, by hand or by the ramp, until the ceiling is cleared.` }));
+  const secs = el("input", { type: "number", min: "1", max: "30", step: "0.1", value: (r.intervalMs / 1000).toFixed(1), "aria-label": "Seconds between calls" });
+  left.append(el("div", { class: "act" }, el("label", { class: "sub", text: "A call every" }), secs, el("span", { class: "sub", text: "s" }),
+    act("Set", "set", "Setting…", false, () => ({ ms: Math.round(Number(secs.value) * 1000) })),
+    act(r.auto === false ? "Turn auto-adjust on" : "Turn auto-adjust off", "auto", "Switching…", false, () => ({ on: r.auto === false }))));
+  if (r.auto === false) left.append(el("p", { class: "sub", text: "Auto-adjust is off: no ramp, and trouble pauses the crawl without slowing it or setting a ceiling." }));
+  if (r.ceilingMs && r.auto !== false) left.append(el("p", { class: "sub", text: `Never faster than a call every ${(r.ceilingMs / 1000).toFixed(2)} s since trouble, by hand or by the ramp, until the ceiling is cleared.` }));
   const h = c.health; left.append(el("p", { class: "sub", text: h.calls15m ? `${Math.round(h.troubleRate * 100)}% trouble in the last ${n(h.calls15m)} calls; a typical answer takes ${n(h.p50ms)} ms.` : "No calls in the last 15 minutes." }));
   const ev = (c.events ?? []).slice(0, 5);
   left.append(el("h3", { text: "Last events" }), ev.length ? el("ul", { class: "events" }, ev.map((e) => el("li", {}, el("time", { text: `${date(e.at)} ${clock(e.at).slice(0, 5)}` }), el("span", { text: (EVENT[e.type] ?? (() => e.type))(e) })))) : empty("None."));
@@ -212,7 +218,7 @@ function crawl(s, reload) {
         ps ? ["Last cycle asked for", Object.entries(ps.mix ?? {}).map(([k, v]) => `${n(v)} ${k}`).join(", ") || "nothing"] : null])),
   );
   const config = el("div", { class: "four config" },
-    el("div", {}, el("h3", { text: "Configuration, the pace" }), pairs([["A call every", `${(r.intervalMs / 1000).toFixed(2)} s`], ["Fastest a hand can set", `${(r.floorMs / 1000).toFixed(2)} s`], ["Ceiling after a failure", r.ceilingMs ? `${(r.ceilingMs / 1000).toFixed(2)} s` : "none"], ["Storing since answer", c.dataset?.from ? n(c.dataset.from + 1) : "–"]])),
+    el("div", {}, el("h3", { text: "Configuration, the pace" }), pairs([["A call every", `${(r.intervalMs / 1000).toFixed(2)} s`], ["Fastest a hand can set", `${(r.floorMs / 1000).toFixed(2)} s`], ["Auto-adjust", r.auto === false ? "off" : "on"], ["Ceiling after a failure", r.ceilingMs ? `${(r.ceilingMs / 1000).toFixed(2)} s` : "none"], ["Storing since answer", c.dataset?.from ? n(c.dataset.from + 1) : "–"]])),
     el("div", {}, el("h3", { text: "Configuration, the planner" }), Object.keys(lv).length ? pairs([lv.arms ? ["Arms' shares", Object.entries(lv.arms).map(([k, v]) => `${k} ${v}`).join(", ")] : null, ["Depth share", lv.depth_share ?? "–"], ["Depth, pages a fan", n(lv.depth_max)], ["Frontier floor", n(lv.frontier_min)], ["Refresh after, days", n(lv.refresh_days)], ["Jobs kept waiting", n(lv.queue)], ["Whole histories a day", n(lv.sample_day)]]) : empty("The planner has not reported its levers yet.")));
   return [el("div", { class: "split" }, left, right), config];
 }
@@ -237,5 +243,5 @@ async function load() {
 }
 $("out").addEventListener("click", async () => { try { await fetch("/ops/api/logout", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }); } finally { location.replace("/ops/login"); } });
 load();
-setInterval(() => { if (document.visibilityState === "visible" && !document.querySelector(":focus-visible.hit")) load(); }, 20_000);
+setInterval(() => { if (document.visibilityState === "visible" && !document.querySelector(":focus-visible.hit, .act input:focus")) load(); }, 20_000);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") load(); });
