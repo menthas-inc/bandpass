@@ -115,7 +115,10 @@ class Night:
         ok = (isinstance(a, dict) and a.get("kind") == self.KIND and isinstance(a.get("run"), str) and self.RUN.match(a["run"]) and whole(a.get("asked_at")) and whole(a.get("upto")) and a["upto"] % 1000 == 999
               and whole(a.get("count")) and isinstance(a.get("rollups"), str) and SHA.match(a["rollups"]) and self._own(a))
         if not ok: raise Refused("the ask is not one")
-        if self.now() - a["asked_at"] > self.STALE or self._json(self.work, f"runs/{a['run']}/report.json") is not None: return None
+        if self._json(self.work, f"runs/{a['run']}/report.json") is not None: return None
+        # An ask's age is for a run not yet begun: one that began in time goes on after a restart (2026-12-13: a training's third
+        # restart came past six hours and ended five tables short). Its own count of starts (MAX_STARTS) is what ends it.
+        if self.now() - a["asked_at"] > self.STALE and self._json(self.work, f"runs/{a['run']}/starts.json") is None: return None
         return a
     def _own(self, a) -> bool:
         return whole(a.get("version")) and a["version"] > 0 and isinstance(a.get("fans"), list) and bool(a["fans"]) and all(whole(f) and f > 0 for f in a["fans"])

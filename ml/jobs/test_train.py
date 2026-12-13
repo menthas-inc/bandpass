@@ -50,6 +50,7 @@ class Train(tn.Base):
 
     def test_no_release_no_ask_an_old_one_and_a_nights_each_train_nothing(self):
         self.assertEqual(self.train(), 0); self.assertEqual(self.said, ["no ask"]); self.put_ask(); self.assertEqual(self.train(), 1); self.assertIn("no release", self.said[-1])
+        (self.work.root / f"runs/{RUN}/starts.json").unlink()        # an old ask is refused of a run that never began; one that began goes on (below)
         self.release("v12"); self.put_ask(asked_at=NOW - 6 * 3_600_000 - 1); self.assertEqual(self.train(), 0); self.put_ask(run=tn.RUN); self.assertEqual(self.train(), 1); self.put_ask(kind="night"); self.assertEqual(self.train(), 1)
         self.assertEqual(self.ran(), []); self.assertEqual([k for k in self.work.puts if not k.endswith("starts.json")], [], "a start that found no release counted itself and put nothing else")
 
@@ -128,6 +129,12 @@ class Recs2(Train):
         self.assertEqual(self.train(), 1); self.assertEqual(self.ran(), [], "nothing is run"); self.assertTrue(any("started" in l for l in self.said), self.said)
         r = self.work.json(f"runs/{RUN}/report.json"); self.assertEqual((r["outcome"], r["failed_step"]), ("failed", "restarts"))
         self.said.clear(); self.assertEqual(self.train(), 0); self.assertEqual(self.said, ["no ask"], "and its report ends the asking: a further start does nothing")
+
+    def test_a_run_that_began_in_time_goes_on_after_a_restart_past_the_asks_age(self):
+        # 2026-12-13: a training's third restart came six hours and a half after its ask and said "no ask", five tables short.
+        self.served(); self.put_ask(asked_at=NOW - 6 * 3_600_000 - 1)
+        (self.work.root / f"runs/{RUN}").mkdir(parents=True, exist_ok=True); (self.work.root / f"runs/{RUN}/starts.json").write_text(json.dumps({"n": 1}))
+        self.train(); self.assertNotIn("no ask", self.said); self.assertEqual(self.work.json(f"runs/{RUN}/starts.json")["n"], 2, "it counted this start and went on")
 
     def test_a_ranker_the_gate_does_not_take_is_kept_and_what_serves_stays(self):
         self.served(); self.dated("2026-09-06", "t-20260906-000000a3"); self.dated("2026-10-25", "t-20261025-000000a4"); (self.ctl / "worse").write_text("")

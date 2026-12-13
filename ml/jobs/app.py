@@ -57,7 +57,9 @@ def night(): run("night")
 
 # On the new ranker's path the training makes a table of 12,000 fans and fits 87 million rows twice: the research's sizes for those
 # (LOG r7: a fit took 35 minutes at eight cores). The first training makes five tables and the gate's: hours, hence its limit.
-TRAIN = dict(cpu=(8, 16), memory=(32_768, 131_072), timeout=10 * 3600) if RECS2 else dict(cpu=(4, 16), memory=(16_384, 32_768))
+# Not preemptible (2026-12-13): a table with the five sources is 88 minutes and is lost whole when its container is taken back;
+# three were in four hours, and one table of six was made.
+TRAIN = dict(cpu=(8, 16), memory=(32_768, 131_072), timeout=10 * 3600, nonpreemptible=True) if RECS2 else dict(cpu=(4, 16), memory=(16_384, 32_768))
 
 
 @app.function(schedule=clock("TRAIN", "30 11 * * 0"), secrets=keys[1:], **{**BOTH, **TRAIN})        # reads no archive
