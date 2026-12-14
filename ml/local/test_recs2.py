@@ -97,6 +97,18 @@ class Pure(unittest.TestCase):
             self.assertTrue(a[cols].equals(b[cols]) and an == bn, f"{name}: a purchase after T reached it")
             self.assertFalse(m[cols].reindex(b.index).fillna(-1).equals(b[cols].fillna(-1)) and len(m) == len(b), f"{name}: the plant before T must move it")
 
+    def test_a_share_of_the_list_is_kept_for_bands_the_fan_has_nothing_from(self):
+        # 300 known-band albums scored above 100 new-band ones: the ranker alone would list known bands only
+        F = pd.DataFrame({"album": np.arange(400), "own_band": np.r_[np.full(300, 1.0), np.zeros(100)], "score": np.r_[np.linspace(10, 5, 300), np.linspace(4, 1, 100)]})
+        L = R2.share(F)
+        self.assertEqual(len(L), 200)
+        self.assertEqual(int((L.own_band == 0).sum()), R2.NEW_SHARE)
+        self.assertEqual(L.album.tolist(), [*range(200 - R2.NEW_SHARE), *range(300, 300 + R2.NEW_SHARE)], "the known bands' best, then the new bands' best, in score order")
+        few = R2.share(F.head(310))                                    # ten new-band albums: the rest of the list is known bands
+        self.assertEqual(int((few.own_band == 0).sum()), 10); self.assertEqual(len(few), 200)
+        ahead = F.assign(score=-F.score)                               # new bands already ahead: the ranker's own top 200, untouched
+        self.assertEqual(R2.share(ahead).album.tolist(), ahead.sort_values("score", ascending=False).head(200).album.tolist())
+
 
 class Week(unittest.TestCase):
     """One world and its models for the class: a model as of each day the plan names."""

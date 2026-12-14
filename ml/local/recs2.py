@@ -470,6 +470,18 @@ def train(cfg: dict | None = None, n_fans: int = FANS_PER_CUTOFF, n_gate: int = 
 
 
 # ---------- the night ----------
+NEW_SHARE = 50       # of the 200, kept for the best albums from bands the fan has nothing from (2026-12-14: lists were 98-100% known bands)
+
+
+def share(F: pd.DataFrame, n: int = 200) -> pd.DataFrame:
+    """The n best by score, with up to NEW_SHARE of them from bands the fan owns nothing from (own_band 0), in score order.
+    The top n - NEW_SHARE are always the ranker's own, so recall@100 cannot move."""
+    F = F.sort_values("score", ascending=False)
+    new = F[F.own_band == 0].head(NEW_SHARE)
+    rest = F.drop(new.index).head(n - len(new))
+    return pd.concat([rest, new]).sort_values("score", ascending=False).head(n).reset_index(drop=True)
+
+
 def predict(fans: list | None = None, cfg: dict | None = None) -> dict:
     """Each listed fan's list (spec 025 AC-13, AC-14). With the pair's new ranker and a candidate model in <data>/cg: the
     model's lists join the night's candidates and the new ranker orders them. With no model, or BANDPASS_RANKER=base:
@@ -511,7 +523,7 @@ def predict(fans: list | None = None, cfg: dict | None = None) -> dict:
         elif "src_extra" in F: F = F.drop(columns="src_extra")
         F["score"] = booster.predict(F[feats])
         if not tracks: F = F[F.album > 0]                     # before the cut, so the list stays 200
-        F = F.sort_values("score", ascending=False).head(200).reset_index(drop=True)
+        F = share(F)
         band, label = g.band[g.col.get_indexer(F.album)], g.label[g.col.get_indexer(F.album)]
         items = [{**({"album_id": int(r.album)} if r.album > 0 else {"track_id": int(-r.album)}), "band_id": None if pd.isna(b) else int(b), "label_id": None if pd.isna(l) else int(l),
                   "score": round(float(r.score), 5), "rank": i + 1, "reasons": recs.reasons(r), "new": bool(r.age_days <= recs.NEW_DAYS), "age_days": round(float(r.age_days), 1)}

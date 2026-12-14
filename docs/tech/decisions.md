@@ -53,6 +53,7 @@ Bandpass starts from offload's harness, not its stack: the spec cycle, the revie
 
 ## Server
 
+- ✅ **A quarter of For you is kept for bands the fan owns nothing from (2026-12-14, the person's call).** The night's lists were 98 to 100% from bands the fan already owns (minim 200 of 200 over 77 bands, the person 196 of 200), so New to me was empty. `recs2.share` keeps the ranker's top 150 as they were and fills the last 50 with the best-scored albums whose `own_band` is 0, all in score order; recall@100 cannot move. Wishlisted and followed bands still count as new here; the devices' New to me leaves them out.
 - ✅ **The server is one Railway service: Node's own HTTP and SQLite on one volume, the nightly ML as child processes, a pasted token per fan (2026-11-17, spec 006, the person's calls).**
   - **Host and shape.** Railway Pro (Hobby's volume stops at 5 GB; the crawl is 5.5 GB). One service, because a Railway service has one volume and the jobs must run where the archive is. `node:http` and `node:sqlite` as `ml/crawler/server.mjs` already does; the ML image plus Node; `archive.db` and `state.db` on a 50 GB volume.
   - **Auth.** A list of Bandcamp usernames with their fan ids, kept by the operator through `railway ssh`; one token per fan, pasted once per device, stored as a hash. The person asked for "logged in on Bandcamp and on the list"; a server cannot check a Bandcamp login (a relayed session breaks BP-3 and meets the Client Challenge). No sign-up, no admin route.
