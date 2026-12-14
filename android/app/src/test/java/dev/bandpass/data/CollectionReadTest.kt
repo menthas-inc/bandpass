@@ -59,16 +59,44 @@ class CollectionReadTest {
         assertEquals(252, keys().size)
     }
 
-    @Test fun stopKeepsWhatLandedAndTheNextOpenReadsWholeAgainMergingByKey() = runTest {
+    @Test fun stopKeepsWhatLandedAndTheNextOpenReadsOnFromWhereItStopped() = runTest {
         var pages = 0
         val stopping: Call = { r -> if (++pages == 2) throw CancellationException("Stop") else call(r) }
         runCatching { store.read(stopping, Collections.Kind.Wishlist, fanId = 1) }
         assertEquals(100, keys().size)
         assertEquals(false, db.collection().read("wishlist")?.complete ?: false)
         cursors.clear()
-        store.read(call, Collections.Kind.Wishlist, fanId = 1)
+        now += 60_000
+        val seen = mutableListOf<Int>()
+        store.read(call, Collections.Kind.Wishlist, fanId = 1) { seen += it }
+        // Pages two and three, then one newest-first call for what arrived meanwhile; page one is not read again (Nima, 2026-12-14).
         assertEquals(3, cursors.size)
-        assertEquals(250, keys().size)
+        assertEquals("${1_700_000_000 + 9_900}:9900:a::", cursors.first())
+        assertEquals(listOf(200, 250), seen)
+        assertEquals(server.map { "a$it" }, keys())
+        assertTrue(db.collection().read("wishlist")!!.complete)
+    }
+
+    @Test fun aResumedReadDropsWhatLeftTheListButKeepsThePagesItAlreadyRead() = runTest {
+        store.read(call, Collections.Kind.Wishlist, fanId = 1)
+        now += 31 * 86_400_000L
+        var pages = 0
+        val stopping: Call = { r -> if (++pages == 2) throw CancellationException("Stop") else call(r) }
+        runCatching { store.read(stopping, Collections.Kind.Wishlist, fanId = 1) }
+        server.remove(9_800L)
+        server.addAll(0, listOf(20_001L))
+        now += 60_000
+        store.read(call, Collections.Kind.Wishlist, fanId = 1)
+        assertEquals(server.map { "a$it" }, keys())
+    }
+
+    @Test fun aStoppedCatchUpThatLandedNothingLeavesTheListComplete() = runTest {
+        store.read(call, Collections.Kind.Wishlist, fanId = 1)
+        now += 60_000
+        runCatching { store.read({ throw CancellationException("Stop") }, Collections.Kind.Wishlist, fanId = 1) }
+        cursors.clear()
+        store.read(call, Collections.Kind.Wishlist, fanId = 1)
+        assertEquals(1, cursors.size)
     }
 
     @Test fun afterThirtyDaysTheWholeListIsReadAgainAndWhatLeftItGoes() = runTest {
@@ -135,6 +163,7 @@ class CollectionReadTest {
         assertEquals(Failure.Shape, store.read(stuck, Collections.Kind.Wishlist, fanId = 1))
         assertTrue(n < 5)
         assertEquals(250, keys().size)
+        assertEquals(null, db.collection().read("wishlist")!!.cursor)   // a stuck walk is not resumed: the next read starts over
     }
 
     @Test fun aCatchUpShowsProgressAndAStopKeepsWhatLanded() = runTest {

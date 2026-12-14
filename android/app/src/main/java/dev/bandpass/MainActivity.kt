@@ -378,6 +378,11 @@ private fun App() {
     val login = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { feedStatus = Status.Ready }
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
+    // Owned's or Wishlist's read outlives its screen, so opening an album mid-read does not cut it (Nima, 2026-12-14).
+    var collectionJob by remember { mutableStateOf<Job?>(null) }
+    var collectionList by remember { mutableStateOf<String?>(null) }
+    var collectionReading by remember { mutableStateOf<Reading?>(null) }
+    var collectionStatus by remember { mutableStateOf<Status>(Status.Ready) }
     // A range walk or a Rebuild: one at a time, Stop cancels it, and what landed stays (AC-10).
     var walk by remember { mutableStateOf<Walk?>(null) }
     var walkJob by remember { mutableStateOf<Job?>(null) }
@@ -1213,26 +1218,27 @@ private fun App() {
                 val total = mine.count { it.owned == (tab == CollectionTab.Owned) }
                 val local = rememberCoroutineScope()
                 // The list's read and a slow order's reads are separate jobs: choosing an order never cancels the read (UX review).
-                var readJob by remember { mutableStateOf<Job?>(null) }
                 var slowJob by remember { mutableStateOf<Job?>(null) }
-                var reading by remember { mutableStateOf<Reading?>(null) }
                 var slow by remember { mutableStateOf<Reading?>(null) }
                 var more by remember(tab) { mutableStateOf(0) }
-                var status by remember(tab) { mutableStateOf<Status>(Status.Ready) }
-                // Read when opened, never in the background (AC-16): whole the first time, then newest back.
+                // Read when opened, never in the background (AC-16): whole the first time, then newest back; a read still
+                // running from the last visit to this list goes on rather than starting again.
                 fun load() {
-                    readJob?.cancel()
-                    readJob = local.launch {
+                    if (collectionJob?.isActive == true && collectionList == list) return
+                    collectionJob?.cancel()
+                    collectionList = list
+                    collectionStatus = Status.Ready
+                    collectionJob = scope.launch {
                         // Not knowing who the person is says so, rather than leaving the page empty (the person, 2026-11-03).
-                        val fan = when (val me = Who.fanId(Bandpass.press(context))) { is Got.Ok -> me.value; is Got.Fail -> { status = statusOf(me.failure); return@launch } }
-                        status = Status.Ready
+                        val fan = when (val me = Who.fanId(Bandpass.press(context))) { is Got.Ok -> me.value; is Got.Fail -> { collectionStatus = statusOf(me.failure); return@launch } }
+                        collectionStatus = Status.Ready
                         try {
                             // The summary's count, read now, not the screen's: the wishlist is read whole once a day while the two differ.
                             val listed = if (kind == Collections.Kind.Wishlist) db.mine().count(owned = false) else null
-                            val f = CollectionStore(db).read(Bandpass.press(context), kind, fan, listed) { n -> reading = Reading(n, maxOf(n, total)) }
+                            val f = CollectionStore(db).read(Bandpass.press(context), kind, fan, listed) { n -> collectionReading = Reading(n, maxOf(n, total)) }
                             if (f == Failure.LoggedOut) Session.lapsed()
-                            status = statusOf(f)
-                        } finally { reading = null }
+                            collectionStatus = statusOf(f)
+                        } finally { collectionReading = null }
                     }
                 }
                 LaunchedEffect(tab) { load() }
@@ -1243,15 +1249,15 @@ private fun App() {
                     val of = minOf(SlowOrder.PER_PRESS, missing.size)
                     slowJob?.cancel()
                     slowJob = local.launch {
-                        readJob?.join() // after the list's own read, never instead of it
+                        collectionJob?.join() // after the list's own read, never instead of it
                         slow = Reading(0, of)
-                        try { val r = SlowOrder.read(Bandpass.background(context), db, missing) { slow = Reading(it, of) }; more = r.left; status = statusOf(r.failure) }
+                        try { val r = SlowOrder.read(Bandpass.background(context), db, missing) { slow = Reading(it, of) }; more = r.left; collectionStatus = statusOf(r.failure) }
                         finally { slow = null }
                     }
                 }
                 CollectionScreen(
-                    CollectionState(tab, ranked.items, held = rows.size, total = total, counts = ranked.counts, selection = sel, status = status,
-                        reading = reading, slow = slow, moreToRead = more, taste = taste.note, whole = readState?.complete == true, scenes = scenes.ui),
+                    CollectionState(tab, ranked.items, held = rows.size, total = total, counts = ranked.counts, selection = sel, status = collectionStatus,
+                        reading = collectionReading, slow = slow, moreToRead = more, taste = taste.note, whole = readState?.complete == true, scenes = scenes.ui),
                     heart = { r -> WithShare(r.title, { share(TrackRef(r.bandId, r.type, r.itemId, r.featuredTrackId, r.title, r.artist, lead = true)) }) { heartOf(r.key, r.type, r.itemId, r.bandId, r.title, onOff = { db.collection().remove(list, r.key) })() } },
                     playing = player?.ref?.releaseKey, starting = starting,
                     onBack = { nav.popBackStack() }, onTab = { tab = it },
@@ -1262,7 +1268,7 @@ private fun App() {
                         else { if (next.order != ListOrder.Taste) taste.clear(); val changed = next.order != sel.order; sel = next; if (changed) readSlow(next.order) }
                     },
                     onTasteRetry = taste.choose,
-                    onStop = { readJob?.cancel(); slowJob?.cancel() }, onReadNext = { readSlow(sel.order) }, onRetry = { load(); readSlow(sel.order) },
+                    onStop = { collectionJob?.cancel(); slowJob?.cancel() }, onReadNext = { readSlow(sel.order) }, onRetry = { load(); readSlow(sel.order) },
                     onOpen = { r -> nav.navigate("album/${r.type}/${r.itemId}/${r.bandId}?track=${r.featuredTrackId}") },
                     onArtist = { r -> nav.navigate("band/${r.bandId}") },
                     onPlay = { r ->

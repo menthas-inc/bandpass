@@ -134,7 +134,7 @@ Release, artist, label, following, search:
 - **AC-15 [B]** Search sends one request at least 300 ms after the last keystroke, from two characters on, with one request in flight; a newer keystroke cancels the older request. The chips filter All · Artists · Albums · Tracks · Labels, and Labels shows only bands marked as labels. At most fifty results show. A result opens or plays as item 9 says. No results says so.
 
 Collection:
-- **AC-16 [B]** Owned and Wishlist are read only when opened, a hundred items per call: the whole list the first time, with progress and Stop; afterwards newest back until a known item. They are kept thirty days. Their orders and filters are item 10's. A filled heart on Wishlist removes the item.
+- **AC-16 [B]** Owned and Wishlist are read only when opened, a hundred items per call: the whole list the first time, with progress and Stop; afterwards newest back until a known item. A whole read cut short (Stop, a failure, the app closed) goes on from the page it reached at the next open, then reads newest back once for what arrived meanwhile; leaving the screen does not stop it (2026-12-14). They are kept thirty days. Their orders and filters are item 10's. A filled heart on Wishlist removes the item.
 - **AC-17 [B]** Choosing a slow order reads the missing items at the background pace, at most 800 per press, with "Reading k of n", Stop, and "Read the next 800". Known items sort first and unknown ones after. No call is made for a slow order before the person chooses it.
 
 Playing:

@@ -129,12 +129,12 @@ fun CollectionScreen(
                 if (s.slow == null && s.moreToRead > 0) Text("Read the next 800", style = t("secondary"), color = Tide.accent,
                     modifier = pad.defaultMinSize(minHeight = sz("minTouch")).clickable(role = Role.Button, onClick = onReadNext).padding(vertical = 14.dp))
                 // Says when the list itself is partial (a Stop, a failed read), not only when filters narrow it (UX review).
-                Text(when {
+                when {
                     s.rows.size != s.held -> "%,d of %,d items".format(s.rows.size, s.held)
+                    s.reading != null -> null // the progress line is the count while a read runs (Nima, 2026-12-14)
                     !s.whole && s.held < s.total -> "%,d of %,d items read".format(s.held, s.total)
                     else -> "%,d items".format(s.held)
-                },
-                    style = t("caption"), color = Tide.textMuted, modifier = pad.padding(top = 4.dp, bottom = 8.dp))
+                }?.let { Text(it, style = t("caption"), color = Tide.textMuted, modifier = pad.padding(top = 4.dp, bottom = 8.dp)) }
                 StatusLine(s.status, onRetry)
                 when {
                     s.held == 0 && (s.reading != null || s.status == Status.Loading) -> Placeholder("Reading your ${s.tab.label.lowercase()}…")

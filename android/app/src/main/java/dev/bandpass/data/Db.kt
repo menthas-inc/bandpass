@@ -58,7 +58,11 @@ data class CollectionRow(
 
 /** v2: how far a list has been read: [complete] once a first read reached the end; a Stop leaves it false. v9: [wholeAt], when a read last took the whole list. */
 @Entity(tableName = "collection_read")
-data class CollectionRead(@PrimaryKey val list: String, val complete: Boolean, val readAt: Long, @androidx.room.ColumnInfo(defaultValue = "0") val wholeAt: Long = 0)
+data class CollectionRead(
+    @PrimaryKey val list: String, val complete: Boolean, val readAt: Long, @androidx.room.ColumnInfo(defaultValue = "0") val wholeAt: Long = 0,
+    /** v12: a whole read cut short goes on from here: the next page's cursor, when it started, and how many it had read. */
+    val cursor: String? = null, @androidx.room.ColumnInfo(defaultValue = "0") val wholeStart: Long = 0, @androidx.room.ColumnInfo(defaultValue = "0") val done: Int = 0,
+)
 
 /** v2: a band or label the person follows, in follow order by [position], newest follow at 0. */
 @Entity(tableName = "following_band")
@@ -388,7 +392,7 @@ class ReadListsAgain : androidx.room.migration.AutoMigrationSpec {
     ],
     version = Db.VERSION,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4, spec = ReadListsAgain::class), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9), AutoMigration(from = 9, to = 10, spec = ReadAllListsAgain::class), AutoMigration(from = 10, to = 11)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4, spec = ReadListsAgain::class), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9), AutoMigration(from = 9, to = 10, spec = ReadAllListsAgain::class), AutoMigration(from = 10, to = 11), AutoMigration(from = 11, to = 12)],
 )
 abstract class Db : RoomDatabase() {
     abstract fun feed(): FeedDao
@@ -404,7 +408,7 @@ abstract class Db : RoomDatabase() {
     abstract fun likes(): LikeLinkDao
 
     companion object {
-        const val VERSION = 11
+        const val VERSION = 12
         @Volatile private var instance: Db? = null
         fun get(context: Context): Db = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, Db::class.java, "bandpass.db").build().also { instance = it }

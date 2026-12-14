@@ -13,6 +13,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-12-14 · Phone: one count line while My collection reads
+**Surface:** Android app (My collection, Owned and Wishlist)
+**Was:** While a read ran, two counts stood one under the other: "Reading 700 of 1,141 · Stop" and "1,139 of 1,141 items read", the second what the phone held from earlier reads.
+**Is:** While a read runs, only "Reading … of … · Stop". The caption returns when it ends ("N items", or "N of M items read" after a Stop); a filter's "N of M items" still shows during a read.
+**Why:** Nima and the person, 2026-12-14: the two numbers were confusing.
+**Design system impact:** none.
+
 ### 2026-12-14 · Phone: every press says it is working and why it failed
 **Surface:** Android app (the feed's presses and its Load row, hearts, Share, Add to the queue, Play all, the player's cover back, For you, Like this, Your taste, Fans to follow, Radio, the car's search, shared links, the status lines)
 **Was:** On a lost or slow connection many presses ended with no word or the wrong cause: Rebuild feed, a range change and Load did nothing; a second feed run flipped the line to Ready; "Paused by Bandcamp's limit" also meant Bandpass's back-off and its own cap; Like this said "Not enough fans"; For you's Retry was ignored for a minute; Share, Add to the queue and Play all showed nothing for many seconds; a heart could stay "updating" for good; failures read "Couldn't …" with no cause.

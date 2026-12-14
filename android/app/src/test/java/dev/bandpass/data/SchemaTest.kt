@@ -128,6 +128,16 @@ class SchemaTest {
         helper.runMigrationsAndValidate("q", 11, true).use { db ->
             db.query("SELECT hourCount, pausedUntil, limited FROM pacing WHERE id = 0").use { c -> assertTrue(c.moveToFirst()); assertEquals(2, c.getInt(0)); assertEquals(99L, c.getLong(1)); assertEquals(0, c.getInt(2)) }
         }
-        assertEquals(11, Db.VERSION)
+    }
+
+    /** Nima, 2026-12-14: a held read state carries over with nothing to resume. */
+    @Test fun v11ReadStateSurvivesIntoV12() {
+        helper.createDatabase("r", 11).use { it.execSQL("INSERT INTO collection_read (list, complete, readAt, wholeAt) VALUES ('owned', 1, 5, 42)") }
+        helper.runMigrationsAndValidate("r", 12, true).use { db ->
+            db.query("SELECT complete, wholeAt, cursor, done FROM collection_read WHERE list = 'owned'").use { c ->
+                assertTrue(c.moveToFirst()); assertEquals(1, c.getInt(0)); assertEquals(42L, c.getLong(1)); assertTrue(c.isNull(2)); assertEquals(0, c.getInt(3))
+            }
+        }
+        assertEquals(12, Db.VERSION)
     }
 }

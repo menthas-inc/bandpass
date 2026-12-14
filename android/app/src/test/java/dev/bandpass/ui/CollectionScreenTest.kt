@@ -99,6 +99,8 @@ class CollectionScreenTest {
         compose.onNodeWithText("Reading 300 of 1,646").assertIsDisplayed()
         compose.onNodeWithText("Stop").performClick()
         assertEquals(listOf("stop"), events)
+        // One line while it reads: no second count beside the progress (Nima, 2026-12-14).
+        compose.onNodeWithText("items read", substring = true).assertDoesNotExist()
     }
 
     @Test fun aWholeReadSaysWhatItListsAndAPartOneSaysItIsAPart() {
