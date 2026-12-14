@@ -193,6 +193,18 @@ test("warm reads a night's weights before anybody asks, costs nothing with no fi
   assert.equal((await like.ask({ seeds: [["a", 10]] })).built_at, 222);
 });
 
+test("warm reads a night's whole file through once, so the first walk after a deploy or a night finds its pages cached", async (t) => {
+  // Live, 2026-12-14: the weights were read, but the first press after a deploy still walked a cold file and took a 503 at 4.0 s.
+  const dir = folder(t); const like = new Like(fileIn(dir));
+  likeIndex(fileIn(dir), { ents: [{ id: 1 }], buys: [[1, 1, B]], builtAt: 111 });
+  like.warm(); const first = like.night;
+  assert.equal(await first.paged, fs.statSync(fileIn(dir)).size, "every byte of the file read");
+  like.warm(); assert.equal(like.night.paged, first.paged, "once a night");
+  likeIndex(fileIn(dir), { ents: [{ id: 1 }, { id: 2 }], buys: [[1, 1, B]], builtAt: 222 });
+  like.warm(); assert.notEqual(like.night.paged, first.paged, "the next night's file is read when it is found");
+  assert.equal(await like.night.paged, fs.statSync(fileIn(dir)).size);
+});
+
 // ---- engine 2 (round 3, a-like): e_rrf = RRF(walk at penalty 0.1, the same cart, RRF(walk, a second step)), k = 60 ----
 /** A world of `ents` entities (all titled), the given buys, and a Like over it; `o` goes to the Like. */
 function world(t, ents, buys, o) {

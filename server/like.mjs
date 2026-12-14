@@ -96,7 +96,12 @@ export class Like {
   /** The night's weights read before anybody asks: at start and whenever a new night's file is found, so the first ask after a deploy
    *  or a night does not pay for them inside its four seconds (live pass, 2026-12-03: a 503 at 4.4 s). Never throws; no file is nothing to do. */
   warm() {
-    try { this.open().weights().catch(() => undefined); } catch { /* no index yet, or one that does not open: an ask will say so */ }
+    try {
+      const n = this.open(); n.weights().catch(() => undefined);
+      // The whole file read through once a night into the OS page cache (1.3 GB on 2026-11-24, of 24 GB), so a walk's random reads
+      // do not each go to the volume: the weights alone left the first press after a deploy at 4.0 s and a 503 (live, 2026-12-14).
+      n.paged ??= (async () => { let bytes = 0; for await (const chunk of fs.createReadStream(this.file, { highWaterMark: 8 << 20 })) bytes += chunk.length; return bytes; })().catch(() => 0);
+    } catch { /* no index yet, or one that does not open: an ask will say so */ }
   }
   /**
    * `seeds`: [type, id] pairs; `buyers`: fan ids from the seed's public buyer list, used for this one answer and kept nowhere.
