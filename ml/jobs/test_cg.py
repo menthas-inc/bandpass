@@ -149,6 +149,18 @@ class Timed(unittest.TestCase):
         self.assertLess(int((z["sales"] & ((1 << 42) - 1)).max()), CUT); self.assertNotIn(500, cat.albums.tolist())
         plain = self.t / "plain"; cg.prep(str(self.rel), str(plain), CUT, cfg=TINY); self.assertFalse((plain / "times.npz").exists(), "an untimed model's prep is as it was")
 
+    def test_the_training_holds_no_file_of_the_volume_open(self):
+        # 2026-12-12: a container that started again could not reload the volume, "times.npz is open" (an NpzFile held through the fit).
+        import run as R
+        opened = []; load, fit = np.load, R.fit
+        def spy(*a, **k): z = load(*a, **k); opened.append(z); return z
+        def fake(cfg, cat, fans, *a, **k):
+            self.assertEqual(len(cat.first), len(cat.albums) + 1); self.assertTrue(opened and all(z.fid is None for z in opened), "a file is still open as the fit starts")
+            return {}
+        np.load, R.fit = spy, fake
+        try: cg.train(str(self.out), cfg=TIMED, accelerator="cpu")
+        finally: np.load, R.fit = load, fit
+
     def test_a_model_says_the_config_that_trained_it_and_one_that_says_none_is_read_as_it_was(self):
         import recs2, torch
         from safetensors.torch import load_file, save_file, save_model

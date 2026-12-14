@@ -62,12 +62,12 @@ class Catalog:
 
     @classmethod
     def load(cls, path: str) -> "Catalog":
-        z = np.load(path, allow_pickle=False)
         self = object.__new__(cls)
-        self.T, self.min_buyers, self.albums, self.count, self.id_of = int(z["T"]), int(z["min_buyers"]), z["albums"], z["count"], z["id_of"]
+        with np.load(path, allow_pickle=False) as z:
+            self.T, self.min_buyers, self.albums, self.count, self.id_of = int(z["T"]), int(z["min_buyers"]), z["albums"], z["count"], z["id_of"]
+            for k in self.PARTS: setattr(self, f"{k}_of", z[f"{k}_of"]); setattr(self, f"{k}_ids", z[f"{k}_ids"])
         self.row = pd.Series(np.arange(1, len(self.albums) + 1), index=self.albums)
         self.ids = np.flatnonzero(self.id_of > 0)
-        for k in self.PARTS: setattr(self, f"{k}_of", z[f"{k}_of"]); setattr(self, f"{k}_ids", z[f"{k}_ids"])
         self.vocab = {k: len(getattr(self, f"{k}_ids")) for k in self.PARTS}
         self.sizes = {"id": int((self.id_of > 0).sum()), **self.vocab}
         return self
@@ -136,8 +136,9 @@ class Fans:
 
     @classmethod
     def load(cls, path: str) -> "Fans":
-        z = np.load(path, allow_pickle=False); self = object.__new__(cls)
-        for k in cls.KEPT: setattr(self, k, z[k])
+        self = object.__new__(cls)
+        with np.load(path, allow_pickle=False) as z:
+            for k in cls.KEPT: setattr(self, k, z[k])
         return self
 
     def take(self, idx) -> "Fans":

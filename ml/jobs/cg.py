@@ -135,7 +135,7 @@ def train(out: str, cfg: dict | None = None, accelerator: str = "auto", kept=Non
     import data as D, run as R
     cat = D.Catalog.load(os.path.join(out, "catalog.npz"))
     if timed(cfg or FINAL):
-        z = np.load(os.path.join(out, "times.npz"), allow_pickle=False); cat.first, cat.sales = z["first"], z["sales"]
+        with np.load(os.path.join(out, "times.npz"), allow_pickle=False) as z: cat.first, cat.sales = z["first"], z["sales"]   # closed: an open file refuses the volume's reload on a restart
     return R.fit(cfg or FINAL, cat, D.Fans.load(os.path.join(out, "fans.npz")), None, out, accelerator=accelerator, kept=kept)
 
 
