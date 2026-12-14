@@ -13,6 +13,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-12-14 · Phone: the app's own refresh on open never says the feed is busy
+**Surface:** Android app (the notice line on open)
+**Was:** Opening the app while the background job read the feed showed "The feed is already being read. Try again in a moment." though nothing was pressed.
+**Is:** Only a press (Refresh, Load) that finds the feed busy says so; the open's own refresh stays quiet, and the background job's read lands as usual.
+**Why:** The person, 2026-12-14, after installing 0.1.4: the notice came with no press.
+**Design system impact:** none.
+
 ### 2026-12-14 · Phone: one count line while My collection reads
 **Surface:** Android app (My collection, Owned and Wishlist)
 **Was:** While a read ran, two counts stood one under the other: "Reading 700 of 1,141 · Stop" and "1,139 of 1,141 items read", the second what the phone held from earlier reads.

@@ -390,9 +390,9 @@ private fun App() {
     var retryWalk by remember { mutableStateOf<(() -> Unit)?>(null) }
     /** A refresh or a Load is running: a second press waits for it rather than running beside it. */
     var feedWorking by remember { mutableStateOf(false) }
-    /** Another feed run (the background job) holds the feed: said, and the line the screen had is kept. */
-    fun landed(r: RefreshResult, before: Status) {
-        if (r.busy) { feedStatus = before; scope.launch { snackbar.brief("The feed is already being read. Try again in a moment.") } }
+    /** Another feed run (the background job) holds the feed: said to a press, never to the open's own refresh; the line is kept. */
+    fun landed(r: RefreshResult, before: Status, quiet: Boolean = false) {
+        if (r.busy) { feedStatus = before; if (!quiet) scope.launch { snackbar.brief("The feed is already being read. Try again in a moment.") } }
         else feedStatus = statusOf(r.failure)
     }
     fun startWalk(block: suspend (progress: (Long, Long) -> Unit) -> RefreshResult) {
@@ -412,14 +412,14 @@ private fun App() {
         is Got.Fail -> RefreshResult(me.failure)
     }
     /** [work]: a refresh or a Load; one at a time, "Refreshing…" while it runs. */
-    suspend fun feedRun(work: suspend () -> RefreshResult) {
+    suspend fun feedRun(quiet: Boolean = false, work: suspend () -> RefreshResult) {
         if (feedWorking) return
         feedWorking = true
         val before = feedStatus
-        try { retryWalk = null; feedStatus = Status.Loading; landed(work(), before) } finally { feedWorking = false }
+        try { retryWalk = null; feedStatus = Status.Loading; landed(work(), before, quiet) } finally { feedWorking = false }
     }
 
-    suspend fun refresh(pressed: Boolean) = feedRun { refreshFeed(context, if (pressed) Bandpass.press(context) else Bandpass.background(context)) }
+    suspend fun refresh(pressed: Boolean) = feedRun(quiet = !pressed) { refreshFeed(context, if (pressed) Bandpass.press(context) else Bandpass.background(context)) }
     // Opening the app refreshes a feed older than five minutes (AC-7); the job follows the switch (AC-8).
     LaunchedEffect(Unit) {
         val p = settings.prefs.first()
