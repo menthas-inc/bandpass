@@ -11,7 +11,7 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 
 ## Play internal testing
 
-Testers install from Play's internal track (app "Bandpass" under your developer account; Play signs with its own key, `release.jks` is the upload key). Join link: <the internal track's join link>. Testers are the "Bandpass testers" email list.
+Testers install from Play's internal track (app "Bandpass" under your developer account; Play signs with its own key, `release.jks` is the upload key). Join link: <the internal track's join link>. Testers are the "Bandpass testers" email list. A phone with a sideloaded build (an APK installed by hand, signed with our key, not Play's) gets "Item not found" from Play for the app: uninstall it first, which deletes the app's data on that phone (back it up as below if it matters).
 
 To release: raise `versionCode` in `app/build.gradle.kts` (Play refuses a code it has seen), then `./gradlew bundleRelease` and upload `app/build/outputs/bundle/release/app-release.aab` as a new release on Test and release, Internal testing. A tester's sync needs their own server token.
 

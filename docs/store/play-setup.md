@@ -2,7 +2,7 @@
 
 Draft answers, 2026-12-14, for Bandpass (`dev.bandpass`) under the your developer account developer account, Dashboard, "Finish setting up your app". Edit here first, paste there second.
 
-Why this exists: the app is still a **Draft app** in Play Console. Until these tasks are done and the app is sent for review, Play does not serve it: testers on the internal track get "Item not found", and internal app sharing refuses uploads ("needs to be published before you can use internal app sharing").
+Why this exists: the app is still a **Draft app** in Play Console. That does not stop the internal track: testers install from it today (2026-12-14). It does stop internal app sharing ("needs to be published before you can use internal app sharing") and any public release. "Item not found" on the internal track was a sideloaded build on the tester's phone (`android/README.md`), not the Draft.
 
 Lines marked **[you]** are declarations only the owner can make.
 
@@ -66,4 +66,4 @@ Graphics: app icon 512x512 (from `design/bandpass-brand/png/`), feature graphic 
 
 ## Then
 
-Publishing overview, "Send app for review". The expectation (not yet seen) is that once the app leaves Draft, the internal track and internal app sharing both serve it. Recheck with the join link on a tester's phone, and update `android/README.md`'s Play internal testing section with what was true.
+Publishing overview, "Send app for review". Once the app leaves Draft, internal app sharing should accept uploads (not yet seen).
