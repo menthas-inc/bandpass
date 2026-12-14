@@ -156,8 +156,8 @@ night's `vectors` step copies it into the file's `near` table. Tests: `ml/jobs/t
   and replaced (recall@100 10.78 against the base's 8.60 at 2026-11-08; `ml/research/v3-2x/LOG.md`, switch). The Sunday
   training on its clock was taken back three times and ended on an old ask with no ranker; since c2247b0 a run that began
   in time goes on after a restart and the training is not preemptible (a table with the sources is 78 to 88 minutes), and
-  since 4895766 a candidate model's restart can reload the volume (the training closes `times.npz`). Open: the first
-  night's predict step with the sources, read once.
+  since 4895766 a candidate model's restart can reload the volume (the training closes `times.npz`). The first night's predict step with the sources,
+  read 2026-12-14 (night `n-20261214-ba55745d`, ok): predict 770 s and 16.7 GB at its peak with the sources (about 190 to 240 s before), every list served from the cg ranker `t-20261213-3ebeecb8`.
 
   **The switch-over, both changes together** (FINAL's keys and the sources; the ranker can only be fit on the new kind's
   tables, so every dated model and table of the old kind is stale at deploy: the six days' models and the five kept tables).

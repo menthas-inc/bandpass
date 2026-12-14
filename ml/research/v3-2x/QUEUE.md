@@ -14,7 +14,7 @@ at a way there by ranking alone (`FINDINGS.md` W29's reading).
 
 ## Open, for a next round
 
-1. The first night with the sources: the predict step's time and memory (the night of 2026-12-14).
+1. Done: the first night with the sources, read 2026-12-14 (night `n-20261214-ba55745d`, ok): predict 770 s and 16.7 GB at its peak with the sources (about 190 to 240 s before), every list served from the cg ranker `t-20261213-3ebeecb8`.
 2. The ranker's order. It turns 29.4 held into 12.9 at 100; no feature or source here moved the first 100 by more
    than one fit's noise. Untried: a second-stage model over the first 300 that reads the fan's history directly;
    the ranker's settings at 12,000 fans (N20's open half).
