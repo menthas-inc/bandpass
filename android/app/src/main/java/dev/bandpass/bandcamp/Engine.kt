@@ -57,6 +57,8 @@ class Engine private constructor(private val app: Context) : Caller {
                 answer.await()
             }
         } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+            // The page never came up (loaded with no signal): drop it, so the next call loads it again rather than waiting on it (the subway, 2026-12-13).
+            main.launch { if (!ready.isCompleted) close() }
             Reply(id, 0)
         } finally {
             pending.remove(id)
@@ -95,8 +97,12 @@ class Engine private constructor(private val app: Context) : Caller {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = !isBandcamp(request.url)
             override fun onPageFinished(view: WebView, url: String) {
                 CookieManager.getInstance().flush()
-                // onPageFinished fires more than once per load: the deferred completes once.
-                if (isBandcamp(Uri.parse(url))) ready.complete(Unit)
+                // onPageFinished fires more than once per load: the deferred completes once; a page dropped below never completes the next one's.
+                if (view === web && isBandcamp(Uri.parse(url))) ready.complete(Unit)
+            }
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
+                // The page itself failed (no signal, a station's sign-in page): drop it, so the next call loads it again.
+                if (request.isForMainFrame && view === web) close()
             }
             override fun onReceivedSslError(view: WebView, handler: android.webkit.SslErrorHandler, error: android.net.http.SslError) = handler.cancel()
         }

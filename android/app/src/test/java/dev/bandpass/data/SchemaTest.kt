@@ -120,6 +120,14 @@ class SchemaTest {
             db.query("SELECT complete, wholeAt FROM collection_read WHERE list = 'fan:5'").use { c -> assertTrue(c.moveToFirst()); assertEquals(0, c.getInt(0)); assertEquals(42L, c.getLong(1)) }
             db.query("SELECT title, hidden FROM collection WHERE `key` = 'a1'").use { c -> assertTrue(c.moveToFirst()); assertEquals("Record", c.getString(0)); assertEquals(0, c.getInt(1)) }
         }
-        assertEquals(10, Db.VERSION)
+    }
+
+    /** The audit, 2026-12-14: a held pause carries whether it was Bandcamp's 429; one held before reads as the back-off. */
+    @Test fun v10PacingSurvivesIntoV11() {
+        helper.createDatabase("q", 10).use { it.execSQL("INSERT INTO pacing (id, hourKey, hourCount, dayKey, dayCount, pausedUntil) VALUES (0, 1, 2, 3, 4, 99)") }
+        helper.runMigrationsAndValidate("q", 11, true).use { db ->
+            db.query("SELECT hourCount, pausedUntil, limited FROM pacing WHERE id = 0").use { c -> assertTrue(c.moveToFirst()); assertEquals(2, c.getInt(0)); assertEquals(99L, c.getLong(1)); assertEquals(0, c.getInt(2)) }
+        }
+        assertEquals(11, Db.VERSION)
     }
 }

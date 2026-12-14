@@ -11,7 +11,7 @@ object Taste {
     const val ASKING = "Sorting by your taste…"
     const val NEEDS_SERVER = "Your taste needs the Bandpass server."
     const val NOT_BUILT = "Your taste is built overnight. Nothing to sort by yet."
-    const val AWAY = "Your taste: the server did not answer"
+    val AWAY get() = if (dev.bandpass.Net.online.value) "Your taste: the server did not answer" else "Your taste: no connection"
     const val NONE_SCORED = "Nothing here has a score yet."
     /** AC-3: a sort over a few of many does not pass for a sort of all. */
     fun sorted(scored: Int, of: Int): String = "Sorted by your taste, %,d of %,d scored".format(scored, of)

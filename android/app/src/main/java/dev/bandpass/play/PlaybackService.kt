@@ -69,6 +69,11 @@ class PlaybackService : MediaLibraryService() {
     private var skipped = 0
     private val current = MutableStateFlow<TrackRef?>(null)
     private var heardFor = -1L
+    /** Stopped for want of a connection: the queue starts again when the network is back. */
+    private var waiting = false
+    /** The pause [hold] made, not yet seen by onPlayWhenReadyChanged. */
+    private var ownPause = false
+    private var slowLine: kotlinx.coroutines.Job? = null
     private var countedFor = -1L
     /** Seconds the current track has sounded: what its play is logged with (006 AC-30). */
     private var playedS = 0
@@ -84,17 +89,30 @@ class PlaybackService : MediaLibraryService() {
         // Media3 logs a failed source with its URI, and a resolved stream is signed: release builds log nothing of it (AC-2).
         if (!BuildConfig.DEBUG) androidx.media3.common.util.Log.setLogLevel(androidx.media3.common.util.Log.LOG_LEVEL_OFF)
         val db = Bandpass.db(this)
-        val resolver = Resolver(call = Bandpass.press(this), plays = { db.play().plays(it)?.count ?: 0 })
+        dev.bandpass.Net.watch(this)
+        // The release read to play a track is the album page's too, so the playing and the next tracks' albums open with no connection.
+        val resolver = Resolver(call = Bandpass.press(this), plays = { db.play().plays(it)?.count ?: 0 },
+            keep = { db.cache().putRelease(dev.bandpass.data.ReleaseRow(it.key, kotlinx.serialization.json.Json.encodeToString(dev.bandpass.bandcamp.Release.serializer(), it), System.currentTimeMillis())) })
         val streams = ResolvingDataSource.Factory(DefaultHttpDataSource.Factory()) { spec ->
             val ref = TrackRef.parse(spec.uri) ?: return@Factory spec
             // The loader thread waits on the engine, which runs on the main thread; nothing here holds a main-thread lock.
-            spec.withUri(Uri.parse(runBlocking { withTimeout(Engine.TIMEOUT_MS) { resolver.url(ref) } }))
+            val url = try { runBlocking { withTimeout(Engine.TIMEOUT_MS) { resolver.url(ref) } } } catch (e: kotlinx.coroutines.TimeoutCancellationException) { throw Offline() }
+            spec.withUri(Uri.parse(url))
         }
         val player = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(streams))
+            // Offline, a failed load is not tried again three more times (each up to the engine's 15 s): it fails now, waits
+            // for the network and plays when it is back (on the Pixel, 2026-12-14: 35 s of a bare ring before "No connection").
+            .setMediaSourceFactory(DefaultMediaSourceFactory(streams).setLoadErrorHandlingPolicy(object : androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy() {
+                override fun getRetryDelayMsFor(info: androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo) =
+                    if (dev.bandpass.Net.online.value) super.getRetryDelayMsFor(info) else androidx.media3.common.C.TIME_UNSET
+            }))
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
+            // Ten minutes read ahead, not fifty seconds: the playing track whole and the next one or two begun, so a gap in the
+            // signal (the subway, 2026-12-13) plays on from what is held. mp3-128 is about a megabyte a minute.
+            .setLoadControl(androidx.media3.exoplayer.DefaultLoadControl.Builder().setBufferDurationsMs(AHEAD_MS, AHEAD_MS,
+                androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS, androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS).build())
             .build()
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
@@ -111,23 +129,48 @@ class PlaybackService : MediaLibraryService() {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (!isPlaying) { save(player); return }
                 skipped = 0
+                waiting = false
                 // A play counts once its track sounds, not when the queue passes over it (S3: a paused queue skipped through every track).
                 val ref = current.value ?: return
                 if (countedFor == ref.trackId) return
                 countedFor = ref.trackId
                 scope.launch { db.play().putPlays(Plays(ref.trackId, (db.play().plays(ref.trackId)?.count ?: 0) + 1)) }
             }
+            // A pause by the person ends a wait: nothing starts again behind their back. The service's own pause, from inside
+            // onPlayerError, arrives here after the handler set the wait (Media3 defers nested events), so it is passed over once.
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                slowWatch(player)
+                if (playWhenReady) return
+                if (ownPause) ownPause = false else waiting = false
+            }
             /** The last track of a queue ends with no transition after it. */
-            override fun onPlaybackStateChanged(state: Int) { if (state == Player.STATE_ENDED) logListen(ended = true) }
+            override fun onPlaybackStateChanged(state: Int) {
+                if (state == Player.STATE_ENDED) logListen(ended = true)
+                slowWatch(player)
+            }
             override fun onPlayerError(error: PlaybackException) {
                 val id = player.currentMediaItem?.mediaId ?: return
                 val causes = generateSequence(error as Throwable) { it.cause }.toList()
-                val action = PlayRules.onError(causes, retried = id in retried, skipped = skipped)
+                val network = error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED || error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
+                val action = PlayRules.onError(causes, retried = id in retried, skipped = skipped, network = network)
                 Log.i(TAG, "play error code=${error.errorCodeName} action=$action")
                 when (action) {
                     PlayRules.OnError.Retry -> { retried += id; player.prepare() }
-                    // Paused by Bandcamp's limit: stay on this track, paused; Retry or play starts it once the pause ends.
-                    PlayRules.OnError.Hold -> { player.pause(); Playing.note.value = "Paused by Bandcamp's limit" }
+                    // Calls paused: stay on this track, say who paused them and until when, and start again when the pause ends (the audit, 2026-12-14).
+                    PlayRules.OnError.Hold -> {
+                        val p = causes.firstNotNullOf { it as? CallsPaused }
+                        hold(player)
+                        Playing.note.value = if (p.until > 0) dev.bandpass.ui.statusText(dev.bandpass.ui.Status.Paused(p.until, p.why), "") else "Paused by Bandcamp's limit"
+                        if (p.until > 0) again(player, p.until - System.currentTimeMillis())
+                    }
+                    // No connection: stay on this track and start it again once the network is back, rather than skip through the queue;
+                    // a connection that is up but too slow is tried again in a little while.
+                    PlayRules.OnError.Wait -> {
+                        hold(player)
+                        val up = dev.bandpass.Net.online.value
+                        Playing.note.value = if (up) "The connection is too slow. Trying again shortly" else "No connection. Plays again when it's back"
+                        if (up) again(player, SLOW_AGAIN_MS)
+                    }
                     // Three in a row failed: the queue stays here, paused, rather than asking Bandcamp for every track after it.
                     PlayRules.OnError.Stop -> { skipped = 0; player.pause(); Playing.note.value = "Couldn't play these tracks" }
                     PlayRules.OnError.Skip -> {
@@ -153,6 +196,9 @@ class PlaybackService : MediaLibraryService() {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         session = MediaLibrarySession.Builder(this, player, Callback()).setSessionActivity(open).build()
         dev.bandpass.work.Backfill.start(this)
+        scope.launch {
+            dev.bandpass.Net.online.collect { up -> if (up && waiting) { waiting = false; Playing.note.value = null; player.prepare(); player.play() } }
+        }
 
         // Heard at three seconds sounded, with its release (AC-25): the same count the play is logged with, so a logged play has at least three.
         scope.launch {
@@ -197,6 +243,32 @@ class PlaybackService : MediaLibraryService() {
         scope.launch {
             Bandpass.db(this@PlaybackService).play().run { listen(row); dropListens(row.at - LISTENS_KEPT_MS) }
             Bandpass.syncNow(this@PlaybackService)
+        }
+    }
+
+    /**
+     * Waiting on the network for a while says so, and the line goes when sound comes back. Armed by both the state and the
+     * press: a press on a track already buffering changes only playWhenReady (on the Pixel, 2026-12-14).
+     */
+    private fun slowWatch(player: Player) {
+        slowLine?.cancel()
+        if (player.playbackState == Player.STATE_BUFFERING && player.playWhenReady)
+            slowLine = scope.launch { delay(SLOW_MS); Playing.note.value = if (dev.bandpass.Net.online.value) SLOW else NO_NET_YET }
+        else if (Playing.note.value in LOADING) Playing.note.value = null
+    }
+
+    /** Pauses on the track and waits: for the network, the end of a pause or a later try. */
+    private fun hold(player: Player) {
+        if (player.playWhenReady) ownPause = true
+        player.pause(); waiting = true
+    }
+
+    /** Starts the held track again after [afterMs], unless it started meanwhile or the person moved on. */
+    private fun again(player: Player, afterMs: Long) {
+        val id = player.currentMediaItem?.mediaId
+        scope.launch {
+            delay(afterMs.coerceAtLeast(0))
+            if (waiting && player.currentMediaItem?.mediaId == id) { waiting = false; Playing.note.value = null; player.prepare(); player.play() }
         }
     }
 
@@ -312,6 +384,13 @@ class PlaybackService : MediaLibraryService() {
 
     companion object {
         private const val LISTENS_KEPT_MS = 90 * 86_400_000L
+        private const val AHEAD_MS = 10 * 60_000
+        private const val SLOW_MS = 5_000L
+        private const val SLOW_AGAIN_MS = 15_000L
+        const val SLOW = "Slow connection. Loading…"
+        const val NO_NET_YET = "No connection. Still trying…"
+        /** The notes said while a press still waits for sound: the ring stays under them. */
+        val LOADING = setOf(SLOW, NO_NET_YET)
         const val HEART = "dev.bandpass.HEART"
         private const val TAG = "Bandpass"
 

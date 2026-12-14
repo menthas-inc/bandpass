@@ -11,6 +11,8 @@ data class PacingState(
     val hourKey: Long = 0, val hourCount: Int = 0,
     val dayKey: Long = 0, val dayCount: Int = 0,
     val pausedUntil: Long = 0,
+    /** The pause is Bandcamp's 429, not the back-off. */
+    val limited: Boolean = false,
 )
 
 interface PacingStore {
@@ -39,14 +41,14 @@ class Pacer(
     suspend fun call(request: Request, pace: Pace): Got<Reply> = lock.withLock {
         var s = store.load()
         val now = clock()
-        if (now < s.pausedUntil) return Got.Fail(Failure.Paused(s.pausedUntil))
+        if (now < s.pausedUntil) return Got.Fail(Failure.Paused(s.pausedUntil, if (s.limited) Pause.Limit else Pause.Unanswered))
         if (s.hourKey != now / HOUR) s = s.copy(hourKey = now / HOUR, hourCount = 0)
         if (s.dayKey != now / DAY) s = s.copy(dayKey = now / DAY, dayCount = 0)
         // The last slice of each window is the person's, so background work never spends their presses and plays.
         val hourCap = if (pace == Pace.Background) HOURLY - HOUR_RESERVE else HOURLY
         val dayCap = if (pace == Pace.Background) DAILY - DAY_RESERVE else DAILY
-        if (s.hourCount >= hourCap) return Got.Fail(Failure.Paused((s.hourKey + 1) * HOUR))
-        if (s.dayCount >= dayCap) return Got.Fail(Failure.Paused((s.dayKey + 1) * DAY))
+        if (s.hourCount >= hourCap) return Got.Fail(Failure.Paused((s.hourKey + 1) * HOUR, Pause.Own))
+        if (s.dayCount >= dayCap) return Got.Fail(Failure.Paused((s.dayKey + 1) * DAY, Pause.Own))
 
         val wait = lastStart + pace.intervalMs - now
         if (lastStart > 0 && wait > 0) sleep(wait)
@@ -60,31 +62,32 @@ class Pacer(
         when {
             reply.status == 429 -> {
                 val retry = reply.retryAfter?.toLongOrNull()?.times(1_000) ?: 0
-                store.save(s.copy(pausedUntil = started + maxOf(PAUSE_MS, retry)))
+                store.save(s.copy(pausedUntil = started + maxOf(PAUSE_MS, retry), limited = true))
                 Got.Fail(Failure.RateLimited)
             }
+            reply.status >= 500 -> { store.save(backOff(s, started)); Got.Fail(Failure.Http(reply.status)) }
             reply.type.startsWith("text/html") -> {
                 store.save(backOff(s, started))
                 // Reload the parked page once; a second challenge before any good answer just fails the call.
                 if (!challenged) { challenged = true; reload() }
                 Got.Fail(Failure.Challenge)
             }
-            reply.status == 0 -> { store.save(backOff(s, started)); Got.Fail(Failure.Network) }
-            reply.status >= 500 -> { store.save(backOff(s, started)); Got.Fail(Failure.Http(reply.status)) }
+            // The phone's connection, not Bandcamp's answer: nothing is paused, so Retry (or the next call) goes out (the subway, 2026-12-13).
+            reply.status == 0 -> { store.save(s); Got.Fail(Failure.Network) }
             else -> { store.save(s); challenged = false; failures = 0; Got.Ok(reply) }
         }
     }
 
-    /** 30 s, then doubling to 15 min, on server errors, a lost network or a challenge; a good answer clears it. */
+    /** 30 s, then doubling to 15 min, on server errors or a challenge; a good answer clears it. */
     private fun backOff(s: PacingState, started: Long): PacingState {
         failures++
-        return s.copy(pausedUntil = maxOf(s.pausedUntil, started + minOf(BACKOFF_MS shl (failures - 1).coerceAtMost(5), BACKOFF_MAX_MS)))
+        return s.copy(pausedUntil = maxOf(s.pausedUntil, started + minOf(BACKOFF_MS shl (failures - 1).coerceAtMost(5), BACKOFF_MAX_MS)), limited = s.limited && s.pausedUntil > started)
     }
 
     suspend fun reset() = lock.withLock { failures = 0; store.save(PacingState()) }
 
     /** Usability scenario S3's hook, offered in debug builds only: the pause a 429 would leave. */
-    suspend fun pretend429() = lock.withLock { store.save(store.load().copy(pausedUntil = clock() + PAUSE_MS)) }
+    suspend fun pretend429() = lock.withLock { store.save(store.load().copy(pausedUntil = clock() + PAUSE_MS, limited = true)) }
 
     companion object {
         const val HOURLY = 2_000

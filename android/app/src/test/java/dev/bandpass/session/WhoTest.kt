@@ -16,21 +16,24 @@ class WhoTest {
 
     @Test fun anUnknownSessionAsksOnceAndRemembers() = runTest {
         Session.forget()
-        val id = Who.fanId(call)
+        val id = (Who.fanId(call) as Got.Ok).value
         assertEquals((Session.current.value as Session.State.In).fanId, id)
-        assertEquals(id, Who.fanId(call))
+        assertEquals(Got.Ok(id), Who.fanId(call))
         assertEquals(1, asked)
     }
 
     @Test fun aLapsedAnswerMarksTheSessionLapsed() = runTest {
         Session.forget()
-        assertEquals(null, Who.fanId { Got.Ok(Reply(0, 200, "application/json", body = """{"error":true}""")) })
+        assertEquals(Got.Fail(Failure.LoggedOut), Who.fanId { Got.Ok(Reply(0, 200, "application/json", body = """{"error":true}""")) })
+        assertEquals(Got.Fail(Failure.LoggedOut), Who.fanId { Got.Fail(Failure.Network) })                  // lapsed stays lapsed, asking nothing
         assertEquals(Session.State.Lapsed, Session.current.value)
     }
 
     @Test fun aRefusalLeavesItUnknown() = runTest {
         Session.forget()
-        assertEquals(null, Who.fanId { Got.Fail(Failure.RateLimited) })
+        assertEquals(Got.Fail(Failure.RateLimited), Who.fanId { Got.Fail(Failure.RateLimited) })
         assertEquals(Session.State.Unknown, Session.current.value)
+        // The audit, 2026-12-14: no connection is said as that, where a press used to end with no word at all.
+        assertEquals(Got.Fail(Failure.Network), Who.fanId { Got.Fail(Failure.Network) })
     }
 }

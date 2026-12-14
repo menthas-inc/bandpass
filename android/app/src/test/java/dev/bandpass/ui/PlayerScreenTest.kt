@@ -197,6 +197,20 @@ class PlayerScreenTest {
         assertEquals(0, compose.onAllNodesWithContentDescription("Starting").fetchSemanticsNodes().size)
     }
 
+    /**
+     * The person, 2026-12-13: on a slow connection a press seemed stuck: the mini player showed Play, no ring and no word.
+     * While it loads it shows the ring and Pause (a press stops the wait), and the player's line in place of the artist.
+     */
+    @Test fun theMiniPlayerSaysItIsLoadingAndItsPressStopsTheWait() {
+        var pressed = 0
+        val loading = PlayerState(ref, "Playing from your feed", playing = false, starting = true, positionMs = 0, durationMs = 0, note = "Slow connection. Loading…")
+        compose.setContent { MiniPlayer(loading, heart = {}, onExpand = {}, onPlayPause = { pressed++ }) }
+        compose.onNodeWithContentDescription("Starting").assertIsDisplayed()
+        compose.onNodeWithText("Slow connection. Loading…").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Pause Night Swimmer").performClick()
+        assertEquals(1, pressed)
+    }
+
     @Test fun theScrubberSeeksBySetProgress() {
         var seek = -1L
         compose.setContent { PlayerScreen(state(), {}, {}, {}, {}, {}, {}, { seek = it }, {}) }

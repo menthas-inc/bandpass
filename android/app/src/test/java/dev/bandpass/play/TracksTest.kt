@@ -91,6 +91,12 @@ class TracksTest {
         assertEquals(t, Tracks.wholeOf(db, { Got.Fail(Failure.Network) }, t, bandId = 7))
     }
 
+    /** The audit, 2026-12-14: a read that fails says why, so a press can say "No connection" rather than "Couldn't play this". */
+    @Test fun aFailedReadSaysWhy() = runTest {
+        assertEquals(Got.Fail(Failure.Network), Tracks.read(db, { Got.Fail(Failure.Network) }, "a", 3, 7))
+        assertEquals(Got.Fail(Failure.Network), Tracks.share({ Got.Fail(Failure.Network) }, TrackRef(7, "a", 3, 5, "Song", "Artist")))
+    }
+
     // The person, 2026-11-19: a preorder read weeks ago kept its tracks greyed on the cover's back after they came out.
     @Test fun aHeldReleaseWithUnplayableTracksIsReadAgainAfterADay() = runTest {
         val held = Release("a3", "a", 3, 3, 7, "Out now", "Artist", "", 0, 0, 0, listOf(ReleaseTrack(1, "One", 60.0, 1, true), ReleaseTrack(2, "Two", 60.0, 2, false)), 1, 0, null, null, true, true)

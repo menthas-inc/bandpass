@@ -42,8 +42,9 @@ internal fun rememberScenes(holder: TasteScores, fan: Long?, mine: List<MyScene>
     var expanded by remember(owner) { mutableStateOf(false) }
     val drawn = remember(owner) { arrayOf(emptyList<String>()) }
     var off by remember { mutableStateOf(false) }
-    LaunchedEffect(keys, fan) {
-        if (fan == null || keys.isEmpty() || off) return@LaunchedEffect
+    val online by dev.bandpass.Net.online.collectAsState()
+    LaunchedEffect(keys, fan, online) {
+        if (fan == null || keys.isEmpty() || off || !online) return@LaunchedEffect
         val note = holder.load(fan, keys)
         if (note.line == Taste.NEEDS_SERVER || note.line == Taste.NOT_BUILT) off = true
     }

@@ -9,6 +9,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
@@ -47,8 +48,10 @@ class RadioScreenTest {
 
     @Test fun eachStateSaysItsLine() {
         val events = ArrayList<String>()
-        show(RadioState("", emptyList(), Scenes.NOT_YET, failed = true, enabled = false), events)
-        compose.onNodeWithText(Scenes.NOT_YET).assertIsDisplayed()
+        show(RadioState("", emptyList(), Scenes.LOADING, failed = true, enabled = false), events)
+        // The audit, 2026-12-14: a failed ask is said once; "Finding scenes…" is not drawn under it.
+        compose.onNodeWithText(Scenes.AWAY).assertIsDisplayed()
+        assertEquals(0, compose.onAllNodesWithText(Scenes.LOADING).fetchSemanticsNodes().size)
         compose.onNodeWithContentDescription("Search scenes").assertIsNotEnabled()
         compose.onNodeWithText("Retry").performClick()
         assertEquals(listOf("retry"), events)

@@ -177,7 +177,8 @@ data class Negative(val kind: String, val id: String, val mine: Boolean, val see
 data class LikeLink(@PrimaryKey val id: String, val seeds: String, val kind: String, val bandId: Long, val title: String, val artist: String, val at: Long)
 
 @Entity(tableName = "pacing")
-data class PacingRow(@PrimaryKey val id: Int = 0, val hourKey: Long, val hourCount: Int, val dayKey: Long, val dayCount: Int, val pausedUntil: Long)
+data class PacingRow(@PrimaryKey val id: Int = 0, val hourKey: Long, val hourCount: Int, val dayKey: Long, val dayCount: Int, val pausedUntil: Long,
+    @ColumnInfo(defaultValue = "0") val limited: Boolean = false)
 
 @Dao
 interface FeedDao {
@@ -387,7 +388,7 @@ class ReadListsAgain : androidx.room.migration.AutoMigrationSpec {
     ],
     version = Db.VERSION,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4, spec = ReadListsAgain::class), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9), AutoMigration(from = 9, to = 10, spec = ReadAllListsAgain::class)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4, spec = ReadListsAgain::class), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9), AutoMigration(from = 9, to = 10, spec = ReadAllListsAgain::class), AutoMigration(from = 10, to = 11)],
 )
 abstract class Db : RoomDatabase() {
     abstract fun feed(): FeedDao
@@ -403,7 +404,7 @@ abstract class Db : RoomDatabase() {
     abstract fun likes(): LikeLinkDao
 
     companion object {
-        const val VERSION = 10
+        const val VERSION = 11
         @Volatile private var instance: Db? = null
         fun get(context: Context): Db = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, Db::class.java, "bandpass.db").build().also { instance = it }

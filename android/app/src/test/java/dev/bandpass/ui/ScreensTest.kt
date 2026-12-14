@@ -86,6 +86,20 @@ class ScreensTest {
         assertEquals(1, marked.size)
     }
 
+    /** On the Pixel, 2026-12-14: a track held for the connection kept Pause on its row while the player said Play. */
+    @Test fun aHeldRowSaysPlayAsThePlayerDoes() {
+        val view = FeedModel.view(listOf(item("a1", 30)), emptyList(), Selection(), Facts(0))
+        val title = view.entries.filterIsInstance<FeedEntry.Row>().single().item.title
+        compose.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(LocalSounding provides false) {
+                FeedScreen(FeedState(view, "Updated 3 min ago", Status.Ready, Selection()), heart = {}, playing = "a1", starting = null,
+                    onBack = {}, onRefresh = {}, onSelect = {}, onRebuild = {}, onStop = {}, onOpen = {}, onPlay = {}, onLoad = {})
+            }
+        }
+        compose.onNodeWithContentDescription("Play $title").assertExists()
+        assertEquals(0, compose.onAllNodesWithContentDescription("Pause $title").fetchSemanticsNodes().size)
+    }
+
     // The person, 2026-11-04: a press anywhere on a feed row opens the album, the artist's name included.
     @Test fun aPressAnywhereOnAFeedRowOpensTheAlbum() {
         val view = FeedModel.view(listOf(item("a1", 30)), emptyList(), Selection(), Facts(0))
@@ -395,22 +409,6 @@ class ScreensTest {
         compose.onNodeWithText("Older").assertIsDisplayed()
         // Each row says its day: seven days back is the same weekday, last week.
         compose.onNodeWithText("last week", substring = true).assertIsDisplayed()
-    }
-
-    /** 021 AC-13: the feed's sheet carries the Hidden line too, last in its Filters, and its Clear asks the same question. */
-    @Test fun theFeedsSheetHasTheHiddenLineAndClearAsksFirst() {
-        var cleared = 0
-        compose.setContent {
-            val view = FeedModel.view(feedItems, emptyList(), Selection(), Facts(0))
-            FeedScreen(FeedState(view, "Updated 3 min ago", Status.Ready, Selection(), hidden = 3), heart = {}, playing = null, starting = null, onBack = {}, onRefresh = {},
-                onSelect = {}, onRebuild = {}, onStop = {}, onOpen = {}, onPlay = {}, onLoad = {}, onClearHidden = { cleared++ })
-        }
-        compose.onNodeWithContentDescription("Filters").performClick()
-        compose.onNodeWithText("Hidden 3").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Clear").performClick()
-        compose.onNodeWithText("Clear all 3 hidden releases and fans?").assertIsDisplayed(); compose.onNodeWithText("This clears them on every device.").assertIsDisplayed()
-        assertEquals(0, cleared)
-        compose.onAllNodesWithText("Clear").onLast().performClick(); assertEquals(1, cleared)
     }
 
     @Test fun adminResetsAndLogsOutAndSaysWhenPaused() {

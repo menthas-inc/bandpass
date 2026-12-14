@@ -52,14 +52,13 @@ class ScenesTest {
 
     private fun row(i: Int, band: Long = 7) = RecRow(i, i.toLong(), band, "T$i", "A", 0, 1_000L + i, "", false)
 
-    @Test fun playIsTheSceneShuffledWithNothingHiddenAndNothingThatCannotPlay() {
+    @Test fun playIsTheSceneShuffledWithNothingThatCannotPlay() {
         val rows = List(250) { row(it + 1) } + row(999, band = 0)
-        val out = Scenes.playable(rows, hidden = setOf("a5"), random = Random(1))
+        val out = Scenes.playable(rows, random = Random(1))
         assertEquals(200, out.size)
-        assertTrue(out.none { it.key == "a5" || it.key == "a999" })
+        assertTrue(out.none { it.key == "a999" })
         assertEquals(out.size, out.distinct().size)
-        assertNotEquals(rows.filter { it.key != "a5" }.take(200), out)                                  // shuffled
-        assertEquals(listOf(row(2)), Scenes.playable(listOf(row(1), row(2)), setOf("a1")))
+        assertNotEquals(rows.take(200), out)                                  // shuffled
     }
 
     /** 2026-12-06: a scene's list sorts its own 200 on the phone: the server's order (most supporters), newest first, or shuffled. */
@@ -77,7 +76,7 @@ class ScenesTest {
     @Test fun ownedAlbumsPlayAfterTheRest() {
         val rows = List(10) { row(it + 1) }
         val owned = setOf("a2", "a5", "a9")
-        val out = Scenes.playable(rows, hidden = emptySet(), owned = owned, random = Random(3))
+        val out = Scenes.playable(rows, owned = owned, random = Random(3))
         assertEquals(10, out.size)
         assertEquals(owned, out.takeLast(3).map { it.key }.toSet())
         assertTrue(out.take(7).none { it.key in owned })

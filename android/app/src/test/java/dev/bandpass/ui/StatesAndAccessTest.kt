@@ -1,6 +1,8 @@
 package dev.bandpass.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
@@ -11,6 +13,8 @@ import dev.bandpass.bandcamp.Release
 import dev.bandpass.bandcamp.ReleaseTrack
 import dev.bandpass.data.FeedItem
 import dev.bandpass.play.TrackRef
+import org.junit.Assert.assertEquals
+import androidx.compose.ui.test.performClick
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -36,6 +40,59 @@ class StatesAndAccessTest {
         compose.onNodeWithText("Couldn't refresh").assertIsDisplayed()
         compose.onNodeWithText("Retry").assertIsDisplayed()
         compose.onNodeWithText("Colourgrade").assertIsDisplayed()
+    }
+
+    /** The subway, 2026-12-13: a lost or slow connection says so, with Retry, and is never put on Bandcamp's limit. */
+    @Test fun feedOfflineSaysNoConnectionOrSlowWithRetry() {
+        var status by androidx.compose.runtime.mutableStateOf<Status>(Status.NoConnection(slow = false))
+        compose.setContent { Feed(feed(status)) }
+        compose.onNodeWithText("No connection").assertIsDisplayed()
+        compose.onNodeWithText("Retry").assertIsDisplayed()
+        status = Status.NoConnection(slow = true)
+        compose.onNodeWithText("The connection is too slow").assertIsDisplayed()
+        compose.onNodeWithText("Retry").assertIsDisplayed()
+    }
+
+    /** A load that takes long says the connection is slow, and keeps saying it is still going. */
+    @Test fun aLongLoadSaysTheConnectionIsSlow() {
+        compose.mainClock.autoAdvance = false
+        compose.setContent { Feed(feed(Status.Loading)) }
+        compose.mainClock.advanceTimeByFrame()
+        compose.onNodeWithText("Refreshing…").assertIsDisplayed()
+        compose.mainClock.advanceTimeBy(6_000)
+        compose.onNodeWithText("Still loading. The connection is slow.").assertIsDisplayed()
+    }
+
+    /** The audit, 2026-12-14: only a 429 is Bandcamp's limit; the back-off and Bandpass's own caps say what they are. */
+    @Test fun aPauseNamesWhoSetIt() {
+        val at = System.currentTimeMillis() + 600_000
+        assertTrue(statusText(Status.Paused(at, dev.bandpass.bandcamp.Pause.Unanswered), "")!!.startsWith("Bandcamp isn't answering. Trying again at "))
+        assertTrue(statusText(Status.Paused(at, dev.bandpass.bandcamp.Pause.Own), "")!!.startsWith("Paused by Bandpass's own limit until "))
+        assertTrue(statusText(Status.Paused(at), "")!!.startsWith("Paused by Bandcamp's limit until "))
+    }
+
+    /** The audit, 2026-12-14: a press's notice names the connection when it is that, and its own words otherwise. */
+    @Test fun aPressFailureNamesTheConnection() {
+        dev.bandpass.Net.online.value = false
+        try { assertEquals("Couldn't share this. No connection.", failedLine(dev.bandpass.bandcamp.Failure.Network, "Couldn't share this")) }
+        finally { dev.bandpass.Net.online.value = true }
+        assertEquals("Couldn't share this. The connection is too slow.", failedLine(dev.bandpass.bandcamp.Failure.Network, "Couldn't share this"))
+        assertEquals("Couldn't share this", failedLine(dev.bandpass.bandcamp.Failure.Http(500), "Couldn't share this"))
+    }
+
+    /** The audit, 2026-12-14: the feed's gap row says it is loading and takes no second press; Retry after a failed range walk walks again. */
+    @Test fun theGapRowSaysLoadingAndRetryIsTheScreensOwn() {
+        var status by androidx.compose.runtime.mutableStateOf<Status>(Status.Loading)
+        var retried = 0; var refreshed = 0
+        val two = items + items[0].copy(key = "a2", itemId = 2, title = "Older", newestStoryDate = 5)
+        val gapped = FeedModel.view(two, listOf(dev.bandpass.data.FeedRun(1, 200, 50), dev.bandpass.data.FeedRun(2, 40, 1)), dev.bandpass.feed.Selection(), dev.bandpass.feed.Facts(0))
+        compose.setContent { FeedScreen(FeedState(gapped, "Updated 1 min ago", status, dev.bandpass.feed.Selection()), heart = {}, playing = null, starting = null,
+            onBack = {}, onRefresh = { refreshed++ }, onSelect = {}, onRebuild = {}, onStop = {}, onOpen = {}, onPlay = {}, onLoad = {}, onRetry = { retried++ }) }
+        compose.onNodeWithText("Loading older stories…").assertIsDisplayed()
+        status = Status.NoConnection(slow = false)
+        compose.onNodeWithText("Older stories not loaded · Load").assertIsDisplayed()
+        compose.onNodeWithText("Retry").performClick()
+        assertEquals(1, retried); assertEquals(0, refreshed)
     }
 
     @Test fun feedPausedSaysUntilWhen() {

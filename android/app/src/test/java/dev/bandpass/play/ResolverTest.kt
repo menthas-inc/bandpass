@@ -45,14 +45,31 @@ class ResolverTest {
     }
 
     @Test fun aFailureIsAnIoException() = runTest {
-        val call: Call = { Got.Fail(Failure.Network) }
+        val call: Call = { Got.Fail(Failure.Http(500)) }
         val e = runCatching { Resolver(call, { 0 }).url(ref) }.exceptionOrNull()
-        assertTrue(e is IOException)
+        assertTrue(e is IOException && e !is Offline)
+    }
+
+    /** The subway, 2026-12-13: no connection is its own failure, so the queue waits for it instead of skipping track after track. */
+    @Test fun noConnectionIsOffline() = runTest {
+        assertTrue(runCatching { Resolver({ Got.Fail(Failure.Network) }, { 0 }).url(ref) }.exceptionOrNull() is Offline)
+        val redirect = "https://bandcamp.com/stream_redirect" + "?enc=mp3-128&track_id=5&t=a"
+        val call: Call = { r -> if (r.resolve) Got.Ok(Reply(0, 0)) else Got.Ok(Reply(0, 200, "application/json", body = release(redirect))) }
+        assertTrue(runCatching { Resolver(call, { 0 }).url(ref) }.exceptionOrNull() is Offline)
+    }
+
+    /** The release read to play a track is kept, so its album opens with no connection; the queue's next tracks are read as they buffer. */
+    @Test fun theReleaseReadForAStreamIsKept() = runTest {
+        val kept = mutableListOf<dev.bandpass.bandcamp.Release>()
+        val call: Call = { Got.Ok(Reply(0, 200, "application/json", body = release(media))) }
+        Resolver(call, plays = { 0 }, keep = { kept += it }).url(ref)
+        assertEquals(listOf("a3"), kept.map { it.key })
     }
 
     // S3, 2026-11-03: while Bandcamp's limit holds, the next track cannot resolve; that is a pause, not a broken track.
     @Test fun aPausedPacerIsAPauseNotABrokenTrack() = runTest {
-        assertTrue(runCatching { Resolver({ Got.Fail(Failure.Paused(9)) }, { 0 }).url(ref) }.exceptionOrNull() is CallsPaused)
+        val paused = runCatching { Resolver({ Got.Fail(Failure.Paused(9, dev.bandpass.bandcamp.Pause.Own)) }, { 0 }).url(ref) }.exceptionOrNull() as CallsPaused
+        assertEquals(9L, paused.until); assertEquals(dev.bandpass.bandcamp.Pause.Own, paused.why)          // the player says who paused it, and until when
         assertTrue(runCatching { Resolver({ Got.Fail(Failure.RateLimited) }, { 0 }).url(ref) }.exceptionOrNull() is CallsPaused)
     }
 

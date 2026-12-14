@@ -20,8 +20,8 @@ class RecsTest {
         assertEquals(listOf("a101"), v.rows.map { it.row.key }); assertEquals(1, v.total); assertEquals(1, v.drawable)
     }
 
-    @Test fun ownedWishedAndHiddenAlbumsAreLeftOutWhateverTheFilters() {
-        val v = Recs.view(rows, RecSelection(), RecFacts(mine = setOf("a101"), hidden = setOf("a102", "t9")))
+    @Test fun ownedAndWishedAlbumsAreLeftOutWhateverTheFilters() {
+        val v = Recs.view(rows, RecSelection(), RecFacts(mine = setOf("a101", "a102")))
         assertEquals(listOf("a103", "a104", "a105"), v.rows.map { it.row.key })
         assertEquals(3, v.shown); assertEquals(3, v.total); assertEquals(5, v.drawable)
         assertEquals(RecCounts(unheard = 3, newToMe = 3, newOnly = 1), v.counts)        // each filter alone, over what is left
@@ -46,7 +46,6 @@ class RecsTest {
         val single = RecRow(2, 0, 8, "Single", "B", 56, 9, "a reason", false)
         val both = listOf(album, single)
         assertEquals(listOf("a9", "t9"), Recs.view(both, RecSelection(), RecFacts()).rows.map { it.row.key })
-        assertEquals(listOf("a9"), Recs.view(both, RecSelection(), RecFacts(hidden = setOf("t9"))).rows.map { it.row.key })     // Not for me, by the track's key
         assertEquals(listOf("a9"), Recs.view(both, RecSelection(), RecFacts(mine = setOf("t9"))).rows.map { it.row.key })
         assertEquals(listOf(false, true), Recs.view(both, RecSelection(), RecFacts(heard = setOf("t9"))).rows.map { it.heard })
         assertTrue(dev.bandpass.sync.Wire.sendable(dev.bandpass.sync.Hidden("item", single.key)))                              // the set takes it
@@ -58,7 +57,7 @@ class RecsTest {
 
     @Test fun theThreeEmptyStatesAreToldApart() {
         assertEquals(RecEmpty.NoList, Recs.view(listOf(row(1, title = "")), RecSelection(), RecFacts()).empty)
-        assertEquals(RecEmpty.NothingLeft, Recs.view(listOf(row(1)), RecSelection(), RecFacts(hidden = setOf("a101"))).empty)
+        assertEquals(RecEmpty.NothingLeft, Recs.view(listOf(row(1)), RecSelection(), RecFacts(mine = setOf("a101"))).empty)
         assertEquals(RecEmpty.Filtered, Recs.view(listOf(row(1)), RecSelection(newOnly = true), RecFacts()).empty)
         assertNull(Recs.view(listOf(row(1)), RecSelection(), RecFacts()).empty)
     }

@@ -110,8 +110,8 @@ class RadioShotsTest {
             RecRow(i + 1, o["key"]!!.jsonPrimitive.content.drop(1).toLong(), 1, o["title"]!!.jsonPrimitive.content, o["artist"]!!.jsonPrimitive.content,
                 o["art"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0, o["lead"]?.jsonPrimitive?.content?.toLongOrNull() ?: 1, "", false) }
         val view = RecView(rows.map { RecEntry(it, false) }, rows.size, rows.size, RecCounts(rows.size, 0, 0))
-        shoot("8-scene-list") { RecList(RecsState(e.name, RecStanding(e.sentence, list = true), view, RecSelection(), 0, key = "scene/$id"), heart = {}, playing = null, starting = null,
-            onBack = {}, onRetry = {}, onSelect = {}, onOpen = {}, onPlay = {}, onQueue = {}, onMarkHeard = {}, onHide = null, onClearHidden = {}) }
+        shoot("8-scene-list") { RecList(RecsState(e.name, RecStanding(e.sentence, list = true), view, RecSelection(), key = "scene/$id"), heart = {}, playing = null, starting = null,
+            onBack = {}, onRetry = {}, onSelect = {}, onOpen = {}, onPlay = {}, onQueue = {}, onMarkHeard = {}, onHide = null) }
     }
 
     @Test fun sceneOrderSheet() { ready()
@@ -121,8 +121,8 @@ class RadioShotsTest {
             RecRow(i + 1, o["key"]!!.jsonPrimitive.content.drop(1).toLong(), 1, o["title"]!!.jsonPrimitive.content, o["artist"]!!.jsonPrimitive.content, 0, 1, "", false) }
         val view = RecView(rows.map { RecEntry(it, false) }, rows.size, rows.size, RecCounts(rows.size, 0, 0))
         compose.setContent { TideTheme { Box(Modifier.fillMaxSize().background(Tide.baseMid)) {
-            RecList(RecsState(e.name, RecStanding(e.sentence, list = true), view, RecSelection(), 0, key = "scene/$id", choices = dev.bandpass.feed.SceneOrder.entries.map { it.label }, chosen = 1), heart = {}, playing = null, starting = null,
-                onBack = {}, onRetry = {}, onSelect = {}, onOpen = {}, onPlay = {}, onQueue = {}, onMarkHeard = {}, onHide = null, onClearHidden = {}) } } }
+            RecList(RecsState(e.name, RecStanding(e.sentence, list = true), view, RecSelection(), key = "scene/$id", choices = dev.bandpass.feed.SceneOrder.entries.map { it.label }, chosen = 1), heart = {}, playing = null, starting = null,
+                onBack = {}, onRetry = {}, onSelect = {}, onOpen = {}, onPlay = {}, onQueue = {}, onMarkHeard = {}, onHide = null) } } }
         compose.onNodeWithContentDescription("Filters").performClick(); compose.waitForIdle()
         File(out, "9-scene-order-sheet.png").outputStream().use { compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
     }

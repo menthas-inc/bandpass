@@ -77,8 +77,6 @@ data class FeedState(
     /** Who bought's names and photos, from the feed's own `fan_info`. */
     val fanNames: Map<Long, String> = emptyMap(), val fanImages: Map<Long, Long> = emptyMap(),
     val walk: Walk? = null,
-    /** Spec 021: how many entries Not for me holds, for the sheet's Hidden line; the feed leaves its releases out. */
-    val hidden: Int = 0,
     /** Spec 026: where the order Your taste stands. */
     val taste: TasteNote = TasteNote(),
     /** Spec 033: the fan's scenes over the list; null, none drawn. */
@@ -94,7 +92,9 @@ fun FeedScreen(
     s: FeedState, heart: @Composable (FeedEntry.Row) -> Unit, playing: String?, starting: String?,
     onBack: () -> Unit, onRefresh: () -> Unit, onSelect: ((Selection) -> Selection) -> Unit, onRebuild: () -> Unit, onStop: () -> Unit,
     onOpen: (FeedEntry.Row) -> Unit, onPlay: (FeedEntry.Row) -> Unit, onLoad: (FeedRun) -> Unit, onShare: (FeedEntry.Row) -> Unit = {},
-    onMarkHeard: (FeedEntry.Row) -> Unit = {}, onClearHidden: () -> Unit = {},
+    onMarkHeard: (FeedEntry.Row) -> Unit = {},
+    /** The status line's Retry, where it is not a refresh (a failed range walk); null, Refresh. */
+    onRetry: (() -> Unit)? = null,
     /** Spec 020: More like this, the row's third control; null with no token. */
     onLike: ((FeedEntry.Row) -> Unit)? = null,
     onTasteRetry: () -> Unit = {},
@@ -103,7 +103,7 @@ fun FeedScreen(
     // Held above the sheet, so closing it returns to the same place in the list (UX review).
     val list = rememberListPosition("feed", ready = s.view.entries.isNotEmpty())
     BackHandler(sheet) { sheet = false }
-    if (sheet) { FeedSheet(s, onSelect, onRebuild = { sheet = false; onRebuild() }, onStop = onStop, onClearHidden = onClearHidden, onClose = { sheet = false }, onTasteRetry = onTasteRetry); return }
+    if (sheet) { FeedSheet(s, onSelect, onRebuild = { sheet = false; onRebuild() }, onStop = onStop, onClose = { sheet = false }, onTasteRetry = onTasteRetry); return }
     val sel = s.selection
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), state = list, contentPadding = bottomRoom()) {
         item {
@@ -147,13 +147,16 @@ fun FeedScreen(
             s.walk?.let { w -> WalkLine(w, onStop) }
             Text("%,d of %,d stories".format(s.view.shown, s.view.total), style = t("caption"), color = Tide.textMuted, modifier = pad)
         }
-        item { StatusLine(s.status, onRefresh) }
+        item { StatusLine(s.status, onRetry ?: onRefresh) }
         if (s.view.total == 0 && s.status == Status.Loading) item { Placeholder("Reading your feed…") }
         else if (s.view.total == 0) item { Placeholder("Nothing in your feed yet", "Refresh", onRefresh) }
         else if (s.view.shown == 0) item { Placeholder("Nothing left under these filters", "Clear filters") { onSelect { it.clearFilters() } } }
         items(s.view.entries, key = { when (it) { is FeedEntry.Row -> it.item.key; is FeedEntry.Gap -> "gap${it.run.id}" } }) { e ->
             when (e) {
-                is FeedEntry.Gap -> Text("Older stories not loaded · Load", style = t("secondary"), color = Tide.accent,
+                // While the feed is read the row says so and takes no press (the audit, 2026-12-14).
+                is FeedEntry.Gap -> if (s.status == Status.Loading) Text("Loading older stories…", style = t("secondary"), color = Tide.textMuted,
+                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = sz("minTouch")).padding(horizontal = 20.dp, vertical = 14.dp))
+                else Text("Older stories not loaded · Load", style = t("secondary"), color = Tide.accent,
                     modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = sz("minTouch")).clickable(role = Role.Button) { onLoad(e.run) }.padding(horizontal = 20.dp, vertical = 14.dp))
                 is FeedEntry.Row -> FeedRowView(e, heart, playing == e.item.key, starting == e.item.key, onOpen, onPlay, onShare, onMarkHeard, onLike)
             }
@@ -257,25 +260,6 @@ internal fun ListRow(
 }
 
 /**
- * Spec 021 item 9: "Hidden 12 · Clear", the Not for me set's one line, last in the Filters of the For you sheet and of the
- * feed's. The number is everything in the set, releases and fans. Clear asks first: it empties the set on every device.
- */
-@Composable
-internal fun HiddenLine(count: Int, onClear: () -> Unit) {
-    if (count <= 0) return
-    var asking by remember { mutableStateOf(false) }
-    Row(pad.fillMaxWidth().defaultMinSize(minHeight = sz("sheetRow")), verticalAlignment = Alignment.CenterVertically) {
-        Text("Hidden $count", style = t("body"), modifier = Modifier.weight(1f))
-        SmallAction("Clear", "Clear Not for me") { asking = true }
-    }
-    if (asking) androidx.compose.material3.AlertDialog({ asking = false },
-        title = { Text(if (count == 1) "Clear the one hidden release or fan?" else "Clear all $count hidden releases and fans?") },
-        text = { Text(if (count == 1) "This clears it on every device." else "This clears them on every device.") },
-        confirmButton = { androidx.compose.material3.TextButton({ asking = false; onClear() }) { Text("Clear", color = Tide.accent) } },
-        dismissButton = { androidx.compose.material3.TextButton({ asking = false }) { Text("Cancel", color = Tide.text) } })
-}
-
-/**
  * Whether a row was heard (the person, 2026-11-17), on the art's corner as on the web: heard, the headphones with the check on the
  * brand's ochre, a mark and not a control; not yet, the bare headphones in muted, a press that marks the row heard. The 48 dp touch
  * area is centred on the 24 dp chip and reaches into the row's padding, so most of the art still opens the row.
@@ -295,7 +279,7 @@ private fun HeardMark(heard: Boolean, title: String, onMark: () -> Unit, modifie
 // ---- The sheet (frame 06): the desktop rail, less Mark all as seen ----
 
 @Composable
-private fun FeedSheet(s: FeedState, onSelect: ((Selection) -> Selection) -> Unit, onRebuild: () -> Unit, onStop: () -> Unit, onClearHidden: () -> Unit, onClose: () -> Unit, onTasteRetry: () -> Unit) {
+private fun FeedSheet(s: FeedState, onSelect: ((Selection) -> Selection) -> Unit, onRebuild: () -> Unit, onStop: () -> Unit, onClose: () -> Unit, onTasteRetry: () -> Unit) {
     val sel = s.selection
     val c = s.view.counts
     // Changing the order or the range fills Rebuild feed, as on the web (frame 06's note).
@@ -328,7 +312,6 @@ private fun FeedSheet(s: FeedState, onSelect: ((Selection) -> Selection) -> Unit
             SwitchRow("Not in my collection", c.notOwned, sel.notOwned) { onSelect { it.copy(notOwned = !it.notOwned) } }
             SwitchRow("Purchasable", c.purchasable, sel.purchasable) { onSelect { it.copy(purchasable = !it.purchasable) } }
             SwitchRow("Albums only", c.albums, sel.albumsOnly) { onSelect { it.copy(albumsOnly = !it.albumsOnly) } }
-            HiddenLine(s.hidden, onClearHidden)
             s.scenes?.let { SceneSection(it) }
             if (s.view.fans.isNotEmpty()) {
                 Row(pad.padding(top = 20.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {

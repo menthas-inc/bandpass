@@ -724,12 +724,13 @@ class HeardSync(
      * Spec 021: the list asked for by the screen that shows it (its open, its Retry), at most once a minute. It takes the
      * sync's own lock, so a sync that is running cannot save an older "last asked" over this one.
      */
-    suspend fun list() = lock.withLock {
+    /** [force]: a Retry, asked now whatever the minute's limit says (the audit, 2026-12-14). */
+    suspend fun list(force: Boolean = false) = lock.withLock {
         val s = server ?: return@withLock
         val state = store.state() ?: return@withLock
         if (quiet || state.error == SyncState.OTHER) return@withLock
         val token = store.token() ?: return@withLock
-        when (val r = listed(s, token, state, MINUTE_MS)) {
+        when (val r = listed(s, token, state, if (force) 0 else MINUTE_MS)) {
             is Answer.Ok -> store.save(r.value)
             Answer.Refused -> { quiet = true; store.save(state.copy(error = SyncState.REFUSED)) }
             Answer.Unreachable -> Unit
@@ -942,7 +943,7 @@ class HeardSync(
             state == null -> "Not connected"
             state.error == SyncState.REFUSED -> "Not connected. That token no longer works."
             state.error == SyncState.OTHER -> "This token belongs to another Bandcamp account."
-            state.error == SyncState.UNREACHABLE -> (if (waiting > 0) "$waiting change${if (waiting == 1) "" else "s"} waiting. " else "") + "Cannot reach the server."
+            state.error == SyncState.UNREACHABLE -> (if (waiting > 0) "$waiting change${if (waiting == 1) "" else "s"} waiting. " else "") + dev.bandpass.Net.away("Cannot reach the server") + "."
             state.negOther -> "This phone's Not for me list belongs to another Bandcamp account."
             state.syncedAt == 0L -> "First sync running"
             else -> {

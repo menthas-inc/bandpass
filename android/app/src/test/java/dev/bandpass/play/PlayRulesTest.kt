@@ -24,12 +24,24 @@ class PlayRulesTest {
         assertEquals(PlayRules.OnError.Retry, PlayRules.onError(listOf(java.io.IOException("x")), retried = false))
         assertEquals(PlayRules.OnError.Skip, PlayRules.onError(listOf(java.io.IOException("x")), retried = true))
         assertEquals(PlayRules.OnError.Skip, PlayRules.onError(listOf(PlayLimitReached()), retried = false))
-        assertEquals(PlayRules.OnError.Hold, PlayRules.onError(listOf(RuntimeException("source"), CallsPaused()), retried = false))
+        assertEquals(PlayRules.OnError.Hold, PlayRules.onError(listOf(RuntimeException("source"), CallsPaused(0, dev.bandpass.bandcamp.Pause.Limit)), retried = false))
         // 021, the host-page review: a list whose tracks keep failing stops after three in a row, where each next one would ask Bandcamp again.
         assertEquals(PlayRules.OnError.Skip, PlayRules.onError(listOf(java.io.IOException("x")), retried = true, skipped = 2))
         assertEquals(PlayRules.OnError.Stop, PlayRules.onError(listOf(java.io.IOException("x")), retried = true, skipped = 3))
         assertEquals(PlayRules.OnError.Retry, PlayRules.onError(listOf(java.io.IOException("x")), retried = false, skipped = 3))
         assertEquals(PlayRules.OnError.Skip, PlayRules.onError(listOf(PlayLimitReached()), retried = false, skipped = 9))   // a used-up track asks nothing
+    }
+
+    /** The subway, 2026-12-13: with no connection every next track fails the same way, so the queue waits for the network. */
+    @Test fun noConnectionWaitsInsteadOfSkipping() {
+        assertEquals(PlayRules.OnError.Wait, PlayRules.onError(listOf(RuntimeException("source"), Offline()), retried = true, skipped = 3))
+        assertEquals(PlayRules.OnError.Wait, PlayRules.onError(listOf(java.io.IOException("x"), java.net.UnknownHostException()), retried = false))
+        assertEquals(PlayRules.OnError.Wait, PlayRules.onError(listOf(java.net.SocketTimeoutException()), retried = false))
+        assertEquals(PlayRules.OnError.Hold, PlayRules.onError(listOf(CallsPaused(0, dev.bandpass.bandcamp.Pause.Limit), Offline()), retried = false))
+        // The audit, 2026-12-14: a drop mid-track (a reset socket, a broken TLS read, the player's own network codes) waits too.
+        assertEquals(PlayRules.OnError.Wait, PlayRules.onError(listOf(java.io.IOException("x"), java.net.SocketException("reset")), retried = true, skipped = 2))
+        assertEquals(PlayRules.OnError.Wait, PlayRules.onError(listOf(javax.net.ssl.SSLException("read")), retried = true))
+        assertEquals(PlayRules.OnError.Wait, PlayRules.onError(listOf(java.io.IOException("x")), retried = true, network = true))
     }
 
     @Test fun theLimitCountsAtStartAndOnlyWhenThereIsOne() {

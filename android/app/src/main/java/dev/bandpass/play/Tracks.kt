@@ -23,19 +23,22 @@ import kotlinx.serialization.json.Json
 object Tracks {
     private val reading = Mutex()
 
+    /** A release's tracks, or null; [read] says why not. */
+    suspend fun releaseOf(db: Db, call: Call, type: String, id: Long, bandId: Long): Release? = (read(db, call, type, id, bandId) as? Got.Ok)?.value
+
     /** A release's tracks, from a cache under thirty days old, else one call that fills it; asks for the same release share that call. */
-    suspend fun releaseOf(db: Db, call: Call, type: String, id: Long, bandId: Long): Release? = reading.withLock {
+    suspend fun read(db: Db, call: Call, type: String, id: Long, bandId: Long): Got<Release> = reading.withLock {
         // One at a time is the pacer's rule anyway; holding the lock means a car's retried ask finds the first answer cached (host-page review).
         db.cache().release("$type$id")?.let { row ->
             val age = System.currentTimeMillis() - row.fetchedAt
             // A track that could not play may since have come out (a preorder's): such a copy holds for a day, not thirty.
             runCatching { Json.decodeFromString(Release.serializer(), row.projection) }.getOrNull()
-                ?.takeIf { age < KEEP_MS && (age < DAY_MS || it.tracks.all { t -> t.streamable }) }?.let { return@withLock it }
+                ?.takeIf { age < KEEP_MS && (age < DAY_MS || it.tracks.all { t -> t.streamable }) }?.let { return@withLock Got.Ok(it) }
         }
-        val body = (Releases.fetch(call, type, id, bandId) as? Got.Ok)?.value ?: return@withLock null
-        val rel = (Releases.parse(body) as? Got.Ok)?.value ?: return@withLock null
+        val body = when (val r = Releases.fetch(call, type, id, bandId)) { is Got.Ok -> r.value; is Got.Fail -> return@withLock r }
+        val rel = when (val r = Releases.parse(body)) { is Got.Ok -> r.value; is Got.Fail -> return@withLock r }
         db.cache().putRelease(ReleaseRow(rel.key, Json.encodeToString(Release.serializer(), rel), System.currentTimeMillis()))
-        rel
+        Got.Ok(rel)
     }
     private const val KEEP_MS = 30 * 86_400_000L
     private const val DAY_MS = 86_400_000L
@@ -63,10 +66,10 @@ object Tracks {
         return "${if (album) releaseTitle else ref.title} by ${ref.artist}\n$link"
     }
 
-    /** What to share for a track: one press call, its links read fresh and not kept (AC-2). */
-    suspend fun share(call: Call, ref: TrackRef): String? {
-        val body = (Releases.fetch(call, ref.type, ref.tralbumId, ref.bandId) as? Got.Ok)?.value ?: return null
-        return shareText(ref, (Releases.parse(body) as? Got.Ok)?.value?.title ?: ref.album, Releases.pages(body))
+    /** What to share for a track: one press call, its links read fresh and not kept (AC-2); a failure says why. */
+    suspend fun share(call: Call, ref: TrackRef): Got<String> {
+        val body = when (val r = Releases.fetch(call, ref.type, ref.tralbumId, ref.bandId)) { is Got.Ok -> r.value; is Got.Fail -> return r }
+        return shareText(ref, (Releases.parse(body) as? Got.Ok)?.value?.title ?: ref.album, Releases.pages(body))?.let { Got.Ok(it) } ?: Got.Fail(dev.bandpass.bandcamp.Failure.Shape)
     }
 
     /** Where an add goes: next, behind what was added before it. */
@@ -116,8 +119,7 @@ object Tracks {
         val mine = db.mine().flow().first()
         val facts = Facts(now / 1000, owned = mine.filter { it.owned }.map { it.key }.toSet(), heard = db.play().heardFlow().first().toSet(),
             followedFans = settings.following.first(), buyers = SlowOrder.known(db.cache().buyersFlow().first()),
-            releaseDates = if (selection.order == Order.Released) FeedModel.releaseDates(db.cache().releases()) else emptyMap(),
-            hidden = db.negatives().items().first().toSet())
+            releaseDates = if (selection.order == Order.Released) FeedModel.releaseDates(db.cache().releases()) else emptyMap())
         return FeedModel.view(db.feed().all().first(), db.feed().runs(), selection, facts).entries.filterIsInstance<FeedEntry.Row>().map { it.item }
     }
 }

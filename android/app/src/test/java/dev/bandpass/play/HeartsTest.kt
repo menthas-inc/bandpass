@@ -28,7 +28,7 @@ class HeartsTest {
     @Test fun pendingThenSettled() = runTest {
         val gate = CompletableDeferred<Unit>()
         val call: Call = { gate.await(); Got.Ok(Reply(0, 200, "application/json", body = """{"ok":true}""")) }
-        val hearts = Hearts(db, fanId = { 1 })
+        val hearts = Hearts(db, fanId = { Got.Ok(1L) })
         val job = async { hearts.toggle(call, item) }
         assertEquals(Hearts.State.Pending(on = true), hearts.state("t5").first { it is Hearts.State.Pending })
         gate.complete(Unit); job.await()
@@ -39,15 +39,33 @@ class HeartsTest {
     @Test fun aPressLearnsWhoThePersonIsThroughItsOwnCall() = runTest {
         var asked: Call? = null
         val call: Call = { Got.Ok(Reply(0, 200, "application/json", body = """{"ok":true}""")) }
-        Hearts(db, fanId = { c -> asked = c; 1 }).toggle(call, item)
+        Hearts(db, fanId = { c -> asked = c; Got.Ok(1L) }).toggle(call, item)
         assertEquals(call, asked)
+    }
+
+    /** The audit, 2026-12-14: a press cancelled mid-call (the screen recreated) left the heart "updating" for good and deaf to presses. */
+    @Test fun aCancelledPressLeavesTheHeartFree() = runTest {
+        val never = CompletableDeferred<Unit>()
+        var sent = 0
+        val hearts = Hearts(db, fanId = { Got.Ok(1L) })
+        val job = async { hearts.toggle({ sent++; never.await(); Got.Ok(Reply(0, 200, "application/json", body = """{"ok":true}""")) }, item) }
+        hearts.state("t5").first { it is Hearts.State.Pending }
+        job.cancel(); job.join()
+        assertEquals(Hearts.State.Off, hearts.state("t5").first())
+        hearts.toggle({ sent++; Got.Ok(Reply(0, 200, "application/json", body = """{"ok":true}""")) }, item)
+        assertEquals(2, sent)
+    }
+
+    /** Not knowing who the person is says why: no connection, not "logged out". */
+    @Test fun aPressThatCannotLearnWhoSaysWhy() = runTest {
+        assertEquals(Got.Fail(Failure.Network), Hearts(db, fanId = { Got.Fail(Failure.Network) }).toggle({ error("no call") }, item))
     }
 
     @Test fun twoPressesAtOnceMakeOneCall() = runTest {
         val gate = CompletableDeferred<Unit>()
         var sent = 0
         val call: Call = { sent++; gate.await(); Got.Ok(Reply(0, 200, "application/json", body = """{"ok":true}""")) }
-        val hearts = Hearts(db, fanId = { 1 })
+        val hearts = Hearts(db, fanId = { Got.Ok(1L) })
         val a = async(kotlinx.coroutines.Dispatchers.Default) { hearts.toggle(call, item) }
         val b = async(kotlinx.coroutines.Dispatchers.Default) { hearts.toggle(call, item) }
         // Both presses land while the first is in flight: one returns at once, seeing it pending (the gate opening first made this flaky).
@@ -60,7 +78,7 @@ class HeartsTest {
     @Test fun anAddIsQueuedForTheServer() = runTest {
         var ok = true
         val call: Call = { if (ok) Got.Ok(Reply(0, 200, "application/json", body = """{"ok":true}""")) else Got.Fail(Failure.Network) }
-        val hearts = Hearts(db, fanId = { 1 })
+        val hearts = Hearts(db, fanId = { Got.Ok(1L) })
         hearts.toggle(call, item)
         assertEquals(listOf("t5" to "wishlist"), db.play().actions().map { it.key to it.kind })
         hearts.toggle(call, item)
@@ -71,7 +89,7 @@ class HeartsTest {
 
     @Test fun aFailureRevertsAndSaysSo() = runTest {
         val call: Call = { Got.Fail(Failure.Network) }
-        val hearts = Hearts(db, fanId = { 1 })
+        val hearts = Hearts(db, fanId = { Got.Ok(1L) })
         val r = hearts.toggle(call, item)
         assertTrue(r is Got.Fail)
         assertEquals(Hearts.State.Off, hearts.state("t5").first())
@@ -80,7 +98,7 @@ class HeartsTest {
     @Test fun pressingAgainRemoves() = runTest {
         val sent = mutableListOf<String>()
         val call: Call = { sent += it.path; Got.Ok(Reply(0, 200, "application/json", body = """{"ok":true}""")) }
-        val hearts = Hearts(db, fanId = { 1 })
+        val hearts = Hearts(db, fanId = { Got.Ok(1L) })
         hearts.toggle(call, item); hearts.toggle(call, item)
         assertEquals(listOf("/collect_item_cb", "/uncollect_item_cb"), sent)
         assertEquals(Hearts.State.Off, hearts.state("t5").first())

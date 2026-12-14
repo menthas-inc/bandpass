@@ -169,6 +169,8 @@ import dev.bandpass.feed.RecStanding
 import dev.bandpass.feed.LikeSeed
 import dev.bandpass.feed.LikeShown
 import dev.bandpass.ui.statusText
+import dev.bandpass.ui.statusOf
+import dev.bandpass.ui.failedLine
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -184,6 +186,7 @@ class MainActivity : ComponentActivity() {
         // Dark only: light bar icons whatever the phone's own mode.
         enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
+        Net.watch(this)
         // 006: nothing on these screens is for an autofill service, and the sync's token least of all: a masked field is still
         // offered to one, which could save it to a password manager's cloud. Bandcamp's own login is another activity.
         window.decorView.importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
@@ -288,14 +291,6 @@ internal fun androidx.navigation.NavController.showLike(id: String, from: String
 /** An overlay takes every touch, so nothing reaches the screen under the player or the queue (UX review). */
 private fun Modifier.blockTouches() = pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }
 
-private fun statusOf(f: Failure?): Status = when (f) {
-    null, Failure.Spent -> Status.Ready
-    is Failure.Paused -> Status.Paused(f.until)
-    Failure.RateLimited -> Status.Paused(System.currentTimeMillis() + 3 * 3_600_000L)
-    Failure.Shape -> Status.Changed
-    Failure.LoggedOut -> Status.Lapsed
-    else -> Status.Failed
-}
 
 @Composable
 private fun App() {
@@ -361,13 +356,19 @@ private fun App() {
     var tick by remember { mutableStateOf(0) }
     LaunchedEffect(controller) { while (true) { delay(500); tick++ } }
     var starting by remember { mutableStateOf<String?>(null) }
+    /** A Play all reading its first release: the ring stays though nothing plays yet. */
+    var firstRead by remember { mutableStateOf(false) }
+    /** Which Play all owns [firstRead]: a cancelled one's finally runs after the next press set it. */
+    var playGen by remember { mutableStateOf(0) }
     val note by Playing.note.collectAsState()
     val player = controller?.let { c ->
         tick.let { } // read the ticker so position and state recompose twice a second
         val ref = c.currentMediaItem?.let(PlaybackService::refOf)
-        // The ring ends when sound starts, or when the start failed or was paused (UX review).
-        if (c.isPlaying || note != null || !c.playWhenReady) starting = null
-        PlayerState(ref, c.playlistMetadata.title?.toString() ?: "", c.isPlaying, starting != null, c.currentPosition.coerceAtLeast(0), c.duration.coerceAtLeast(0), note)
+        // The ring ends when sound starts, or when the start failed or was paused (UX review); a slow load is not a failure.
+        if (!firstRead && (c.isPlaying || (note != null && note !in PlaybackService.LOADING) || !c.playWhenReady)) starting = null
+        // Waiting to sound, after a resume, a seek or a skip too: the ring, not a Play that seems to do nothing (2026-12-13).
+        val loading = c.playWhenReady && c.playbackState == androidx.media3.common.Player.STATE_BUFFERING
+        PlayerState(ref, c.playlistMetadata.title?.toString() ?: "", c.isPlaying, starting != null || loading, c.currentPosition.coerceAtLeast(0), c.duration.coerceAtLeast(0), note)
     }
     // The background's lines take the loaded track's cover; graphite with nothing loaded.
     val coverLines = rememberCoverLines(player?.ref?.let { TrackRef.artUrl(it.artId, 16) })
@@ -380,17 +381,40 @@ private fun App() {
     // A range walk or a Rebuild: one at a time, Stop cancels it, and what landed stays (AC-10).
     var walk by remember { mutableStateOf<Walk?>(null) }
     var walkJob by remember { mutableStateOf<Job?>(null) }
+    /** A failed range walk or Rebuild: the feed's Retry runs it again, not a refresh (the audit, 2026-12-14). */
+    var retryWalk by remember { mutableStateOf<(() -> Unit)?>(null) }
+    /** A refresh or a Load is running: a second press waits for it rather than running beside it. */
+    var feedWorking by remember { mutableStateOf(false) }
+    /** Another feed run (the background job) holds the feed: said, and the line the screen had is kept. */
+    fun landed(r: RefreshResult, before: Status) {
+        if (r.busy) { feedStatus = before; scope.launch { snackbar.brief("The feed is already being read. Try again in a moment.") } }
+        else feedStatus = statusOf(r.failure)
+    }
     fun startWalk(block: suspend (progress: (Long, Long) -> Unit) -> RefreshResult) {
         walkJob?.cancel()
+        retryWalk = null
         walkJob = scope.launch {
-            try { feedStatus = statusOf(block { done, of -> walk = Walk(done / 86_400, maxOf(1, of / 86_400)) }.failure) } finally { walk = null }
+            try {
+                val r = block { done, of -> walk = Walk(done / 86_400, maxOf(1, of / 86_400)) }
+                landed(r, feedStatus)
+                if (r.failure != null) retryWalk = { startWalk(block) }
+            } finally { walk = null }
         }
     }
-
-    suspend fun refresh(pressed: Boolean) {
-        feedStatus = Status.Loading
-        feedStatus = statusOf(refreshFeed(context, if (pressed) Bandpass.press(context) else Bandpass.background(context)).failure)
+    /** The fan's feed work, or why it cannot start (no connection, logged out): never a press that ends with no word. */
+    suspend fun withFan(block: suspend (Long) -> RefreshResult): RefreshResult = when (val me = Who.fanId(Bandpass.press(context))) {
+        is Got.Ok -> block(me.value)
+        is Got.Fail -> RefreshResult(me.failure)
     }
+    /** [work]: a refresh or a Load; one at a time, "Refreshing…" while it runs. */
+    suspend fun feedRun(work: suspend () -> RefreshResult) {
+        if (feedWorking) return
+        feedWorking = true
+        val before = feedStatus
+        try { retryWalk = null; feedStatus = Status.Loading; landed(work(), before) } finally { feedWorking = false }
+    }
+
+    suspend fun refresh(pressed: Boolean) = feedRun { refreshFeed(context, if (pressed) Bandpass.press(context) else Bandpass.background(context)) }
     // Opening the app refreshes a feed older than five minutes (AC-7); the job follows the switch (AC-8).
     LaunchedEffect(Unit) {
         val p = settings.prefs.first()
@@ -404,16 +428,30 @@ private fun App() {
 
     // Play all's appending job: any other play replaces the queue, so it stops appending.
     var playAllJob by remember { mutableStateOf<Job?>(null) }
+    /** The player connects a moment after the app opens: a press before then says so rather than doing nothing (the audit, 2026-12-14). */
+    fun playerOrSay(): MediaController? = controller ?: null.also { scope.launch { snackbar.brief("The player is starting. Try again in a moment.") } }
     fun startQueue(refs: List<TrackRef>, source: String, startKey: String) {
-        val c = controller ?: return
-        if (refs.isEmpty()) return
+        val c = playerOrSay() ?: return
+        if (refs.isEmpty()) { scope.launch { snackbar.brief("Nothing here can play") }; return }
         if (Build.VERSION.SDK_INT >= 33) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         starting = startKey
         c.playlistMetadata = MediaMetadata.Builder().setTitle(source).build()
         c.setMediaItems(refs.map(PlaybackService::itemOf), 0, 0)
         c.prepare(); c.play()
     }
-    fun play(refs: List<TrackRef>, source: String, startKey: String) { playAllJob?.cancel(); startQueue(refs, source, startKey) }
+    /** Pause stops a wait as well as sound; Play after a failure loads the track again, as Retry does. */
+    fun togglePlay() {
+        val c = playerOrSay() ?: return
+        if (c.playWhenReady && c.playbackState != androidx.media3.common.Player.STATE_IDLE && c.playbackState != androidx.media3.common.Player.STATE_ENDED) { c.pause(); return }
+        Playing.note.value = null
+        if (c.playbackState == androidx.media3.common.Player.STATE_IDLE) c.prepare()
+        c.play()
+    }
+    // The current release's row pauses and resumes it, as its Pause and Play say, rather than starting it again (2026-12-14).
+    fun play(refs: List<TrackRef>, source: String, startKey: String) {
+        playAllJob?.cancel()
+        if (startKey == player?.ref?.releaseKey && starting == null) togglePlay() else startQueue(refs, source, startKey)
+    }
     // A press inside an album goes into the queue after the playing item; the list it came from carries on after it (2026-11-17).
     /** The player's |<< and >>|: to the next release in the queue, or back to the start of the one before. */
     fun albumStep(delta: Int) {
@@ -425,7 +463,7 @@ private fun App() {
     /** A press on an album's tracks (its screen, or the album behind the player): logged as from the album. */
     fun playInQueue(tracks: List<TrackRef>, source: String, startKey: String) {
         val refs = tracks.map { it.copy(origin = Origins.ALBUM) }
-        val c = controller ?: return
+        val c = playerOrSay() ?: return
         if (refs.isEmpty()) return
         if (c.mediaItemCount == 0) { play(refs, source, startKey); return }
         val queue = (0 until c.mediaItemCount).mapNotNull { PlaybackService.refOf(c.getMediaItemAt(it)) }
@@ -438,11 +476,23 @@ private fun App() {
     }
 
     // The system's share sheet with the item's page; the link is read for this press and not kept.
-    fun share(ref: TrackRef) { scope.launch {
-        val text = Tracks.share(Bandpass.press(context), ref)
-        if (text == null) snackbar.brief("Couldn't share this")
-        else context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
-    } }
+    // One at a time, with a notice while the link is read (up to 16 s on a slow line), and why it failed (the audit, 2026-12-14).
+    var sharing by remember { mutableStateOf(false) }
+    fun share(ref: TrackRef) {
+        if (sharing) return
+        sharing = true
+        scope.launch {
+            try {
+                val notice = launch { snackbar.brief("Getting the link…") }
+                val r = Tracks.share(Bandpass.press(context), ref)
+                notice.cancel()
+                when (r) {
+                    is Got.Ok -> context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, r.value), null))
+                    is Got.Fail -> snackbar.brief(failedLine(r.failure, "Couldn't share this"))
+                }
+            } finally { sharing = false }
+        }
+    }
 
     fun heartOf(key: String, type: String, id: Long, bandId: Long, name: String, onOff: suspend () -> Unit = {}): @Composable () -> Unit = {
         // One subscription per item, kept across the player's twice-a-second recomposition (code review).
@@ -452,7 +502,7 @@ private fun App() {
                 val wasOn = state == Hearts.State.On
                 val r = hearts.toggle(Bandpass.press(context), Hearts.Item(key, type, id, bandId))
                 if (r is Got.Ok && wasOn) onOff()
-                if (r is Got.Fail && snackbar.brief("Couldn't update your wishlist", "Retry") == SnackbarResult.ActionPerformed)
+                if (r is Got.Fail && snackbar.brief(failedLine(r.failure, "Couldn't update your wishlist"), "Retry") == SnackbarResult.ActionPerformed)
                     hearts.toggle(Bandpass.press(context), Hearts.Item(key, type, id, bandId))
             }
         })
@@ -466,11 +516,21 @@ private fun App() {
     fun playReleases(releases: List<BandRelease>, source: String, origin: String = Origins.BAND) {
         playAllJob?.cancel()
         val shown = releases.take(PLAY_ALL) // a label's discography runs to hundreds: at most twenty detail reads a press (host-page review)
-        // The ring shows on the release that started it while its details load (AC-18).
+        // The ring shows on the release that started it while its details load (AC-18); nothing clears it until the queue starts (the audit, 2026-12-14).
         starting = shown.firstOrNull()?.key
+        firstRead = true
+        val gen = ++playGen
         playAllJob = scope.launch {
-            val first = shown.firstNotNullOfOrNull { r -> releaseOf(r.type, r.id, r.bandId)?.takeIf { refsOf(it, r.bandId).isNotEmpty() }?.let { r to it } }
-            if (first == null) { starting = null; snackbar.showSnackbar("Couldn't play this"); return@launch }
+            var first: Pair<BandRelease, Release>? = null
+            var why: Failure? = null
+            try {
+                for (r in shown) when (val g = Tracks.read(db, Bandpass.press(context), r.type, r.id, r.bandId)) {
+                    is Got.Ok -> if (refsOf(g.value, r.bandId).isNotEmpty()) { first = r to g.value; break }
+                    // No connection or a pause stops the run: every next release would wait and fail the same way.
+                    is Got.Fail -> { why = g.failure; if (g.failure == Failure.Network || g.failure is Failure.Paused || g.failure == Failure.RateLimited) break }
+                }
+            } finally { if (playGen == gen) firstRead = false }
+            if (first == null) { starting = null; snackbar.brief(failedLine(why, "Couldn't play this")); return@launch }
             startQueue(refsOf(first.second, first.first.bandId).map { it.copy(origin = origin) }, source, first.first.key)
             for (r in shown.dropWhile { it != first.first }.drop(1)) {
                 val lead = releaseOf(r.type, r.id, r.bandId)?.let { leadOf(it, r.bandId) } ?: continue
@@ -483,9 +543,12 @@ private fun App() {
     // [origin]: the list the row is on, when its plays are logged with one (021: For you).
     fun addToQueue(type: String, id: Long, bandId: Long, title: String, origin: String = "") { scope.launch {
         val key = "$type$id"
-        val refs = releaseOf(type, id, bandId)?.let { refsOf(it, bandId) }.orEmpty().map { it.copy(queued = true, origin = origin) }
+        val notice = launch { snackbar.brief("Adding to the queue…") }
+        val got = Tracks.read(db, Bandpass.press(context), type, id, bandId)
+        notice.cancel()
+        val refs = (got as? Got.Ok)?.value?.let { refsOf(it, bandId) }.orEmpty().map { it.copy(queued = true, origin = origin) }
         val c = controller
-        if (refs.isEmpty() || c == null) { snackbar.brief("Couldn't add this to the queue"); return@launch }
+        if (refs.isEmpty() || c == null) { snackbar.brief(failedLine((got as? Got.Fail)?.failure, "Couldn't add this to the queue")); return@launch }
         if (c.mediaItemCount == 0) { play(refs, title, key); return@launch }
         val at = c.currentMediaItemIndex
         val queue = (0 until c.mediaItemCount).mapNotNull { PlaybackService.refOf(c.getMediaItemAt(it)) }
@@ -501,8 +564,6 @@ private fun App() {
     // ---- Spec 021: For you, the server's nightly list, and Not for me ----
     val negatives = remember { Bandpass.negatives(context) }
     val connected by settings.sync.collectAsState(null)
-    val hiddenItems by negatives.items.collectAsState(emptySet())
-    val hiddenCount by negatives.count.collectAsState(0)
 
     // ---- Spec 026 slice D: the order Your taste. The scores are the server's, held in memory for the process and never stored. ----
     val tasteScores = remember { Bandpass.taste(context) }
@@ -525,24 +586,25 @@ private fun App() {
         }
     }
     // The fan's own scenes, once a connection (032 asked them only on Radio's open).
-    LaunchedEffect(connected?.fanId) { if (connected?.fanId != null && SceneHold.mine.value == null) loadMine(Bandpass.sync(context)) }
+    val online by Net.online.collectAsState()
+    LaunchedEffect(connected?.fanId, online) { if (online && connected?.fanId != null && SceneHold.mine.value == null) loadMine(Bandpass.sync(context)) }
+    // 26: the background read of release details stops at a lost connection; it goes on when the connection is back (the audit, 2026-12-14).
+    LaunchedEffect(online) { if (online) dev.bandpass.work.Backfill.start(context) }
 
     /** A list row's lead track; a play started from the list is logged with the list's code (AC-8). */
     fun recRefs(from: List<RecRow>, origin: String = Origins.FOR_YOU) = Recs.refs(from, origin)
-    /** Clear, after its question: every device's set goes with the next sync. */
-    fun clearHidden() { scope.launch { negatives.clear(connected?.fanId); Bandpass.syncNow(context) } }
-    /** Not for me: stored at once, then the notice with Undo, as an add to a playlist has; a second hide replaces the first one's notice. */
+    /** Not for me: stored at once, then the notice with Undo; it teaches the lists and hides nothing (the person, 2026-12-13). */
     suspend fun hide(row: RecRow): Boolean {
         val fan = connected?.fanId ?: return false
         when (negatives.hide(row.key, fan)) {
             dev.bandpass.data.Hid.Done -> Unit
-            dev.bandpass.data.Hid.Full -> { scope.launch { snackbar.brief("Not for me is full. Clear it in the filter sheet.") }; return false }
+            dev.bandpass.data.Hid.Full -> { scope.launch { snackbar.brief("Not for me is full.") }; return false }
             // The set on this phone was made as another fan (AC-15): nothing is added to it.
             dev.bandpass.data.Hid.NotYours -> { scope.launch { snackbar.brief("This phone's Not for me list belongs to another Bandcamp account.") }; return false }
         }
         scope.launch {
             snackbar.currentSnackbarData?.dismiss()
-            if (snackbar.showSnackbar("Hidden ${row.title}", "Undo", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) negatives.restore(row.key)
+            if (snackbar.showSnackbar("Not for me: ${row.title}", "Undo", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) negatives.restore(row.key)
             Bandpass.syncNow(context)
         }
         return true
@@ -558,7 +620,7 @@ private fun App() {
         scope.launch {
             when (negatives.hideFan(f.fanId, fan)) {
                 dev.bandpass.data.Hid.Done -> Unit
-                dev.bandpass.data.Hid.Full -> { snackbar.brief("Not for me is full. Clear it in the filter sheet."); return@launch }
+                dev.bandpass.data.Hid.Full -> { snackbar.brief("Not for me is full."); return@launch }
                 dev.bandpass.data.Hid.NotYours -> { snackbar.brief("This phone's Not for me list belongs to another Bandcamp account."); return@launch }
             }
             snackbar.currentSnackbarData?.dismiss()
@@ -571,8 +633,8 @@ private fun App() {
         val heard by db.play().heardFlow().collectAsState(emptyList())
         val owned by db.mine().flow().collectAsState(emptyList())
         val followed by db.following().flow().collectAsState(emptyList())
-        return remember(rows, selection, mine, hiddenItems, heard, owned, followed, playingKey, scenes) {
-            Recs.view(rows, selection, RecFacts(mine, hiddenItems, heard.toSet(), playingKey, owned.mapNotNullTo(HashSet()) { it.bandId.takeIf { b -> b > 0 } } + followed.map { it.bandId }, scenes))
+        return remember(rows, selection, mine, heard, owned, followed, playingKey, scenes) {
+            Recs.view(rows, selection, RecFacts(mine, heard.toSet(), playingKey, owned.mapNotNullTo(HashSet()) { it.bandId.takeIf { b -> b > 0 } } + followed.map { it.bandId }, scenes))
         }
     }
 
@@ -621,20 +683,27 @@ private fun App() {
         if (SceneHold.wanted != id) return@launch
         if (got != null) SceneHold.list.value = got else SceneHold.listFailed.value = true
     }
-    /** AC-6: Play on a scene: its rows shuffled, none in Not for me; owned stay, played after the rest. The ring is the last press's alone. */
-    fun playScene(h: SceneHit) = scope.launch {
+    /** AC-6: Play on a scene: its rows shuffled; owned stay, played after the rest. The ring is the last press's alone. */
+    fun playScene(h: SceneHit) {
+        // A second press on the scene being asked for asks nothing more (the audit, 2026-12-14).
+        if (startingScene == h.id) return
         startingScene = h.id
-        try {
-            val list = sceneRadio(h.id)
-            if (startingScene != h.id) return@launch          // another scene was pressed since: that press plays
-            val owned = db.mine().flow().first().filter { it.owned }.mapTo(HashSet()) { it.key }
-            val rows = list?.let { Scenes.playable(it.rows, hiddenItems, owned) }
-            when {
-                rows == null -> snackbar.brief(if (SceneHold.refused.value) Like.line(LikeOutcome.None.Refused)!! else Scenes.AWAY)
-                rows.isEmpty() -> snackbar.brief(Scenes.NOTHING)
-                else -> { SceneHold.playing = h.id; play(recRefs(rows, Origins.SCENE), "Playing from ${h.name}", rows.first().key) }
-            }
-        } finally { if (startingScene == h.id) startingScene = null }
+        scope.launch {
+            var away = false
+            try {
+                val list = sceneRadio(h.id)
+                if (startingScene != h.id) return@launch          // another scene was pressed since: that press plays
+                val owned = db.mine().flow().first().filter { it.owned }.mapTo(HashSet()) { it.key }
+                val rows = list?.let { Scenes.playable(it.rows, owned) }
+                when {
+                    rows == null -> if (SceneHold.refused.value) snackbar.brief(Like.line(LikeOutcome.None.Refused)!!) else away = true
+                    rows.isEmpty() -> snackbar.brief(Scenes.NOTHING)
+                    else -> { SceneHold.playing = h.id; play(recRefs(rows, Origins.SCENE), "Playing from ${h.name}", rows.first().key) }
+                }
+            } finally { if (startingScene == h.id) startingScene = null }
+            // The list did not come: why, with Retry (the audit, 2026-12-14).
+            if (away && snackbar.brief(Net.away(Scenes.AWAY), "Retry") == SnackbarResult.ActionPerformed) playScene(h)
+        }
     }
     val app = context.applicationContext
     /** A thin seed's buyers (AC-24): the list the phone already holds, else its first page, one call at the press pace; never kept. */
@@ -649,11 +718,10 @@ private fun App() {
     /** [id]: the link record the list is for. */
     suspend fun askLike(id: String, seed: LikeSeed) {
         val owned = db.mine().flow().first().filter { it.owned }.mapTo(HashSet()) { it.key }
-        val hidden = negatives.items.first()
         // The person's own id never goes up with a seed's buyers: the token's fan, which is the logged-in one, known even before Bandcamp is first asked who is logged in (security review).
         val me = settings.sync.first()?.fanId ?: Bandpass.fan()
         val out = Like.ask(seed, me, like = { s, b -> Bandpass.sync(app).like(s, b) }, buyers = { type, id -> buyersOf(type, id) },
-            cut = { Like.rows(it, seed, owned, hidden) }, onThin = { put(id) { it.copy(asking = Like.THIN) } })
+            cut = { Like.rows(it, seed, owned) }, onThin = { put(id) { it.copy(asking = Like.THIN) } })
         when (out) {
             is LikeOutcome.Listed -> {
                 // The answer's own words for what it answered name the link and head the list (027 AC-10, AC-12); with none, the phone's own.
@@ -664,8 +732,8 @@ private fun App() {
             }
             is LikeOutcome.None -> put(id) { it.copy(asking = null, line = Like.line(out), retry = out.retry) }
             // Bandcamp would not give the buyer list: its own words, a pause's or a changed answer's (the States).
-            is LikeOutcome.Unread -> put(id) { it.copy(asking = null, retry = false,
-                line = if (out.failure == Failure.Shape) Like.BUYERS_CHANGED else statusText(statusOf(out.failure), Like.line(LikeOutcome.None.NotEnough)!!)) }
+            is LikeOutcome.Unread -> put(id) { it.copy(asking = null, retry = out.failure !is Failure.Paused && out.failure != Failure.LoggedOut && out.failure != Failure.Shape,
+                line = when (out.failure) { Failure.Shape -> Like.BUYERS_CHANGED; Failure.LoggedOut -> Like.LOGGED_OUT; else -> failedLine(out.failure, Like.BUYERS_UNREAD) }) }
         }
     }
     /** One ask at a time: [first] is the list in memory from here on, and whatever was being asked stops. */
@@ -729,7 +797,13 @@ private fun App() {
         Shared.opened.collect { url ->
             if (url == null) return@collect
             Shared.opened.value = null
-            val hit = Search.link(url)?.let { (Search.lookup(Bandpass.press(app), it) as? Got.Ok)?.value }
+            val got = Search.link(url)?.let { Search.lookup(Bandpass.press(app), it) }
+            if (got is Got.Fail && (got.failure == Failure.Network || got.failure is Failure.Paused)) {
+                // The browser would be as offline as the app: say why, and keep the link for Retry.
+                scope.launch { if (snackbar.brief(failedLine(got.failure, "Couldn't open this link"), "Retry") == SnackbarResult.ActionPerformed) Shared.opened.value = url }
+                return@collect
+            }
+            val hit = (got as? Got.Ok)?.value
             if (hit != null) nav.navigate(when (hit.kind) { Search.Kind.Album -> "album/a/${hit.id}/${hit.bandId}"; Search.Kind.Track -> "album/t/${hit.id}/${hit.bandId}"; else -> "band/${hit.bandId}" })
             // The browser by name, or Android would hand the link straight back here.
             else runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).apply { selector = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER) }) }
@@ -747,15 +821,14 @@ private fun App() {
         }
         if (session == Session.State.Lapsed) {
             LapsedScreen { login.launch(Intent(context, LoginActivity::class.java)) }
-        } else NavHost(nav, startDestination = "home") {
+        } else androidx.compose.runtime.CompositionLocalProvider(dev.bandpass.ui.LocalSounding provides (player?.playing == true || player?.starting == true)) { NavHost(nav, startDestination = "home") {
             composable("home") {
                 val held by db.feed().all().collectAsState(emptyList())
                 val heard by db.play().heardFlow().collectAsState(emptyList())
                 val mine by db.mine().flow().collectAsState(emptyList())
                 val followed by db.following().flow().collectAsState(emptyList())
                 val heardSet = heard.toSet()
-                // 021 AC-10: what is in Not for me is out of the card's count, its covers and Play the feed, as it is out of the feed.
-                val items = remember(held, hiddenItems) { if (hiddenItems.isEmpty()) held else held.filterNot { Ranking.hides(it, hiddenItems) } }
+                val items = held
                 // 021 AC-1: the For you card, while connected. Its count and its Play follow the screen's filters.
                 val recRows by db.recs().all().collectAsState(emptyList())
                 val recSelection by settings.recSelection.collectAsState(RecSelection())
@@ -811,15 +884,18 @@ private fun App() {
             composable("fans") {
                 // Spec 030: the fans come with the list, so this screen asks for it as For you's does (at most once a minute).
                 LaunchedEffect(Unit) { Bandpass.sync(context).list() }
+                val away = allFans.isEmpty() && connected?.recsStanding == dev.bandpass.sync.SyncState.UNREACHABLE
                 dev.bandpass.ui.FansScreen(if (connected == null) emptyList() else fansLeft,
                     when {
                         connected == null -> "Connect to the Bandpass server in Settings to see fans to follow."
+                        away -> Net.away("The server did not answer")
                         allFans.isEmpty() -> null
                         else -> "You have gone through every fan on this list. A new one comes with the next night."
                     },
                     onBack = { nav.popBackStack() },
                     onOpen = { f -> nav.navigate("fan/${f.fanId}") },
-                    onRemove = ::hideFan)
+                    onRemove = ::hideFan,
+                    onRetry = if (away) ({ scope.launch { Bandpass.sync(context).list(force = true) } }) else null)
             }
             // Spec 030 AC-8: a fan from Fans to follow, their purchases read a hundred a press as the person, held for the visit only.
             composable("fan/{id}", listOf(navArgument("id") { type = NavType.LongType })) { entry ->
@@ -930,9 +1006,9 @@ private fun App() {
                 val taste = tasteFor(tasteKeys, selection.order == Order.Taste) { scope.launch { settings.selection(selection.copy(order = Order.Taste, reversed = false)) } }
                 val feedOrigin = if (selection.order == Order.Taste) Origins.taste(Origins.FEED) else Origins.FEED
                 val scenes = scenesFor(tasteKeys)
-                val facts = remember(mine, heard, following, buyerRows, releaseDates, hiddenItems, taste.scores, scenes.on) {
+                val facts = remember(mine, heard, following, buyerRows, releaseDates, taste.scores, scenes.on) {
                     Facts(System.currentTimeMillis() / 1000, owned = mine.filter { it.owned }.map { it.key }.toSet(), heard = heard.toSet(), followedFans = following,
-                        buyers = SlowOrder.known(buyerRows), releaseDates = releaseDates, hidden = hiddenItems, taste = taste.scores, scenes = scenes.on)
+                        buyers = SlowOrder.known(buyerRows), releaseDates = releaseDates, taste = taste.scores, scenes = scenes.on)
                 }
                 val playingKey = player?.ref?.releaseKey
                 // Ranking 1,500 stories on every press made a fifth of the frames late (measured 2026-11-03): it runs off the main thread, the last list showing meanwhile.
@@ -941,14 +1017,14 @@ private fun App() {
                     view = withContext(Dispatchers.Default) { FeedModel.view(items, runs, selection, facts.copy(playing = playingKey)) }
                 }
                 val rows = view.entries.filterIsInstance<FeedEntry.Row>().map { it.item }
-                suspend fun fanId() = Who.fanId(Bandpass.press(context))
                 FeedScreen(
                     FeedState(view, FeedModel.age(prefs.refreshedAt, System.currentTimeMillis()), feedStatus, selection,
-                        fanNames = fans.associate { it.fanId to it.name }, fanImages = fans.associate { it.fanId to it.imageId }, walk = walk, hidden = hiddenCount, taste = taste.note, scenes = scenes.ui),
-                    onClearHidden = { clearHidden() }, onTasteRetry = taste.choose,
+                        fanNames = fans.associate { it.fanId to it.name }, fanImages = fans.associate { it.fanId to it.imageId }, walk = walk, taste = taste.note, scenes = scenes.ui),
+                    onTasteRetry = taste.choose,
                     heart = { e -> heartOf(e.item.key, e.item.type, e.item.itemId, e.item.bandId, e.item.title)() },
                     playing = playingKey, starting = starting,
                     onBack = { nav.popBackStack() }, onRefresh = { scope.launch { refresh(pressed = true) } },
+                    onRetry = { retryWalk?.invoke() ?: scope.launch { refresh(pressed = true) } },
                     onSelect = { f ->
                         val next = f(selection)
                         // 026 AC-4: Your taste is taken once its scores land; until then the feed keeps the order it is in.
@@ -957,15 +1033,14 @@ private fun App() {
                             scope.launch { settings.selection(next) }
                             // A range reaching past what is held walks back at the background pace (AC-10); the store says when it is held already.
                             if (next.range != selection.range && next.range != Range.All) startWalk { p ->
-                                val fan = fanId() ?: return@startWalk RefreshResult()
-                                FeedStore(db).reach(Bandpass.background(context), fan, System.currentTimeMillis() / 1000 - next.range.seconds, progress = p)
+                                withFan { fan -> FeedStore(db).reach(Bandpass.background(context), fan, System.currentTimeMillis() / 1000 - next.range.seconds, progress = p) }
                             }
                         }
                     },
                     onRebuild = {
                         val now = System.currentTimeMillis() / 1000
                         val floor = if (selection.range == Range.All) runs.lastOrNull()?.oldest ?: (now - 30 * 86_400L) else now - selection.range.seconds
-                        startWalk { p -> val fan = fanId() ?: return@startWalk RefreshResult(); FeedStore(db).rebuild(Bandpass.background(context), fan, floor, progress = p) }
+                        startWalk { p -> withFan { fan -> FeedStore(db).rebuild(Bandpass.background(context), fan, floor, progress = p) } }
                     },
                     onStop = { walkJob?.cancel() },
                     onOpen = { e -> nav.navigate(dev.bandpass.ui.FeedModel.albumRoute(e.item)) },
@@ -973,10 +1048,7 @@ private fun App() {
                     onShare = { e -> share(TrackRef(e.item.bandId, e.item.type, e.item.itemId, e.item.featuredTrackId, e.item.title, e.item.artist, lead = true)) },
                     // The person, 2026-11-17: a row marked heard by hand, to correct the record; Unheard only then hides it.
                     onMarkHeard = { e -> scope.launch { db.play().heard(listOf(dev.bandpass.data.Heard(e.item.key, System.currentTimeMillis()))) } },
-                    onLoad = { run -> scope.launch {
-                        val fan = fanId() ?: return@launch
-                        feedStatus = statusOf(FeedStore(db).load(Bandpass.press(context), fan, run).failure)
-                    } },
+                    onLoad = { run -> scope.launch { feedRun { withFan { fan -> FeedStore(db).load(Bandpass.press(context), fan, run) } } } },
                     onLike = likeThis?.let { ask -> { e -> ask(LikeSeed.release(e.item.type, e.item.itemId, e.item.albumId, e.item.title, e.item.artist)) } },
                 )
             }
@@ -995,20 +1067,22 @@ private fun App() {
                 val mine = mineAtOpen ?: return@composable
                 val scenes = scenesFor(remember(rows) { rows.map { it.key } }, owner = "foryou")
                 val view = recsView(rows, selection, mine, playingKey, scenes.on)
-                val standing = Recs.standing(state, view.drawable, System.currentTimeMillis())
+                // Retry asks at once and says so until the answer (the audit, 2026-12-14).
+                var asking by remember { mutableStateOf(false) }
+                val standing = Recs.standing(state, view.drawable, System.currentTimeMillis()).let { if (asking && !it.list) RecStanding(null, list = false, loading = true) else it }
                 RecList(
-                    RecsState("For you", standing, view, selection, hiddenCount, scenes = scenes.ui),
+                    RecsState("For you", standing, view, selection, scenes = scenes.ui),
                     heart = { r -> heartOf(r.key, r.type, r.itemId, r.bandId, r.title)() },
                     onShare = { r -> share(TrackRef(r.bandId, r.type, r.itemId, r.trackId, r.title, r.artist, lead = true)) },
                     playing = playingKey, starting = starting,
-                    onBack = { nav.popBackStack() }, onRetry = { scope.launch { Bandpass.sync(context).list() } },
+                    onBack = { nav.popBackStack() }, onRetry = { if (!asking) scope.launch { asking = true; try { Bandpass.sync(context).list(force = true) } finally { asking = false } } },
                     onSelect = { f -> scope.launch { settings.recSelection(f(selection)) } },
                     onOpen = { r -> nav.navigate("album/${r.type}/${r.itemId}/${r.bandId}?track=${r.trackId}") },
                     onPlay = { r -> play(recRefs(view.rows.map { it.row }.dropWhile { it.key != r.key }), "Playing from For you", r.key) },
                     onQueue = { r -> addToQueue(r.type, r.itemId, r.bandId, r.title, Origins.FOR_YOU) },
                     onMarkHeard = { r -> scope.launch { db.play().heard(listOf(dev.bandpass.data.Heard(r.key, System.currentTimeMillis()))) } },
                     // A set made as another fan takes no hide (AC-15), so its rows do not swipe.
-                    onHide = if (state.negOther) null else { r -> hide(r) }, onClearHidden = { clearHidden() },
+                    onHide = if (state.negOther) null else { r -> hide(r) },
                     onLike = likeThis?.let { ask -> { r -> ask(LikeSeed.release(r.type, r.itemId, 0, r.title, r.artist)) } },
                 )
             }
@@ -1042,7 +1116,7 @@ private fun App() {
                 val view = recsView(list?.let { Scenes.order(it.rows, order.first, it.released, order.second) }.orEmpty(), sceneSelection, emptySet(), playingKey)
                 RecList(
                     RecsState(name, if (scenesRefused) RecStanding(Like.line(LikeOutcome.None.Refused), list = false) else Scenes.standing(list, sceneListFailed, named?.sentence.orEmpty(), view.drawable),
-                        view, sceneSelection, hiddenCount, announce = true, key = "scene/$id", choices = SceneOrder.entries.map { it.label }, chosen = order.first.ordinal),
+                        view, sceneSelection, announce = true, key = "scene/$id", choices = SceneOrder.entries.map { it.label }, chosen = order.first.ordinal),
                     // Random again is a new shuffle; the others are one order each.
                     onChoose = { i -> SceneHold.order.value = SceneOrder.entries[i] to kotlin.random.Random.nextInt() },
                     heart = { r -> heartOf(r.key, r.type, r.itemId, r.bandId, r.title)() },
@@ -1054,7 +1128,7 @@ private fun App() {
                     onPlay = { r -> play(recRefs(view.rows.map { it.row }.dropWhile { it.key != r.key }, Origins.SCENE), "Playing from $name", r.key) },
                     onQueue = { r -> addToQueue(r.type, r.itemId, r.bandId, r.title, Origins.SCENE) },
                     onMarkHeard = { r -> scope.launch { db.play().heard(listOf(dev.bandpass.data.Heard(r.key, System.currentTimeMillis()))) } },
-                    onHide = if (state.negOther) null else { r -> hide(r) }, onClearHidden = { clearHidden() },
+                    onHide = if (state.negOther) null else { r -> hide(r) },
                     onLike = likeThis?.let { ask -> { r -> ask(LikeSeed.release(r.type, r.itemId, 0, r.title, r.artist)) } },
                 )
             }
@@ -1082,14 +1156,14 @@ private fun App() {
                 val order by Liking.order.collectAsState()
                 val tasteKeys = remember(l.page) { l.page?.items.orEmpty().filter { it.type == "a" }.map { it.key } }
                 val taste = tasteFor(tasteKeys, order.taste) { Liking.order.value = RecOrder(taste = true) }
-                val rows = remember(l.rows, l.page, l.seed, order, taste.scores, hiddenItems, likeOwned) {
+                val rows = remember(l.rows, l.page, l.seed, order, taste.scores, likeOwned) {
                     val page = l.page; val seed = l.seed
-                    if (order.taste && page != null && seed != null) Like.rows(page, seed, likeOwned, hiddenItems, taste.scores, order.reversed) else l.rows
+                    if (order.taste && page != null && seed != null) Like.rows(page, seed, likeOwned, taste.scores, order.reversed) else l.rows
                 }
                 val scenes = scenesFor(remember(rows) { rows.map { it.key } }, owner = entry.id)
                 val view = recsView(rows, likeSelection, likeOwned, playingKey, scenes.on)
                 RecList(
-                    RecsState(l.heading, Like.standing(l, view.total, System.currentTimeMillis()), view, likeSelection, hiddenCount, announce = true, key = entry.id, order = order, taste = taste.note, scenes = scenes.ui),
+                    RecsState(l.heading, Like.standing(l, view.total, System.currentTimeMillis()), view, likeSelection, announce = true, key = entry.id, order = order, taste = taste.note, scenes = scenes.ui),
                     onOrder = { wanted -> when {
                         !wanted -> { taste.clear(); Liking.order.value = RecOrder() }
                         order.taste -> Liking.order.value = order.copy(reversed = !order.reversed)
@@ -1107,7 +1181,7 @@ private fun App() {
                     onPlay = { r -> play(recRefs(view.rows.map { it.row }.dropWhile { it.key != r.key }, order.origin), "Playing from Like this", r.key) },
                     onQueue = { r -> addToQueue(r.type, r.itemId, r.bandId, r.title, order.origin) },
                     onMarkHeard = { r -> scope.launch { db.play().heard(listOf(dev.bandpass.data.Heard(r.key, System.currentTimeMillis()))) } },
-                    onHide = if (state == null || state.negOther) null else { r -> hide(r) }, onClearHidden = { clearHidden() },
+                    onHide = if (state == null || state.negOther) null else { r -> hide(r) },
                     onLike = likeThis?.let { ask -> { r -> ask(LikeSeed.release(r.type, r.itemId, 0, r.title, r.artist)) } },
                 )
             }
@@ -1150,7 +1224,7 @@ private fun App() {
                     readJob?.cancel()
                     readJob = local.launch {
                         // Not knowing who the person is says so, rather than leaving the page empty (the person, 2026-11-03).
-                        val fan = Who.fanId(Bandpass.press(context)) ?: run { status = if (Session.current.value == Session.State.Lapsed) Status.Lapsed else Status.Failed; return@launch }
+                        val fan = when (val me = Who.fanId(Bandpass.press(context))) { is Got.Ok -> me.value; is Got.Fail -> { status = statusOf(me.failure); return@launch } }
                         status = Status.Ready
                         try {
                             // The summary's count, read now, not the screen's: the wishlist is read whole once a day while the two differ.
@@ -1236,7 +1310,7 @@ private fun App() {
                     onBack = { nav.popBackStack() },
                     onPlayAll = { r?.let { playInQueue(refs(it), "Playing ${it.title}", "track${it.tracks.firstOrNull()?.id}") } },
                     onPlayTrack = { tid -> r?.let { rel -> playInQueue(refs(rel).dropWhile { it.trackId != tid }, "Playing ${rel.title}", "track$tid") } },
-                    onRetry = { scope.launch { load() } },
+                    onRetry = { if (status != Status.Loading) scope.launch { load() } },
                     onArtist = { r?.let { nav.navigate("band/${it.bandId.takeIf { b -> b > 0 } ?: band}") } },
                     onAddAlbum = { r?.let { rel -> refs(rel).takeIf { it.isNotEmpty() }?.let { adding = rel.title to it } } },
                     onAddTrack = { tid -> r?.let { rel -> refs(rel).filter { it.trackId == tid }.takeIf { it.isNotEmpty() }?.let { adding = it.single().title to it } } },
@@ -1366,7 +1440,7 @@ private fun App() {
                 var slow by remember { mutableStateOf<Reading?>(null) }
                 var more by remember { mutableStateOf(0) }
                 suspend fun load() {
-                    val fan = Who.fanId(Bandpass.press(context)) ?: run { status = if (Session.current.value == Session.State.Lapsed) Status.Lapsed else Status.Failed; return }
+                    val fan = when (val me = Who.fanId(Bandpass.press(context))) { is Got.Ok -> me.value; is Got.Fail -> { status = statusOf(me.failure); return } }
                     reading = true
                     status = statusOf(FollowingStore(db).read(Bandpass.press(context), fan))
                     reading = false
@@ -1439,11 +1513,11 @@ private fun App() {
                     },
                 )
             }
-        }
+        } }
 
         if (player?.ref != null && !expanded && !queueOpen && session != Session.State.Lapsed) {
             MiniPlayer(player, heart = { WithShare(player.ref.title, { share(player.ref) }) { heartOf("t${player.ref.trackId}", "t", player.ref.trackId, player.ref.bandId, player.ref.title)() } },
-                onExpand = { expanded = true }, onPlayPause = { controller?.run { if (isPlaying) pause() else play() } },
+                onExpand = { expanded = true }, onPlayPause = { togglePlay() },
                 onPrevious = { controller?.seekToPrevious() }, onNext = { controller?.seekToNext() }, onSeek = { controller?.seekTo(it) },
                 modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 8.dp))
         }
@@ -1453,8 +1527,10 @@ private fun App() {
             BackHandler { expanded = false }
             // The album behind the cover, read on each turn only (skipping with the cover up reads nothing); the same cached read as the album page.
             var turnedOn by remember { mutableStateOf<TrackRef?>(null) }
+            // Bumped by each turn, so turning a failed back again reads again (the audit, 2026-12-14).
+            var turns by remember { mutableStateOf(0) }
             // Each answer carries the track it was read for: the last album, still held for a frame after a turn, turned the new cover straight back.
-            val read by produceState<Pair<TrackRef, CoverBack>?>(null, turnedOn) {
+            val read by produceState<Pair<TrackRef, CoverBack>?>(null, turnedOn, turns) {
                 val t = turnedOn ?: return@produceState
                 val rel = releaseOf(t.type, t.tralbumId, t.bandId)?.let { Tracks.wholeOf(db, Bandpass.press(context), it, t.bandId) }
                 value = t to CoverBack(rel)
@@ -1465,7 +1541,7 @@ private fun App() {
             Box(Modifier.fillMaxSize().tideBackground(player = true, running = !queueOpen, lines = coverLines).blockTouches()) {
                 PlayerScreen(player, heart = heartOf("t${player.ref.trackId}", "t", player.ref.trackId, player.ref.bandId, player.ref.title),
                     onCollapse = { expanded = false }, onQueue = { queueOpen = true },
-                    onPrevious = { controller?.seekToPrevious() }, onPlayPause = { controller?.run { if (isPlaying) pause() else play() } },
+                    onPrevious = { controller?.seekToPrevious() }, onPlayPause = { togglePlay() },
                     onNext = { controller?.seekToNext() }, onSeek = { controller?.seekTo(it) },
                     onRetry = { Playing.note.value = null; controller?.run { prepare(); play() } },
                     onShare = { share(player.ref) },
@@ -1475,7 +1551,7 @@ private fun App() {
                     onSlot = { i -> allPlaylists.getOrNull(i)?.let { togglePlaylist(it, listOf(player.ref)) } },
                     onMorePlaylists = { adding = player.ref.title to listOf(player.ref) },
                     onLike = likeThis?.let { ask -> { ask(LikeSeed.release(player.ref.type, player.ref.tralbumId, player.ref.albumId, player.ref.title, player.ref.artist, player.ref.album)) } },
-                    back = back, onTracks = { turnedOn = player.ref },
+                    back = back, onTracks = { turnedOn = player.ref; if (back?.release == null) turns++ },
                     onPreviousAlbum = { albumStep(-1) }, onNextAlbum = { albumStep(1) },
                     // As the album page's track row plays (onPlayTrack there).
                     onPlayTrack = { tid -> behind?.let { rel -> playInQueue(refsOf(rel, player.ref.bandId).dropWhile { it.trackId != tid }, "Playing ${rel.title}", "track$tid") } })

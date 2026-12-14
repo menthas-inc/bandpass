@@ -72,8 +72,8 @@ fun RadioScreen(s: RadioState, onBack: () -> Unit, onType: (String) -> Unit, onR
                         })
                     if (s.text.isNotEmpty()) IconAction(R.drawable.ic_close, "Clear the search", { onType("") })
             }
-            if (s.failed) StatusLine(Status.Failed, onRetry, failed = dev.bandpass.feed.Scenes.AWAY)
-            s.line?.let { Text(it, style = t("secondary"), color = Tide.textMuted, modifier = pad.padding(vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }) }
+            if (s.failed) StatusLine(Status.Failed, onRetry, failed = dev.bandpass.Net.away(dev.bandpass.feed.Scenes.AWAY))
+            s.line?.takeUnless { s.failed }?.let { Text(it, style = t("secondary"), color = Tide.textMuted, modifier = pad.padding(vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }) }
             if (s.nothing) Placeholder("No scene matches “${s.text.trim()}”", "Clear the search") { onType("") }
         }
         // The fan's own scenes come first under their own label, the rest under another once both are there.

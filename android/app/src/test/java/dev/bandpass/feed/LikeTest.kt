@@ -91,7 +91,7 @@ class LikeTest {
         assertEquals(RecStanding(away, list = false, retry = true), Like.standing(open.copy(asking = null, line = away, retry = true), 0, now, utc))
         assertEquals(RecStanding("Finding similar…", list = true), Like.standing(listed.copy(asking = Like.ASKING), 1, now, utc))   // Retry, pressed
         // Every row hidden since the list was drawn.
-        assertEquals(RecStanding("Everything similar is already yours or hidden.", list = false), Like.standing(listed, 0, now, utc))
+        assertEquals(RecStanding("Everything similar is already yours.", list = false), Like.standing(listed, 0, now, utc))
     }
 
     @Test fun anArtistOrLabelIsAskedByItsTwentyNewestReleasesAndReadsThree() {
@@ -106,7 +106,7 @@ class LikeTest {
     // ---- the ask and the thin read ----
     private class Asks(var answers: List<Liked>, val lists: Map<Long, List<Long>?> = emptyMap(), val fails: Map<Long, Failure> = emptyMap()) {
         val asked = ArrayList<Pair<List<Pair<String, Long>>, List<Long>>>(); val read = ArrayList<Pair<String, Long>>(); val said = ArrayList<String>()
-        suspend fun run(seed: LikeSeed, me: Long? = null, cut: (LikePage) -> List<RecRow> = { p -> Like.rows(p, seed, emptySet(), emptySet()) }) = Like.ask(seed, me,
+        suspend fun run(seed: LikeSeed, me: Long? = null, cut: (LikePage) -> List<RecRow> = { p -> Like.rows(p, seed, emptySet()) }) = Like.ask(seed, me,
             like = { s, b -> asked += s to b; answers[minOf(asked.size - 1, answers.lastIndex)] }, buyers = { t, id -> read += t to id; fails[id]?.let { Got.Fail(it) } ?: lists[id]?.let { Got.Ok(it) } ?: Got.Fail(Failure.Network) }, cut = cut, onThin = { said += "thin" })
     }
 
@@ -160,6 +160,8 @@ class LikeTest {
         val empty = Liked.Ok(page(emptyList(), thin = true))
         assertEquals(LikeOutcome.Unread(Failure.Shape), Asks(listOf(empty), fails = mapOf(100L to Failure.Shape)).run(seed))
         assertEquals(LikeOutcome.Unread(Failure.Paused(9)), Asks(listOf(empty), fails = mapOf(100L to Failure.Paused(9))).run(seed))
+        // The audit, 2026-12-14: a read lost to the connection is said as that, with Retry, not as "Not enough fans".
+        assertEquals(LikeOutcome.Unread(Failure.Network), Asks(listOf(empty), fails = mapOf(100L to Failure.Network)).run(seed))
         // A first answer with a list stands over a failed read, as before.
         assertTrue(Asks(listOf(Liked.Ok(page(listOf(item(1)), thin = true))), fails = mapOf(100L to Failure.Shape)).run(seed) is LikeOutcome.Listed)
         assertEquals("Bandcamp's buyer list changed; Like this cannot read who bought this until Bandpass is updated.", Like.BUYERS_CHANGED)
@@ -168,15 +170,15 @@ class LikeTest {
     @Test fun eachWayOfHavingNoListIsToldApart() = runTest {
         for ((answer, why) in listOf(Liked.Away to LikeOutcome.None.Away, Liked.Refused to LikeOutcome.None.Refused, Liked.TooMany to LikeOutcome.None.TooMany, Liked.NoData to LikeOutcome.None.NoData, Liked.Busy to LikeOutcome.None.Busy))
             assertEquals(why, Asks(listOf(answer)).run(seed))
-        // Under five buyers known after the read: not enough; everything owned or hidden: said as that.
+        // Under five buyers known after the read: not enough; everything owned: said as that.
         assertEquals(LikeOutcome.None.NotEnough, Asks(listOf(Liked.Ok(page(emptyList(), thin = true))), mapOf(100L to listOf(1L))).run(seed))
-        assertEquals(LikeOutcome.None.AllYours, Asks(listOf(Liked.Ok(page(listOf(item(1)))))).run(seed) { p -> Like.rows(p, seed, mine = setOf("a1"), hidden = emptySet()) })
+        assertEquals(LikeOutcome.None.AllYours, Asks(listOf(Liked.Ok(page(listOf(item(1)))))).run(seed) { p -> Like.rows(p, seed, mine = setOf("a1")) })
     }
 
     // ---- the cut (AC-11, AC-8) ----
-    @Test fun ownedAndHiddenGoBeforeTheCapsAndARowNeedsItsBandAndItsLeadTrack() {
+    @Test fun ownedGoesBeforeTheCapsAndARowNeedsItsBandAndItsLeadTrack() {
         val p = page(listOf(item(1), item(2), item(3), item(4, band = 0), item(5, track = 0), item(6, type = "t"), item(7)))
-        val rows = Like.rows(p, seed, mine = setOf("a2"), hidden = setOf("a3"))
+        val rows = Like.rows(p, seed, mine = setOf("a2", "a3"))
         assertEquals(listOf(1L, 7L), rows.map { it.albumId }); assertEquals(listOf(1, 2), rows.map { it.rank })
         assertTrue(rows.all { it.drawable })
         assertEquals(RecRow(1, 1, 1, "Album 1", "Artist 1", 55, 5, "3 of 37 fans who bought it also bought this", false), rows[0])
@@ -186,33 +188,33 @@ class LikeTest {
     @Test fun yourTasteSortsTheWholeAnswerBeforeTheCapsAndTheCut() {
         val p = page((1..300L).map { item(it) })
         val taste = mapOf("a300" to 900, "a250" to 950, "a1" to 10)
-        val rows = Like.rows(p, seed, emptySet(), emptySet(), taste = taste)
+        val rows = Like.rows(p, seed, emptySet(), taste = taste)
         assertEquals(listOf(250L, 300L, 1L, 2L, 3L), rows.take(5).map { it.albumId })                 // two from past the 200 the list's own order would keep
         assertEquals(200, rows.size); assertEquals((1..200).toList(), rows.map { it.rank })
-        assertEquals(listOf(1L, 300L, 250L, 2L), Like.rows(p, seed, emptySet(), emptySet(), taste = taste, reversed = true).take(4).map { it.albumId })
-        assertEquals(listOf(1L, 2L, 3L), Like.rows(p, seed, emptySet(), emptySet()).take(3).map { it.albumId })
+        assertEquals(listOf(1L, 300L, 250L, 2L), Like.rows(p, seed, emptySet(), taste = taste, reversed = true).take(4).map { it.albumId })
+        assertEquals(listOf(1L, 2L, 3L), Like.rows(p, seed, emptySet()).take(3).map { it.albumId })
         // The caps hold in taste order too: a band at the top of taste still shows three a page.
         val crowd = page((1..40L).map { item(it, band = if (it > 30) 9 else it) })
-        assertEquals(3, Like.rows(crowd, seed, emptySet(), emptySet(), taste = (31..40L).associate { "a$it" to 900 }).take(20).count { it.bandId == 9L })
-        assertEquals(listOf(31L, 32L, 33L), Like.rows(crowd, seed, emptySet(), emptySet(), taste = (31..40L).associate { "a$it" to 900 }).take(3).map { it.albumId })
+        assertEquals(3, Like.rows(crowd, seed, emptySet(), taste = (31..40L).associate { "a$it" to 900 }).take(20).count { it.bandId == 9L })
+        assertEquals(listOf(31L, 32L, 33L), Like.rows(crowd, seed, emptySet(), taste = (31..40L).associate { "a$it" to 900 }).take(3).map { it.albumId })
     }
 
     @Test fun aLargeCountReadsWithItsSeparatorAsTheWebWritesIt() {   // S6 live pass 2026-11-19: "117 of 1696"
-        val rows = Like.rows(page(listOf(item(1).copy(k = 1117)), looked = 21696), seed, mine = emptySet(), hidden = emptySet())
+        val rows = Like.rows(page(listOf(item(1).copy(k = 1117)), looked = 21696), seed, mine = emptySet())
         assertEquals("1,117 of 21,696 fans who bought it also bought this", rows[0].reason)
     }
 
     @Test fun anArtistsOrLabelsOwnReleasesAreLeftOut() {
         val warp = LikeSeed.band(Band(9, "Warp", "", 0, Bands.Kind.Label, emptyList(), listOf(BandRelease("a100", "a", 100, "R", "Warp", 0, 9, 1))))
-        val rows = Like.rows(page(listOf(item(1, band = 9), item(2, band = 4, label = 9), item(3, band = 4, label = 8))), warp, emptySet(), emptySet())
+        val rows = Like.rows(page(listOf(item(1, band = 9), item(2, band = 4, label = 9), item(3, band = 4, label = 8))), warp, emptySet())
         assertEquals(listOf(3L), rows.map { it.albumId })
-        assertEquals(3, Like.rows(page(listOf(item(1, band = 9), item(2, band = 4, label = 9), item(3))), seed, emptySet(), emptySet()).size)   // a release seed leaves no band out
+        assertEquals(3, Like.rows(page(listOf(item(1, band = 9), item(2, band = 4, label = 9), item(3))), seed, emptySet()).size)   // a release seed leaves no band out
     }
 
     @Test fun threeABandAndThreeALabelAPageOfTwentyAndTwoHundredKept() {
         // Thirty by one band first, then others: the first page holds three of the band, the rest wait for later pages.
         val crowd = (1..30L).map { item(it, band = 9) } + (101..400L).map { item(it, band = it, label = if (it <= 110) 8 else 0) }
-        val rows = Like.rows(page(crowd), seed, emptySet(), emptySet())
+        val rows = Like.rows(page(crowd), seed, emptySet())
         assertEquals(200, rows.size); assertEquals((1..200).toList(), rows.map { it.rank })
         val firstPage = rows.take(20)
         assertEquals(3, firstPage.count { it.bandId == 9L }); assertEquals(listOf(1L, 2L, 3L), firstPage.filter { it.bandId == 9L }.map { it.albumId })
@@ -220,7 +222,7 @@ class LikeTest {
         assertEquals(4L, rows.drop(20).first { it.bandId == 9L }.albumId)                     // what a page turned away leads the band's place on the next
         assertTrue(rows.chunked(20).all { pageOf -> pageOf.count { it.bandId == 9L } <= 3 })
         // A list of one band alone still fills its pages: the caps order a list, they do not empty it.
-        assertEquals(30, Like.rows(page((1..30L).map { item(it, band = 9) }), seed, emptySet(), emptySet()).size)
+        assertEquals(30, Like.rows(page((1..30L).map { item(it, band = 9) }), seed, emptySet()).size)
     }
 
     // ---- the words (AC-25, AC-26, the States) ----
@@ -230,7 +232,7 @@ class LikeTest {
         assertEquals("No data yet. The server builds it overnight.", Like.line(LikeOutcome.None.NoData))
         assertEquals("A Like this is already running.", Like.line(LikeOutcome.None.Busy))   // the phone has no Find similar
         assertEquals("Not enough fans who bought this are in Bandpass's data yet.", Like.line(LikeOutcome.None.NotEnough))
-        assertEquals("Everything similar is already yours or hidden.", Like.line(LikeOutcome.None.AllYours))
+        assertEquals("Everything similar is already yours.", Like.line(LikeOutcome.None.AllYours))
         assertEquals("Not connected. That token no longer works.", Like.line(LikeOutcome.None.Refused))   // the Sync section's own line
         assertEquals(setOf(LikeOutcome.None.Away, LikeOutcome.None.TooMany, LikeOutcome.None.NoData, LikeOutcome.None.Busy), LikeOutcome.None.entries.filter { it.retry }.toSet())
         assertNull(Like.line(null))

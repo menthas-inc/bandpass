@@ -14,6 +14,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,6 +46,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import android.provider.Settings
+import kotlinx.coroutines.delay
 
 fun t(name: String) = Tide.type.getValue(name)
 fun sz(name: String) = Tide.size.getValue(name)
@@ -90,9 +92,13 @@ fun animationsOff(): Boolean {
     return Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
 }
 
+/** Whether the player is sounding or about to: a list's current row shows Pause only then, as the player does (2026-12-14). */
+val LocalSounding = androidx.compose.runtime.compositionLocalOf { true }
+
 /** The play control with the thin accent ring while a press waits for sound (AC-18); a still ring with animations off. */
 @Composable
-fun PlayButton(playing: Boolean, starting: Boolean, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 24.dp, enabled: Boolean = true, tint: Color = Tide.text) {
+fun PlayButton(current: Boolean, starting: Boolean, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 24.dp, enabled: Boolean = true, tint: Color = Tide.text) {
+    val playing = current && LocalSounding.current
     val still = animationsOff()
     Box(modifier, contentAlignment = Alignment.Center) {
         IconAction(if (playing) R.drawable.ic_pause else R.drawable.ic_play, if (playing) "Pause $label" else "Play $label", onClick, size = size, enabled = enabled, tint = tint)
@@ -102,22 +108,50 @@ fun PlayButton(playing: Boolean, starting: Boolean, label: String, onClick: () -
     }
 }
 
+/** A Bandcamp failure as what a screen shows. */
+fun statusOf(f: dev.bandpass.bandcamp.Failure?): Status = when (f) {
+    null, dev.bandpass.bandcamp.Failure.Spent -> Status.Ready
+    is dev.bandpass.bandcamp.Failure.Paused -> Status.Paused(f.until, f.why)
+    dev.bandpass.bandcamp.Failure.RateLimited -> Status.Paused(System.currentTimeMillis() + 3 * 3_600_000L)
+    dev.bandpass.bandcamp.Failure.Network -> Status.NoConnection(slow = dev.bandpass.Net.online.value)
+    dev.bandpass.bandcamp.Failure.Shape -> Status.Changed
+    dev.bandpass.bandcamp.Failure.LoggedOut -> Status.Lapsed
+    else -> Status.Failed
+}
+
+/** A press's failure in one notice: the press's own words, then the connection or the pause when it is that (the audit, 2026-12-14). */
+fun failedLine(f: dev.bandpass.bandcamp.Failure?, failed: String): String = when (val s = statusOf(f)) {
+    is Status.NoConnection, is Status.Paused -> "$failed. ${statusText(s, failed)}."
+    else -> failed
+}
+
 /** A status in the app's words, or null when there is nothing to say; [failed] is the screen's own line for a failure. */
 fun statusText(status: Status, failed: String): String? = when (status) {
     Status.Loading -> "Refreshing…"
+    is Status.NoConnection -> if (status.slow) "The connection is too slow" else "No connection"
     Status.Failed -> failed
-    is Status.Paused -> "Paused by Bandcamp's limit until ${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(status.until))}"
+    is Status.Paused -> DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(status.until)).let { at -> when (status.why) {
+        dev.bandpass.bandcamp.Pause.Limit -> "Paused by Bandcamp's limit until $at"
+        dev.bandpass.bandcamp.Pause.Own -> "Paused by Bandpass's own limit until $at"
+        dev.bandpass.bandcamp.Pause.Unanswered -> "Bandcamp isn't answering. Trying again at $at"
+    } }
     Status.Changed -> "Bandcamp changed something: this can't be read right now"
     else -> null
 }
 
+/** How long a load runs before its line says the connection is slow. */
+private const val SLOW_MS = 5_000L
+
 /** The line at the top of a list for a failure, a pause or a changed answer; the last data stays below it (AC-34). */
 @Composable
 fun StatusLine(status: Status, onRetry: () -> Unit, failed: String = "Couldn't refresh") {
-    val text = statusText(status, failed) ?: return
+    // A load still going after a few seconds says why (the subway, 2026-12-13).
+    var slow by remember(status) { mutableStateOf(false) }
+    if (status == Status.Loading) LaunchedEffect(Unit) { delay(SLOW_MS); slow = true }
+    val text = (if (slow) "Still loading. The connection is slow." else statusText(status, failed)) ?: return
     Row(Modifier.fillMaxWidth().padding(horizontal = sz("screenPad"), vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) {
         Text(text, style = t("secondary"), color = Tide.textMuted, modifier = Modifier.weight(1f))
-        if (status == Status.Failed) Text("Retry", style = t("secondary"), color = Tide.accent,
+        if (status == Status.Failed || status is Status.NoConnection) Text("Retry", style = t("secondary"), color = Tide.accent,
             modifier = Modifier.defaultMinSize(minHeight = sz("minTouch")).clickable(role = Role.Button, onClick = onRetry).padding(horizontal = 8.dp).semantics { role = Role.Button })
     }
 }

@@ -170,7 +170,7 @@ fun PlayerScreen(
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                 IconAction(R.drawable.ic_previous, "Previous", onPrevious, Modifier.size(sz("transportSide")), size = 36.dp)
                 Box(Modifier.size(sz("play")).clip(CircleShape).background(Tide.accent), contentAlignment = Alignment.Center) {
-                    PlayButton(s.playing, s.starting && !flat, ref.title, onPlayPause, size = 32.dp)
+                    PlayButton(s.playing || s.starting, s.starting && !flat, ref.title, onPlayPause, size = 32.dp)
                     if (s.starting && flat) Text("…", color = Tide.onAccent, modifier = Modifier.semantics { contentDescription = "Starting" })
                 }
                 IconAction(R.drawable.ic_next, "Next", onNext, Modifier.size(sz("transportSide")), size = 36.dp)
@@ -231,13 +231,14 @@ fun MiniPlayer(s: PlayerState, heart: @Composable () -> Unit, onExpand: () -> Un
                 Art(TrackRef.artUrl(ref.artId, 16), "artSmall", 44.dp)
                 Column(Modifier.padding(start = 12.dp)) {
                     Text(ref.title, style = t("body"), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(ref.artist, style = t("caption"), color = Tide.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    // The player's line (loading slowly, no connection) in the artist's place, so a press never seems stuck (2026-12-13).
+                    Text(s.note ?: ref.artist, style = t("caption"), color = Tide.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             heart()
             // Skip both ways from any list, without opening the player (the person, 2026-11-03).
             IconAction(R.drawable.ic_previous, "Previous", onPrevious)
-            PlayButton(s.playing, s.starting, ref.title, onPlayPause)
+            PlayButton(s.playing || s.starting, s.starting, ref.title, onPlayPause)
             IconAction(R.drawable.ic_next, "Next", onNext)
         }
         // Scrub from any list (the person, 2026-11-03): the times either side, the bar a full 48 dp to touch.

@@ -118,8 +118,8 @@ class SceneScreensTest {
     @Test fun aListsSheetHasAYourScenesSection() {
         val rows = listOf(RecRow(1, 101, 1, "Album 1", "Artist 1", 0, 5, "why", false))
         compose.setContent {
-            RecList(RecsState("For you", RecStanding(null, list = true), Recs.view(rows, RecSelection(), RecFacts()), RecSelection(), 0, scenes = scenes), heart = {}, playing = null, starting = null,
-                onBack = {}, onRetry = {}, onSelect = {}, onOpen = {}, onPlay = {}, onQueue = {}, onMarkHeard = {}, onHide = null, onClearHidden = {})
+            RecList(RecsState("For you", RecStanding(null, list = true), Recs.view(rows, RecSelection(), RecFacts()), RecSelection(), scenes = scenes), heart = {}, playing = null, starting = null,
+                onBack = {}, onRetry = {}, onSelect = {}, onOpen = {}, onPlay = {}, onQueue = {}, onMarkHeard = {}, onHide = null)
         }
         compose.onNodeWithContentDescription("Filters").performClick()
         sheet("for-you-sheet")
@@ -173,8 +173,8 @@ class SceneScreensTest {
     @Test fun resetInAListSheetTurnsTheScenesOffToo() {
         val rows = listOf(RecRow(1, 10, 1, "Regrowth", "Kalia Vandever", 0, 1, "", false))
         compose.setContent {
-            RecList(RecsState("For you", RecStanding(null, list = true), Recs.view(rows, RecSelection(), RecFacts()), RecSelection(), 0, scenes = scenes), heart = {}, playing = null, starting = null,
-                onBack = {}, onRetry = {}, onSelect = {}, onOpen = {}, onPlay = {}, onQueue = {}, onMarkHeard = {}, onHide = null, onClearHidden = {})
+            RecList(RecsState("For you", RecStanding(null, list = true), Recs.view(rows, RecSelection(), RecFacts()), RecSelection(), scenes = scenes), heart = {}, playing = null, starting = null,
+                onBack = {}, onRetry = {}, onSelect = {}, onOpen = {}, onPlay = {}, onQueue = {}, onMarkHeard = {}, onHide = null)
         }
         compose.onNodeWithContentDescription("Filters").performClick()
         compose.onNodeWithText("Reset").performClick()

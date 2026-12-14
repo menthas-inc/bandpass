@@ -79,8 +79,8 @@ class LikeScreenTest {
     // ---- the list row: the feed's, For you's and the Like list's own ----
     private val rows = listOf(RecRow(1, 101, 1, "Album 1", "Artist 1", 0, 5, "3 of 37 fans who bought it also bought this", false), RecRow(2, 102, 2, "Album 2", "Artist 2", 0, 6, "Fans who bought it also bought this", false))
     private fun list(standing: RecStanding, of: List<RecRow> = rows, heading: String = "Like Colourgrade by Tirzah", onLike: ((RecRow) -> Unit)? = null, onRetry: () -> Unit = {}) = compose.setContent {
-        RecList(RecsState(heading, standing, Recs.view(of, RecSelection(), RecFacts()), RecSelection(), 0, announce = true), heart = {}, playing = null, starting = null,
-            onBack = {}, onRetry = onRetry, onSelect = {}, onOpen = {}, onPlay = {}, onQueue = {}, onMarkHeard = {}, onHide = null, onClearHidden = {}, onLike = onLike)
+        RecList(RecsState(heading, standing, Recs.view(of, RecSelection(), RecFacts()), RecSelection(), announce = true), heart = {}, playing = null, starting = null,
+            onBack = {}, onRetry = onRetry, onSelect = {}, onOpen = {}, onPlay = {}, onQueue = {}, onMarkHeard = {}, onHide = null, onLike = onLike)
     }
 
     // 2026-12-05: More like this is the row's third control, after heart and play, on every row; the long press offers Share.
@@ -310,16 +310,6 @@ class LikeScreenTest {
         assertNull(compose.onAllNodesWithContentDescription("Filters").fetchSemanticsNodes().firstOrNull())
     }
 
-    /** The UX review: "Everything similar is already yours or hidden." comes with Hidden · Clear (the States). */
-    @Test fun withNoListButHiddenEntriesTheFiltersAndTheHiddenLineAreReachable() {
-        compose.setContent {
-            RecList(RecsState("Like Colourgrade by Tirzah", RecStanding("Everything similar is already yours or hidden.", list = false), Recs.view(emptyList(), RecSelection(), RecFacts()), RecSelection(), 4, announce = true),
-                heart = {}, playing = null, starting = null, onBack = {}, onRetry = {}, onSelect = {}, onOpen = {}, onPlay = {}, onQueue = {}, onMarkHeard = {}, onHide = null, onClearHidden = {})
-        }
-        compose.onNodeWithContentDescription("Filters").performClick()
-        compose.onNodeWithText("Hidden 4").assertIsDisplayed()
-    }
-
     /** The UX review: a list that lands on a fresh night has no note; its result line is what is announced. */
     @Test fun aListThatLandsIsAnnounced() {
         list(RecStanding(null, list = true))
@@ -334,8 +324,8 @@ class LikeScreenTest {
         lateinit var focusManager: androidx.compose.ui.focus.FocusManager
         compose.setContent {
             focusManager = androidx.compose.ui.platform.LocalFocusManager.current
-            RecList(RecsState(screen.second, RecStanding(null, list = true), Recs.view(rows, RecSelection(), RecFacts()), RecSelection(), 0, announce = true, key = screen.first), heart = {}, playing = null, starting = null,
-                onBack = {}, onRetry = {}, onSelect = {}, onOpen = {}, onPlay = {}, onQueue = {}, onMarkHeard = {}, onHide = null, onClearHidden = {})
+            RecList(RecsState(screen.second, RecStanding(null, list = true), Recs.view(rows, RecSelection(), RecFacts()), RecSelection(), announce = true, key = screen.first), heart = {}, playing = null, starting = null,
+                onBack = {}, onRetry = {}, onSelect = {}, onOpen = {}, onPlay = {}, onQueue = {}, onMarkHeard = {}, onHide = null)
         }
         compose.onNodeWithText("Like Gravity by Tirzah").assertIsFocused()
         compose.runOnIdle { focusManager.clearFocus(force = true) }                              // the person moved on down the list
@@ -351,8 +341,8 @@ class LikeScreenTest {
         val many = (1..60).map { RecRow(it, 100L + it, it.toLong(), "Album $it", "Artist $it", 0, 5, "", false) }
         var key by mutableStateOf("place-1")
         compose.setContent {
-            RecList(RecsState("Like this", RecStanding(null, list = true), Recs.view(many, RecSelection(), RecFacts()), RecSelection(), 0, announce = true, key = key), heart = {}, playing = null, starting = null,
-                onBack = {}, onRetry = {}, onSelect = {}, onOpen = {}, onPlay = {}, onQueue = {}, onMarkHeard = {}, onHide = null, onClearHidden = {})
+            RecList(RecsState("Like this", RecStanding(null, list = true), Recs.view(many, RecSelection(), RecFacts()), RecSelection(), announce = true, key = key), heart = {}, playing = null, starting = null,
+                onBack = {}, onRetry = {}, onSelect = {}, onOpen = {}, onPlay = {}, onQueue = {}, onMarkHeard = {}, onHide = null)
         }
         val list = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex))
         list.performScrollToIndex(41)                                                            // two items above the rows: Album 40 leads
@@ -368,8 +358,8 @@ class LikeScreenTest {
     /** 021's own screen is as it was: its heading does not take focus, and its note is not announced. */
     @Test fun forYouIsNotAnnounced() {
         compose.setContent {
-            RecList(RecsState("For you", RecStanding("Last built 12 Nov", list = true), Recs.view(rows, RecSelection(), RecFacts()), RecSelection(), 0), heart = {}, playing = null, starting = null,
-                onBack = {}, onRetry = {}, onSelect = {}, onOpen = {}, onPlay = {}, onQueue = {}, onMarkHeard = {}, onHide = null, onClearHidden = {})
+            RecList(RecsState("For you", RecStanding("Last built 12 Nov", list = true), Recs.view(rows, RecSelection(), RecFacts()), RecSelection()), heart = {}, playing = null, starting = null,
+                onBack = {}, onRetry = {}, onSelect = {}, onOpen = {}, onPlay = {}, onQueue = {}, onMarkHeard = {}, onHide = null)
         }
         assertTrue(compose.onAllNodes(polite).fetchSemanticsNodes().isEmpty())
         assertTrue(compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Focused, true)).fetchSemanticsNodes().isEmpty())

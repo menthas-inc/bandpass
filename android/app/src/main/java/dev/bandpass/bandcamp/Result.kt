@@ -13,8 +13,11 @@ sealed interface Failure {
     /** This run's own call budget is used up; the next run carries on (impl-spec, the per-run cap). */
     data object Spent : Failure
     /** Nothing is called until [until] (a 429, or a cap reached). */
-    data class Paused(val until: Long) : Failure
+    data class Paused(val until: Long, val why: Pause = Pause.Limit) : Failure
 }
+
+/** Who set a pause: Bandcamp's 429, Bandpass's own hourly or daily cap, or Bandcamp not answering (the back-off). */
+enum class Pause { Limit, Own, Unanswered }
 
 sealed interface Got<out T> {
     data class Ok<T>(val value: T) : Got<T>

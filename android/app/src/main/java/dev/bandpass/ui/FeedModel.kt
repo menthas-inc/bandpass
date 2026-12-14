@@ -87,7 +87,9 @@ sealed interface Status {
     data object Ready : Status
     data object Loading : Status
     data object Failed : Status
-    data class Paused(val until: Long) : Status
+    data class Paused(val until: Long, val why: dev.bandpass.bandcamp.Pause = dev.bandpass.bandcamp.Pause.Limit) : Status
+    /** No connection; [slow]: the phone has one, but it did not answer in time. */
+    data class NoConnection(val slow: Boolean) : Status
     data object Changed : Status
     data object Lapsed : Status
 }

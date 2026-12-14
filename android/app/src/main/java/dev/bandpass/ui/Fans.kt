@@ -26,12 +26,12 @@ import dev.bandpass.ui.theme.Tide
 
 /** Spec 030 AC-7: the night's fans to follow, one row a fan. A press opens their page; Remove takes them off for good. */
 @Composable
-fun FansScreen(fans: List<FanPick>, none: String?, onBack: () -> Unit, onOpen: (FanPick) -> Unit, onRemove: (FanPick) -> Unit) {
+fun FansScreen(fans: List<FanPick>, none: String?, onBack: () -> Unit, onOpen: (FanPick) -> Unit, onRemove: (FanPick) -> Unit, onRetry: (() -> Unit)? = null) {
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), state = rememberListPosition("fans", ready = fans.isNotEmpty()), contentPadding = bottomRoom()) {
         item {
             Row(Modifier.padding(horizontal = 8.dp)) { IconAction(R.drawable.ic_back, "Back", onBack) }
             Text("Fans to follow", style = t("screenTitle"), modifier = pad.semantics { heading() })
-            if (fans.isEmpty()) Placeholder(none ?: "No fans to follow yet. The list is made every night.")
+            if (fans.isEmpty()) Placeholder(none ?: "No fans to follow yet. The list is made every night.", if (onRetry != null) "Retry" else null) { onRetry?.invoke() }
         }
         // The person, 2026-12-05: five at a time; a removed fan lets the next one in.
         items(fans.take(5), key = { it.fanId }) { f ->

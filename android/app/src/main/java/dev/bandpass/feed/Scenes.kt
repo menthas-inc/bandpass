@@ -77,8 +77,8 @@ object Scenes {
         SceneOrder.Random -> rows.shuffled(Random(seed))
     }
 
-    fun playable(rows: List<RecRow>, hidden: Set<String>, owned: Set<String> = emptySet(), random: Random = Random): List<RecRow> {
-        val (have, rest) = rows.filter { it.drawable && it.key !in hidden }.partition { it.key in owned }
+    fun playable(rows: List<RecRow>, owned: Set<String> = emptySet(), random: Random = Random): List<RecRow> {
+        val (have, rest) = rows.filter { it.drawable }.partition { it.key in owned }
         // Owned stay in, after the rest: a scene's most bought are the ones the fan most likely has (the lead review).
         return (rest.shuffled(random) + have.shuffled(random)).take(PLAY)
     }

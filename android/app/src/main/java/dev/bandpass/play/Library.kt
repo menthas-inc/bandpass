@@ -105,7 +105,8 @@ class Library(private val sources: Sources) {
         val q = query.trim()
         if (q.length < 2) return emptyList()
         lastSearch?.takeIf { it.first == q }?.let { return it.second }
-        return sources.search(q).take(LEVEL).map { track(it, null) }.onEach { served[it.mediaId] = it }.also { lastSearch = q to it }
+        // An empty answer is not kept: it may be a search lost to the connection (the audit, 2026-12-14).
+        return sources.search(q).take(LEVEL).map { track(it, null) }.onEach { served[it.mediaId] = it }.also { if (it.isNotEmpty()) lastSearch = q to it }
     }
     private var lastSearch: Pair<String, List<MediaItem>>? = null
 

@@ -101,6 +101,8 @@ object Like {
     const val SEARCH_CHANGED = "Bandcamp's search changed; Like this cannot look links up until Bandpass is updated."
     const val BUYERS_CHANGED = "Bandcamp's buyer list changed; Like this cannot read who bought this until Bandpass is updated."
     const val LOGGED_OUT = "Log in to Bandcamp, then share the link again."
+    /** A seed's buyers could not be read from Bandcamp: not the same as too few of them (the audit, 2026-12-14). */
+    const val BUYERS_UNREAD = "Couldn't read who bought this"
     private const val KEEP = 200
     private const val PAGE = 20
     private const val PER = 3
@@ -135,7 +137,7 @@ object Like {
             // Nothing to show at all: what went wrong on the way, rather than "not enough fans" (the extension's order: the second ask's failure, then the read's).
             if (page.items.isEmpty()) {
                 if (second != null && second !is Liked.Ok) return why(second)
-                if (ids.isEmpty()) unread?.takeIf { it != Failure.Network }?.let { return LikeOutcome.Unread(it) }
+                if (ids.isEmpty()) unread?.let { return LikeOutcome.Unread(it) }
             }
         }
         if (page.items.isEmpty()) return LikeOutcome.None.NotEnough
@@ -145,12 +147,12 @@ object Like {
 
     /**
      * The answer as the list's rows (AC-11, AC-8), in this order: an artist's or label's own releases out; what the person
-     * owns ([mine]) and hid out; three a band and three a label a page of twenty; 200 kept. A row needs its band and its lead
+     * owns ([mine]) out; three a band and three a label a page of twenty; 200 kept. A row needs its band and its lead
      * track, as 021's rows do. [taste]: the fan's scores, when the list is in that order; null for the engine's own.
      * shortcut: a single (type `t`) is still left out. A list row can be a track since 025 slice 4 (RecRow.type); let singles through here when they are missed.
      */
-    fun rows(page: LikePage, seed: LikeSeed, mine: Set<String>, hidden: Set<String>, taste: Map<String, Int>? = null, reversed: Boolean = false): List<RecRow> {
-        val kept = page.items.filter { it.type == "a" && it.band > 0 && it.track > 0 && (seed.band == 0L || (it.band != seed.band && it.label != seed.band)) && it.key !in mine && it.key !in hidden }
+    fun rows(page: LikePage, seed: LikeSeed, mine: Set<String>, taste: Map<String, Int>? = null, reversed: Boolean = false): List<RecRow> {
+        val kept = page.items.filter { it.type == "a" && it.band > 0 && it.track > 0 && (seed.band == 0L || (it.band != seed.band && it.label != seed.band)) && it.key !in mine }
         // 026 AC-8: an order is applied to the whole answer, before the caps and the cut, which both go by order.
         return variety(if (taste == null) kept else Taste.order(kept, reversed) { taste[it.key] }).mapIndexed { i, it ->
             RecRow(i + 1, it.id, it.band, it.title, it.artist, it.art, it.track,
@@ -181,7 +183,7 @@ object Like {
     /**
      * What stands over the list or in its place (AC-25, AC-26): the press's line while it runs; why it gave no list, with
      * Retry, over that seed's last list when there is one; else the list's age, in 006's words. [left]: the rows still shown
-     * once what was hidden since is out.
+     * once what was bought or wished since is out.
      */
     fun standing(l: LikeList, left: Int, now: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): RecStanding = when {
         l.asking != null -> RecStanding(l.asking, list = l.rows.isNotEmpty())
@@ -193,13 +195,13 @@ object Like {
     /** The one line for a press that gave no list, in the extension's words (AC-14, AC-26, the States); a refused token's is the Sync section's own. */
     fun line(why: LikeOutcome.None?): String? = when (why) {
         null -> null
-        LikeOutcome.None.Away -> "The server did not answer."
+        LikeOutcome.None.Away -> dev.bandpass.Net.away("The server did not answer.")
         LikeOutcome.None.Refused -> HeardSync.statusLine(SyncState(0, error = SyncState.REFUSED), 0, 0)
         LikeOutcome.None.TooMany -> "Too many requests just now. Try again in a minute."
         LikeOutcome.None.NoData -> "No data yet. The server builds it overnight."
         // The phone's own control is Like this; the extension's is Find similar.
         LikeOutcome.None.Busy -> "A Like this is already running."
         LikeOutcome.None.NotEnough -> "Not enough fans who bought this are in Bandpass's data yet."
-        LikeOutcome.None.AllYours -> "Everything similar is already yours or hidden."
+        LikeOutcome.None.AllYours -> "Everything similar is already yours."
     }
 }

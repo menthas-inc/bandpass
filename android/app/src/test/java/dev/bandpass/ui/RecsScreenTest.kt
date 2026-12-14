@@ -44,17 +44,17 @@ class RecsScreenTest {
     // No art id: a row with one asks Bandcamp's image host for its cover, and a test must not (it also aborts the test JVM's decoder).
     private fun row(rank: Int, new: Boolean = false) = RecRow(rank, 100L + rank, rank.toLong(), "Album $rank", "Artist $rank", 0, 5, "bought by fans who buy what you buy", new)
     private val rows = listOf(row(1), row(2, new = true), row(3))
-    private fun state(sel: RecSelection = RecSelection(), facts: RecFacts = RecFacts(), hidden: Int = 0, standing: RecStanding = RecStanding(null, list = true), of: List<RecRow> = rows) =
-        RecsState("For you", standing, Recs.view(of, sel, facts), sel, hidden)
+    private fun state(sel: RecSelection = RecSelection(), facts: RecFacts = RecFacts(), standing: RecStanding = RecStanding(null, list = true), of: List<RecRow> = rows) =
+        RecsState("For you", standing, Recs.view(of, sel, facts), sel)
 
-    private class Seen { var opened: RecRow? = null; var played: RecRow? = null; var queued: RecRow? = null; var heard: RecRow? = null; val hid = ArrayList<RecRow>(); var cleared = 0; var retried = 0; var back = 0 }
+    private class Seen { var opened: RecRow? = null; var played: RecRow? = null; var queued: RecRow? = null; var heard: RecRow? = null; val hid = ArrayList<RecRow>(); var retried = 0; var back = 0 }
     private fun show(s: RecsState, seen: Seen = Seen(), hide: Boolean = true): Seen {
         compose.setContent {
             var st by remember { mutableStateOf(s) }
             RecList(st, heart = {}, playing = null, starting = null, onBack = { seen.back++ }, onRetry = { seen.retried++ },
                 onSelect = { f -> val next = f(st.selection); st = st.copy(selection = next, view = Recs.view(rows, next, RecFacts())) },
                 onOpen = { seen.opened = it }, onPlay = { seen.played = it }, onQueue = { seen.queued = it }, onMarkHeard = { seen.heard = it },
-                onHide = if (hide) { r -> seen.hid.add(r) } else null, onClearHidden = { seen.cleared++ })
+                onHide = if (hide) { r -> seen.hid.add(r) } else null)
         }
         return seen
     }
@@ -88,45 +88,27 @@ class RecsScreenTest {
         assertEquals(listOf("Add to the queue", "Mark as heard"), labels("Album 1"))
     }
 
-    @Test fun aSwipeToTheLeftPastHalfTheRowHidesItAndOneToTheRightDoesNot() {
+    /** The person, 2026-12-13: Not for me teaches the lists and hides nothing, so the row comes back after the swipe. */
+    @Test fun aSwipeToTheLeftPastHalfTheRowSaysNotForMeAndTheRowStays() {
         val seen = show(state())
         rowNode("Album 2").performTouchInput { swipeRight() }
         compose.waitForIdle(); assertEquals(emptyList<RecRow>(), seen.hid)
         rowNode("Album 2").performTouchInput { swipeLeft() }
         compose.waitForIdle(); assertEquals(listOf(rows[1]), seen.hid)
+        rowNode("Album 2").assertIsDisplayed()
+        assertEquals(0, compose.onAllNodesWithText("Not for me").fetchSemanticsNodes().size)
     }
 
-    @Test fun theSheetHoldsTheThreeFiltersWithCountsAndTheHiddenLineAndClearAsksFirst() {
-        val seen = show(state(hidden = 12))
+    /** The person, 2026-12-13: the sheet holds the three filters and no Hidden line. */
+    @Test fun theSheetHoldsTheThreeFiltersAndNoHiddenLine() {
+        show(state())
         compose.onNodeWithContentDescription("Filters").performClick()
         for (name in listOf("Unheard only", "New to me", "New releases only")) compose.onNodeWithText(name).assertIsDisplayed()
         compose.onNodeWithText("New releases only").performClick()
-        compose.onNodeWithText("Hidden 12").assertIsDisplayed()
-        compose.onNodeWithText("Clear").performClick()
-        compose.onNodeWithText("Clear all 12 hidden releases and fans?").assertIsDisplayed(); compose.onNodeWithText("This clears them on every device.").assertIsDisplayed()
-        assertEquals(0, seen.cleared)
-        compose.onNodeWithText("Cancel").performClick(); assertEquals(0, seen.cleared)
-        compose.onNodeWithText("Clear").performClick()
-        compose.onAllNodesWithText("Clear").onLast().performClick()
-        assertEquals(1, seen.cleared)
+        assertTrue(compose.onAllNodesWithText("Clear").fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodesWithText("Hidden", substring = true).fetchSemanticsNodes().isEmpty())
         compose.onNodeWithContentDescription("Close").performClick()
         compose.onNodeWithText("1 of 3 albums").assertIsDisplayed()       // New releases only was switched on in the sheet
-    }
-
-    /** The live pass, 2026-11-19: with one entry the question read "Clear all 1 hidden releases and fans?". */
-    @Test fun withOneEntryHiddenTheQuestionIsInTheSingular() {
-        show(state(hidden = 1))
-        compose.onNodeWithContentDescription("Filters").performClick()
-        compose.onNodeWithText("Hidden 1").assertIsDisplayed()
-        compose.onNodeWithText("Clear").performClick()
-        compose.onNodeWithText("Clear the one hidden release or fan?").assertIsDisplayed()
-    }
-
-    @Test fun withNothingHiddenThereIsNoHiddenLine() {
-        show(state())
-        compose.onNodeWithContentDescription("Filters").performClick()
-        assertTrue(compose.onAllNodesWithText("Clear").fetchSemanticsNodes().isEmpty())
-        assertTrue(compose.onAllNodesWithText("Hidden 0").fetchSemanticsNodes().isEmpty())
     }
 
     @Test fun eachStateDrawsItsLine() {
@@ -139,10 +121,10 @@ class RecsScreenTest {
     @Test fun noListNothingLeftAndFiltersThatKeepNothing() {
         compose.setContent {
             androidx.compose.foundation.layout.Column {
-                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f)) { RecList(state(standing = RecStanding("No list yet.", list = false), of = emptyList()), {}, null, null, {}, {}, {}, {}, {}, {}, {}, null, {}) }
-                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f)) { RecList(state(facts = RecFacts(hidden = setOf("a101", "a102", "a103"))), {}, null, null, {}, {}, {}, {}, {}, {}, {}, null, {}) }
-                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f)) { RecList(state(sel = RecSelection(newOnly = true), of = listOf(row(1))), {}, null, null, {}, {}, {}, {}, {}, {}, {}, null, {}) }
-                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f)) { RecList(state(standing = RecStanding(null, list = false, loading = true), of = emptyList()), {}, null, null, {}, {}, {}, {}, {}, {}, {}, null, {}) }
+                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f)) { RecList(state(standing = RecStanding("No list yet.", list = false), of = emptyList()), {}, null, null, {}, {}, {}, {}, {}, {}, {}, null) }
+                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f)) { RecList(state(facts = RecFacts(mine = setOf("a101", "a102", "a103"))), {}, null, null, {}, {}, {}, {}, {}, {}, {}, null) }
+                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f)) { RecList(state(sel = RecSelection(newOnly = true), of = listOf(row(1))), {}, null, null, {}, {}, {}, {}, {}, {}, {}, null) }
+                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f)) { RecList(state(standing = RecStanding(null, list = false, loading = true), of = emptyList()), {}, null, null, {}, {}, {}, {}, {}, {}, {}, null) }
             }
         }
         compose.onNodeWithText("No list yet.").assertIsDisplayed()

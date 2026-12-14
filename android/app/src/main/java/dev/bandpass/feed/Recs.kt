@@ -18,8 +18,6 @@ data class RecSelection(val unheardOnly: Boolean = false, val newToMe: Boolean =
 data class RecFacts(
     /** Owned or on the wishlist, as last read: always left out. The screen passes these as they were when it opened, so a row hearted on it stays. */
     val mine: Set<String> = emptySet(),
-    /** Not for me: always left out. */
-    val hidden: Set<String> = emptySet(),
     val heard: Set<String> = emptySet(),
     /** The item key now playing: Unheard only never hides it. */
     val playing: String? = null,
@@ -43,7 +41,7 @@ data class RecEntry(val row: RecRow, val heard: Boolean)
 enum class RecEmpty { NoList, NothingLeft, Filtered }
 
 /**
- * A list of recommendations as a screen draws it. [total]: what is left once owned, wished and hidden albums are out, the
+ * A list of recommendations as a screen draws it. [total]: what is left once owned and wished albums are out, the
  * result line's second number. [drawable]: the albums the list could draw at all.
  */
 data class RecView(val rows: List<RecEntry>, val total: Int, val drawable: Int, val counts: RecCounts) {
@@ -64,7 +62,7 @@ object Recs {
 
     fun view(rows: List<RecRow>, sel: RecSelection, facts: RecFacts): RecView {
         val drawable = rows.filter { it.drawable }
-        val left = drawable.filter { it.key !in facts.mine && it.key !in facts.hidden }
+        val left = drawable.filter { it.key !in facts.mine }
         fun unheard(r: RecRow) = r.key !in facts.heard || r.key == facts.playing
         fun newToMe(r: RecRow) = r.bandId !in facts.bands
         val kept = left.filter { (!sel.unheardOnly || unheard(it)) && (!sel.newToMe || newToMe(it)) && (!sel.newOnly || it.isNew) && facts.scenes.keeps(it.key) }
@@ -77,7 +75,7 @@ object Recs {
         state.error == SyncState.OTHER -> RecStanding(HeardSync.statusLine(state, 0, now), list = false)
         state.error == SyncState.REFUSED -> RecStanding(HeardSync.statusLine(state, 0, now), list = drawable > 0)
         drawable > 0 -> RecStanding(Wire.listNote(state.recsBuiltAt, kept = state.recsStanding == SyncState.UNREACHABLE, now = now, zone = zone), list = true)
-        state.recsStanding == SyncState.UNREACHABLE -> RecStanding("The server did not answer", list = false, retry = true)
+        state.recsStanding == SyncState.UNREACHABLE -> RecStanding(dev.bandpass.Net.away("The server did not answer"), list = false, retry = true)
         state.recsTriedAt == 0L -> RecStanding(null, list = false, loading = true)
         else -> RecStanding("No list yet.", list = false)
     }

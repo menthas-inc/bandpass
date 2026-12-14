@@ -64,7 +64,7 @@ import kotlinx.coroutines.launch
  * the rows the filters keep, and how many entries Not for me holds.
  */
 data class RecsState(
-    val heading: String, val standing: RecStanding, val view: RecView, val selection: RecSelection, val hidden: Int,
+    val heading: String, val standing: RecStanding, val view: RecView, val selection: RecSelection,
     /** Spec 020 AC-25: a list the person asked for by a press. Its heading takes focus on arrival and the line under it is a polite live region. */
     val announce: Boolean = false,
     /** Spec 027 AC-11: which screen this is. Two lists on the back stack keep their own place by it, and a heading takes focus once a screen, not once a wording. */
@@ -82,14 +82,14 @@ data class RecsState(
  * The list screen: the For you screen is this with the server's nightly list, and a second source (020's Like this) hands
  * over its own rows, heading and note. Rows are the feed's row with the reason where the story line is, in the list's own
  * order; there is no order and no range. [onHide]: Not for me, by a swipe to the left or by name for a screen reader; it
- * answers whether the row was hidden. Null, and rows neither swipe nor offer it.
+ * answers whether the entry was taken. Null, and rows neither swipe nor offer it.
  */
 @Composable
 fun RecList(
     s: RecsState, heart: @Composable (RecRow) -> Unit, playing: String?, starting: String?,
     onBack: () -> Unit, onRetry: () -> Unit, onSelect: ((RecSelection) -> RecSelection) -> Unit,
     onOpen: (RecRow) -> Unit, onPlay: (RecRow) -> Unit, onQueue: (RecRow) -> Unit, onMarkHeard: (RecRow) -> Unit,
-    onHide: (suspend (RecRow) -> Boolean)?, onClearHidden: () -> Unit,
+    onHide: (suspend (RecRow) -> Boolean)?,
     /** Spec 020 AC-22: More like this, the row's third control; null with no token. */
     onLike: ((RecRow) -> Unit)? = null,
     /** Spec 026: an order pressed in the sheet, true for Your taste; and Try again on its line. */
@@ -102,7 +102,7 @@ fun RecList(
     var sheet by rememberSaveable { mutableStateOf(false) }
     val list = rememberListPosition("recs:${s.key}", ready = s.view.rows.isNotEmpty())
     BackHandler(sheet) { sheet = false }
-    if (sheet) { RecSheet(s, onSelect, onClearHidden, onOrder, onTasteRetry, onChoose) { sheet = false }; return }
+    if (sheet) { RecSheet(s, onSelect, onOrder, onTasteRetry, onChoose) { sheet = false }; return }
     val sel = s.selection
     val live = if (s.announce) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier
     // Outside the list: an item scrolled back into view would take focus again. Keyed on the screen, so each list's heading takes it on arrival, and not again when the answer's words replace the phone's (027 AC-11).
@@ -113,8 +113,7 @@ fun RecList(
             Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconAction(R.drawable.ic_back, "Back", onBack)
                 Spacer(Modifier.weight(1f))
-                // With no list but entries hidden, the sheet is how Hidden · Clear is reached (020's "already yours or hidden").
-                if (s.standing.list || s.hidden > 0) Box(contentAlignment = Alignment.Center) {
+                if (s.standing.list) Box(contentAlignment = Alignment.Center) {
                     Box(Modifier.size(sz("controlVisual")).clip(CircleShape).background(Tide.surface1))
                     IconAction(R.drawable.ic_filters, "Filters", { sheet = true }, size = 20.dp)
                 }
@@ -162,7 +161,7 @@ private fun RecRowView(
     val r = e.row
     val scope = rememberCoroutineScope()
     // What the swipe does, by name, for a screen reader; the row's own press still opens the album (feature spec item 8).
-    // Not for me comes last: it is the one that takes the row away (UX review).
+    // Not for me comes last (UX review); it teaches the lists and the row stays (the person, 2026-12-13).
     val actions = listOfNotNull(
         CustomAccessibilityAction("Add to the queue") { onQueue(r); true },
         if (e.heard) null else CustomAccessibilityAction("Mark as heard") { onMarkHeard(r); true },
@@ -182,17 +181,17 @@ private fun RecRowView(
                 Text("Not for me", style = t("secondary"), color = Tide.text)
             }
         },
-        // A hide that was refused (the set is full) puts the row back.
-        onDismiss = { if (it == SwipeToDismissBoxValue.EndToStart) scope.launch { if (!onHide(r)) swipe.reset() } },
+        // The row comes back either way: Not for me hides nothing (the person, 2026-12-13).
+        onDismiss = { if (it == SwipeToDismissBoxValue.EndToStart) scope.launch { onHide(r); swipe.reset() } },
     ) {
         // A row at rest is see-through; on its way out it is the page's own base, so its words do not sit on the band under it.
         Box(if (swipe.dismissDirection == SwipeToDismissBoxValue.EndToStart) Modifier.background(Tide.baseMid) else Modifier) { row() }
     }
 }
 
-/** The sheet (frame 06, less the order, the range and Who bought): the three filters with what each alone keeps, then the Hidden line. */
+/** The sheet (frame 06, less the order, the range and Who bought): the three filters with what each alone keeps. */
 @Composable
-private fun RecSheet(s: RecsState, onSelect: ((RecSelection) -> RecSelection) -> Unit, onClearHidden: () -> Unit, onOrder: (Boolean) -> Unit, onTasteRetry: () -> Unit, onChoose: (Int) -> Unit, onClose: () -> Unit) {
+private fun RecSheet(s: RecsState, onSelect: ((RecSelection) -> RecSelection) -> Unit, onOrder: (Boolean) -> Unit, onTasteRetry: () -> Unit, onChoose: (Int) -> Unit, onClose: () -> Unit) {
     val sel = s.selection
     val c = s.view.counts
     Column(Modifier.fillMaxSize().background(Tide.sheetFlat).statusBarsPadding().navigationBarsPadding()) {
@@ -217,7 +216,6 @@ private fun RecSheet(s: RecsState, onSelect: ((RecSelection) -> RecSelection) ->
             SwitchRow("Unheard only", c.unheard, sel.unheardOnly) { onSelect { it.copy(unheardOnly = !it.unheardOnly) } }
             SwitchRow("New to me", c.newToMe, sel.newToMe) { onSelect { it.copy(newToMe = !it.newToMe) } }
             SwitchRow("New releases only", c.newOnly, sel.newOnly) { onSelect { it.copy(newOnly = !it.newOnly) } }
-            HiddenLine(s.hidden, onClearHidden)
             s.scenes?.let { SceneSection(it) }
         }
     }

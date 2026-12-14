@@ -74,6 +74,28 @@ class PacerTest {
         assertEquals(1, reloads)
     }
 
+    /** The audit, 2026-12-14: Bandcamp's own error page is a server error, not a bot check, and reloads nothing. */
+    @Test fun aServerErrorPageIsAServerErrorNotAChallenge() = runTest {
+        next = { Reply(0, 502, "text/html; charset=utf-8", body = "<html>Bad gateway</html>") }
+        assertEquals(Failure.Http(502), (pacer.call(req, Pace.Background) as Got.Fail).failure)
+        assertEquals(0, reloads)
+    }
+
+    /** The audit, 2026-12-14: a pause says who set it: Bandcamp's 429, Bandpass's own caps, or Bandcamp not answering. */
+    @Test fun aPauseSaysWhoSetIt() = runTest {
+        next = { Reply(0, 503) }
+        pacer.call(req, Pace.Background)
+        assertEquals(Pause.Unanswered, ((pacer.call(req, Pace.Press) as Got.Fail).failure as Failure.Paused).why)
+        store.state = PacingState(hourKey = now / HOUR, hourCount = 2_000, dayKey = now / DAY, dayCount = 2_000)
+        assertEquals(Pause.Own, ((pacer.call(req, Pace.Press) as Got.Fail).failure as Failure.Paused).why)
+        store.state = PacingState()
+        next = { Reply(0, 429) }
+        pacer.call(req, Pace.Press)
+        assertEquals(Pause.Limit, ((pacer.call(req, Pace.Press) as Got.Fail).failure as Failure.Paused).why)
+        pacer.reset(); pacer.pretend429()
+        assertEquals(Pause.Limit, ((pacer.call(req, Pace.Press) as Got.Fail).failure as Failure.Paused).why)
+    }
+
     @Test fun resetClearsThePauseAndTheCounters() = runTest {
         store.state = PacingState(hourKey = now / HOUR, hourCount = 2_000, dayKey = now / DAY, dayCount = 5_000, pausedUntil = now + HOUR)
         pacer.reset()
@@ -90,12 +112,11 @@ class PacerTest {
         assertTrue(pacer.call(req, Pace.Press) is Got.Ok)
     }
 
-    @Test fun serverErrorsAndLostNetworkBackOffAndASuccessClearsIt() = runTest {
+    @Test fun serverErrorsBackOffAndASuccessClearsIt() = runTest {
         next = { Reply(0, 503) }
         pacer.call(req, Pace.Background)
         assertTrue((pacer.call(req, Pace.Background) as Got.Fail).failure is Failure.Paused)
         now += 30_000
-        next = { Reply(0, 0) }
         pacer.call(req, Pace.Background)
         val second = (pacer.call(req, Pace.Background) as Got.Fail).failure as Failure.Paused
         assertEquals(60_000L, second.until - starts.last())
@@ -105,6 +126,15 @@ class PacerTest {
         next = { Reply(0, 503) }
         pacer.call(req, Pace.Background)
         assertEquals(30_000L, store.state.pausedUntil - starts.last())
+    }
+
+    /** The subway, 2026-12-13: a lost connection is the phone's, not Bandcamp's; it pauses nothing, so the next call (or Retry) goes out. */
+    @Test fun aLostNetworkPausesNothing() = runTest {
+        next = { Reply(0, 0) }
+        assertEquals(Failure.Network, (pacer.call(req, Pace.Press) as Got.Fail).failure)
+        assertEquals(Failure.Network, (pacer.call(req, Pace.Press) as Got.Fail).failure)
+        assertEquals(0L, store.state.pausedUntil)
+        assertEquals(2, starts.size)
     }
 
     private companion object { const val HOUR = 3_600_000L; const val DAY = 86_400_000L }

@@ -30,6 +30,15 @@ class BrowseTreeTest {
     private val library = Library(sources)
     private suspend fun ids(parent: String, page: Int = 0, size: Int = 500) = library.children(parent, page, size).map(MediaItem::mediaId)
 
+    /** The audit, 2026-12-14: a search lost to the connection answers nothing, and the same words asked again search again. */
+    @Test fun anEmptySearchIsNotKept() = kotlinx.coroutines.test.runTest {
+        var answers = 0
+        val flaky = Library(object : Library.Sources by sources { override suspend fun search(query: String) = (if (answers++ == 0) emptyList() else listOf(ref(42))) })
+        assertEquals(0, flaky.search("four tet").size)
+        assertEquals(1, flaky.search("four tet").size)
+        assertEquals(2, answers)
+    }
+
     // The person, 2026-11-04: an add in the car left the old counts on the car's playlist page.
     @Test fun aPlaylistChangeRefreshesTheListAndEachPlaylist() {
         assertEquals(listOf("playlists" to 2, "playlist:p1" to 3, "playlist:p2" to 0),

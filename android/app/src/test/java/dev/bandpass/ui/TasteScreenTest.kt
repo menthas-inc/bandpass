@@ -128,8 +128,8 @@ class TasteScreenTest {
     // ---- a Like this list has an Order head; For you, which shares the screen, has none (AC-5, AC-9) ----
     private val rows = listOf(RecRow(1, 101, 1, "Album 1", "Artist 1", 0, 5, "why", false), RecRow(2, 102, 2, "Album 2", "Artist 2", 0, 6, "why", false))
     private fun list(heading: String, order: () -> RecOrder?, taste: TasteNote = TasteNote(), onOrder: (Boolean) -> Unit = {}, onTasteRetry: () -> Unit = {}) = compose.setContent {
-        RecList(RecsState(heading, RecStanding(null, list = true), Recs.view(rows, RecSelection(), RecFacts()), RecSelection(), 0, order = order(), taste = taste), heart = {}, playing = null, starting = null,
-            onBack = {}, onRetry = {}, onSelect = {}, onOpen = {}, onPlay = {}, onQueue = {}, onMarkHeard = {}, onHide = null, onClearHidden = {}, onOrder = onOrder, onTasteRetry = onTasteRetry)
+        RecList(RecsState(heading, RecStanding(null, list = true), Recs.view(rows, RecSelection(), RecFacts()), RecSelection(), order = order(), taste = taste), heart = {}, playing = null, starting = null,
+            onBack = {}, onRetry = {}, onSelect = {}, onOpen = {}, onPlay = {}, onQueue = {}, onMarkHeard = {}, onHide = null, onOrder = onOrder, onTasteRetry = onTasteRetry)
     }
 
     @Test fun aLikeThisListsSheetHasAnOrderHeadWithTheListsOwnOrderAndYourTaste() {

@@ -130,8 +130,9 @@ fun SearchScreen(
 }
 
 private fun statusOfSearch(s: SearchState): Status = when (s.failure) {
-    is dev.bandpass.bandcamp.Failure.Paused -> Status.Paused((s.failure as dev.bandpass.bandcamp.Failure.Paused).until)
+    is dev.bandpass.bandcamp.Failure.Paused -> (s.failure as dev.bandpass.bandcamp.Failure.Paused).let { Status.Paused(it.until, it.why) }
     dev.bandpass.bandcamp.Failure.Shape -> Status.Changed
+    dev.bandpass.bandcamp.Failure.Network -> Status.NoConnection(slow = dev.bandpass.Net.online.value)
     else -> Status.Failed
 }
 
