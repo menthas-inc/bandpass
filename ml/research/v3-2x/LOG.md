@@ -2,6 +2,52 @@
 
 Newest first. The entry format and the rules are in `../README.md`.
 
+## 2026-12-14 · switch · the timed model and the five sources in the night, through the night's own gate
+Bar: the ranker in service (fit 2026-12-06 on the plain model's lists), the Sunday gate as it stands (025 AC-12:
+replace unless recall@100 is clearly worse, niche at 300 not past the guard), 3,000 validation fans at the gate's
+cutoff 2026-11-08, release v34. This is b-all's "check on new time": a cutoff nobody tuned on. Drop if: the gate
+keeps the old one.
+Ran: acffd2a (the port, both switches on), c2247b0 (the runner's fix) · `JOBS_RECS=2 JOBS_TRACKS=1 uvx modal deploy
+ml/jobs/app.py` on 2026-12-11; Saturday's `cg` on its clock (three timed models, about 81 minutes each); `--job cg
+--as-of 2026-05-31,2026-06-28,2026-07-26,2026-08-23` for the four older cutoffs; `--job train` · run
+`t-20261213-3ebeecb8`: five tables of 78 to 88 minutes and a fit of 43 · the month's metered total 249.65 to 280.25.
+Result (`models/t-20261213-3ebeecb8/eval.json` in the jobs' bucket, read 2026-12-14): recall@100 **10.78** with the
+candidate model against 8.60 for the base ranker on the same fans (+2.17 [+1.79, +2.58]) and 3.30 for BLEND; against
+the ranker in service 10.07, **+0.70 [+0.47, +0.96]**; niche at 300 22.63 against 21.87. `cg_kind`
+`album_age=True,album_vel=grid,vel_cell_days=7+src5`; 34 features, the last nine `wr180 wr365 knn cart` and the
+five `src_*`. The gate: replace, "not worse". Gain: `cg_rank` first, then `age_days`, `blend`, `knn`,
+`own_band_days`, `wr180`.
+Reading: the gate replaced, so the night serves the arm b-all chose. The +0.70 is not like with like: the ranker in
+service was fit on the plain model's lists and is scored here on the timed model's wider table (`recs2.train`,
+`rows0 = va`), which it never saw; it flatters the new one by an unknown amount. The clean row is cg over base,
++2.17 on the same fans. Levels do not compare across weeks (another cutoff and release). What went wrong on the way: the Sunday training ran on its clock at 06:30 EST, its container was
+taken back three times in four hours (a table with the sources is 88 minutes and is lost whole), the fourth start
+found its ask older than six hours and ended with no ranker and no report; with no ranker of the new kind a
+night feeds the timed model to no ranker and serves the base one, as built (not read back for those nights). Fixed in c2247b0 (a run that began in time goes on after a
+restart; the training is not preemptible) and rerun the same evening from the one table kept. A backfill's restart
+failed once on "times.npz is open" (the training held an NpzFile through the fit): fixed in 4895766.
+Not measured: the five sources' time and memory in the night's predict at the real fan count (first run the night
+of 2026-12-14); which ranker the nights of 12-12 and 12-13 served, read from `/ops`.
+Independent read (2026-12-14, an Opus agent given the entries and artefacts without this reading): every cell of
+b-all's table and its between-arms line matches `versus.json`, `bag5-finish.json` and the fits; a-rank's and
+a-like's tables match their summaries (a-like's ruler 1 column is all 2,400 seeds, not the select half). What it
+found against the entries, all standing:
+- **b-all's rule, applied literally, picks `cg2`, not `cg2+src5`.** The rule is written at recall@100 and its tie
+  clause walks down: `cg2+src5` over `cg2` is +0.19 [-0.02, +0.41] at 100, a tie, so the leaner arm is the timed
+  model alone. `cg2+src5` was chosen on +0.68 [+0.44, +0.91] at 300 and the niche row, which the rule does not
+  name. The night serves 200, so the choice is defensible, but it is a choice made after the result, not the rule's.
+- **a-cg's rule was bent twice:** it sends the best arm (`agevel`) on, and `agevel-grid7` went instead, with no
+  paired interval of its own; `wide-wd` at 1e-5 was +0.57, over the bar of 0.5 and a different kind of change, and
+  was dropped.
+- **No artefact in the repo** for the `agevel-grid7`, `-grid` and `-loo` rows (their cards are on the research
+  Volume, not copied), for `r3cg`'s 14.02 against 14.36, or for the costs and minutes. b-all has no "Ran:" line;
+  the stage-A "Ran" commits differ from the artefacts' own (9d17becb and 123e11af, both with uncommitted changes).
+- **The gate's new minus served is not like with like**, as read above; the gate does not apply the kind check the
+  night's serving does (`recs2.py`, the gate's `rows0 = va`).
+Not checked by it: the runs' cards on the Volume, last week's `eval.json`.
+Next: none in this round. The queue's open items are in `QUEUE.md`.
+Findings: W27 to W29, N22, the production map and two lines under measuring.
+
 ## 2026-12-09 · b-all · the timed candidate model and the five sources together, through the ranker
 Bar: `ref` (round 2's `final` on the select half, `a-rank/summary-ar0.json`: recall@100 12.34, @300 18.11, niche
 at 300 17.25), three cutoffs, one seed, fans paired, release v14. Arms: `cg2` (`final` with the candidate model

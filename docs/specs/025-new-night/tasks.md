@@ -132,7 +132,7 @@ night's `vectors` step copies it into the file's `near` table. Tests: `ml/jobs/t
 
 ## 3b · The album's time in the candidate model (research 3, a-cg `agevel-grid7`)
 
-- [ ] **3b.1 · Built 2026-12-09, not deployed.** FINAL gains `album_age`, `album_vel="grid"`, `vel_cell_days=7` (its own
+- [x] **3b.1 · Built 2026-12-09, serving since the gate of 2026-12-13.** FINAL gains `album_age`, `album_vel="grid"`, `vel_cell_days=7` (its own
   line in `ml/jobs/cg.py`, turned on 2026-12-11 with `SRC5`, after stage B). Prep keeps each album's first sale and sales before the cutoff (`times.npz`); the weights carry
   the config that trained them (safetensors metadata) and every loader builds from it, a file without one as the untimed
   FINAL; lists and `/taste`'s album vectors read the album's age and week of sales on the list's day, `near` the parts alone.
@@ -141,7 +141,7 @@ night's `vectors` step copies it into the file's `near` table. Tests: `ml/jobs/t
   kind (the base ranker instead). Tests: `ml/jobs/test_cg.py` (17), `test_train.py` (15), `ml/local/test_recs2.py` (10),
   `ml/cg/test_fit.py`, each new test seen red first. Open: the switch-over (dated models of the new kind for the five
   cutoffs and the gate, their tables, a ranker gated) and its read, the person's call.
-- [ ] **3b.2 · Built 2026-12-11, not deployed: five more sources for the ranker (research 3, b-all `cg2+src5`).** `recs2.py`
+- [x] **3b.2 · Built 2026-12-11, serving since the gate of 2026-12-13: five more sources for the ranker (research 3, b-all `cg2+src5`).** `recs2.py`
   `sourced`, `more`, `widen`, `cut` (the research's `rank/more.py` and `train/app.py ar_table`, its walk folded into
   `recs.Graph.walk`'s new edge arguments, `take` moved here from `rank.py`): `wdecay`, `wr180`, `wr365`, `knn` (the 200 nearest
   graph fans by the model's fan vectors, `cg.fan_vectors`, in blocks of 64 asking fans), `cart`; their top 300 join the table
@@ -152,6 +152,12 @@ night's `vectors` step copies it into the file's `near` table. Tests: `ml/jobs/t
   keys and `SRC5 = True` are one edit in `ml/jobs/cg.py`, on since 2026-12-11. Tests, each seen red: `test_recs2.py` (the cut at T per
   source; the week and night with the switch), `test_cg.py`, `test_train.py`; the parity test is `rank/test_more.py`.
   Not measured: the night's added time and memory at the real fan count.
+  **Done 2026-12-14:** the six dated models and five tables of the new kind made, the ranker `t-20261213-3ebeecb8` gated
+  and replaced (recall@100 10.78 against the base's 8.60 at 2026-11-08; `ml/research/v3-2x/LOG.md`, switch). The Sunday
+  training on its clock was taken back three times and ended on an old ask with no ranker; since c2247b0 a run that began
+  in time goes on after a restart and the training is not preemptible (a table with the sources is 78 to 88 minutes), and
+  since 4895766 a candidate model's restart can reload the volume (the training closes `times.npz`). Open: the first
+  night's predict step with the sources, read once.
 
   **The switch-over, both changes together** (FINAL's keys and the sources; the ranker can only be fit on the new kind's
   tables, so every dated model and table of the old kind is stale at deploy: the six days' models and the five kept tables).
