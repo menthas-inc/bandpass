@@ -11,7 +11,7 @@ import { pathToFileURL } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { fromEnv } from "./bucket.mjs";
 import { readBody } from "./queue.mjs";
-import { MIN_LISTS, REQUESTER, SERVING, empty, ingest, jobOf, ownItem, plan, tkey, unask, userPicks } from "./planner.mjs";
+import { MIN_LISTS, REQUESTER, SERVING, empty, ingest, jobOf, noteList, ownItem, plan, tkey, unask, userPicks } from "./planner.mjs";
 
 const BATCH = 200;            // answers a read when taking in what the queue stored
 const MIN_ROOM = 50;          // below this much room a cycle plans nothing
@@ -95,7 +95,7 @@ export function retake(st, waiting) {
   for (const { endpoint, params: p } of waiting) {
     const paged = st.paged.get(p.fan_id);
     if (endpoint === "tralbum_details") st.taken.add(tkey("details", keyOf(p), 0));
-    else if (endpoint === "collectors") st.taken.add(tkey("list", keyOf(p), 0));
+    else if (endpoint === "collectors") { const k = keyOf(p), y = st.young?.get(k); st.taken.add(tkey("list", k, 0)); if (y) st.taken.add(tkey("list", k, y.at)); }
     else if (endpoint !== "collection_items") continue;
     else if (p.older_than_token !== undefined) { if (paged) st.taken.add(tkey("depth", p.fan_id, paged.pages)); }
     else { st.taken.add(tkey("page", p.fan_id, 0)); if (paged) st.taken.add(tkey("refresh", p.fan_id, paged.first_at)); }
@@ -128,12 +128,17 @@ export function syncUsers(st, io, retry) {
 
 /**
  * run.py's loop body. `io`: `answersAfter(id, limit)`, `waiting()` (this planner's queued and running jobs), `listed()`
- * (the listed fans' ids), `levers()`, `enqueue(jobs, status)` → `{ ids, error? }`, `appendLog(rows)`.
+ * (the listed fans' ids), `levers()`, `lists()` (every stored buyer list, oldest first), `enqueue(jobs, status)` →
+ * `{ ids, error? }`, `appendLog(rows)`.
  * `{ took, asked, rolled }`.
  */
 export async function cycle(st, io, now) {
   const lv = { ...SERVING, ...io.levers() };
   syncUsers(st, io, st.day !== day(now));
+  if (!st.young) {   // a state from before lists were read again (2026-12-15): their dates are in the stored lists
+    st.young = new Map();
+    for (const { params: p, fetched_at, body } of io.lists()) if (body && p.token === undefined) noteList(st, keyOf(p), fetched_at, body);
+  }
   let took = 0;
   for (;;) {   // every answer stored since the last one taken in, whoever asked for it
     const rows = io.answersAfter(st.last_id, BATCH);
@@ -152,7 +157,7 @@ export async function cycle(st, io, now) {
   let frontier = 0; for (const n of st.appear.values()) if (n >= MIN_LISTS) frontier++;
   let ring1Unpaged = 0; for (const f of st.ring1.keys()) if (!st.paged.has(f)) ring1Unpaged++;
   const mix = {}; for (const [kind, , , , parent] of picks) { const k = kind !== "page" ? kind : String(parent)[0] === "U" ? "U" : parent; mix[k] = (mix[k] ?? 0) + 1; }
-  const status = { at: now, paged: st.paged.size, ring1Unpaged, frontier, details: st.bands.size, waiting: mine.length, queued: picks.length, mix, levers: lv, users: userPicks(st, 0).users, unknown: [...st.unknown] };
+  const status = { at: now, paged: st.paged.size, ring1Unpaged, frontier, details: st.bands.size, waiting: mine.length, queued: picks.length, mix, levers: lv, users: userPicks(st, 0, now).users, unknown: [...st.unknown] };
   const reply = await io.enqueue(picks.map(([kind, key, page]) => jobOf(st, kind, key, page, lv)), status);
   // Only what the server took is asked: the rest is planned again.
   const asked = picks.slice(0, Math.min(picks.length, reply?.ids?.length ?? 0));
@@ -171,6 +176,15 @@ async function main(env) {
   const bucket = fromEnv(env, env.BANDPASS_R2_WORK ?? "bandpass-work");
   const parsed = (b) => { try { return JSON.parse(inflateSync(b).toString("utf8")); } catch { return null; } };
   const answers = new Map(); let n = 0;
+  // Every stored buyer list, oldest first, as its text.
+  const heldLists = function* () {
+    for (let at = -1, id = 0; ;) {
+      const rows = db.prepare("select id, params, fetched_at, body from responses where endpoint = 'collectors' and (fetched_at, id) > (?, ?) order by fetched_at, id limit 500").all(at, id);
+      for (const r of rows) { let text; try { text = readBody(r.body); } catch { continue; } yield { ...r, text }; }
+      if (rows.length < 500) return;
+      ({ fetched_at: at, id } = rows.at(-1));
+    }
+  };
   process.on("message", (m) => { if (m?.type === "enqueued") { answers.get(m.n)?.(m); answers.delete(m.n); } });
   const io = {
     answersAfter: (id, limit) => db.prepare("select id, endpoint, params, fetched_at, outcome, body from responses where id > ? order by id limit ?").all(id, limit).map((r) => ({ ...r, params: JSON.parse(r.params), body: parsed(r.body) })),
@@ -181,20 +195,16 @@ async function main(env) {
     // The fan a username belongs to, off a buyer list already held: a walk of every stored list, in this process, so no
     // device's request waits on it. shortcut: a fan on no held list is not found; the operator gives the fan id instead.
     fanOf: (name) => {
-      const needle = `"username":${JSON.stringify(name)}`; let at = -1, id = 0;
-      for (;;) {
-        const rows = db.prepare("select id, fetched_at, body from responses where endpoint = 'collectors' and (fetched_at, id) > (?, ?) order by fetched_at, id limit 500").all(at, id);
-        for (const r of rows) {
-          let text; try { text = readBody(r.body); } catch { continue; }
-          if (!text.includes(needle)) continue;
-          let b; try { b = JSON.parse(text); } catch { continue; }
-          const fan = [...(b.thumbs ?? []), ...(b.results ?? [])].find((t) => t?.username === name)?.fan_id;
-          if (Number.isSafeInteger(fan) && fan > 0) return fan;
-        }
-        if (rows.length < 500) return null;
-        ({ fetched_at: at, id } = rows.at(-1));
+      const needle = `"username":${JSON.stringify(name)}`;
+      for (const { text } of heldLists()) {
+        if (!text.includes(needle)) continue;
+        let b; try { b = JSON.parse(text); } catch { continue; }
+        const fan = [...(b.thumbs ?? []), ...(b.results ?? [])].find((t) => t?.username === name)?.fan_id;
+        if (Number.isSafeInteger(fan) && fan > 0) return fan;
       }
+      return null;
     },
+    lists: function* () { for (const { params, fetched_at, text } of heldLists()) { let body; try { body = JSON.parse(text); } catch { continue; } yield { params: JSON.parse(params), fetched_at, body }; } },
     // A fan's stored collection and wishlist pages, the deeper ones too: the keys that start with the fan's id.
     pagesOf: (fan) => ["collection_items", "wishlist_items"].flatMap((e) => { const k = `${e} {"fan_id":${fan}`;
       return db.prepare("select body from responses where outcome = 'ok' and (key = ? or (key > ? and key < ?))").all(`${k}}`, `${k},`, `${k}-`).map((r) => ({ body: parsed(r.body) })); }),

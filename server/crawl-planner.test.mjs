@@ -13,6 +13,8 @@ import { State } from "./state.mjs";
 import { RateController } from "./rate.mjs";
 import { keyOf } from "./queue.mjs";
 import { Crawl } from "./crawl.mjs";
+import { empty } from "./planner.mjs";
+import { saveState } from "./planner-run.mjs";
 
 test("from an archive holding a listed fan's page and its album's buyers, the planner's process asks for those buyers' pages", { timeout: 60_000 }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bpc-"));
@@ -39,5 +41,27 @@ test("from an archive holding a listed fan's page and its album's buyers, the pl
     // Read by the real queries: the listed fan's item off their stored page; the named user's fan id off the buyer list, their item off their deeper page.
     assert.deepEqual(s.policy.status.users, [{ fan: 7, name: null, items: 1, lists: 0, have: 1, frontier: 119 }, { fan: 1_005, name: "fan5", items: 1, lists: 1, have: 0, frontier: 0 }]);
     assert.deepEqual(crawl.users().unknown, ["fan50000"]);
+  } finally { crawl.stop(); await new Promise((r) => setTimeout(r, 200)); db.close(); stateDb.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("a state saved before lists were read again: the process reads the stored lists' dates and asks for the young album's again (029 AC-8)", { timeout: 60_000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bpc-")); const DAY = 86_400_000; const now = Date.now();
+  const db = new DatabaseSync(path.join(dir, "archive.db")); db.exec("pragma journal_mode = wal; pragma synchronous = full;");
+  const stateDb = new DatabaseSync(path.join(dir, "state.db")); stateDb.exec("pragma journal_mode = wal;");
+  const archive = new Archive(db); const state = new State(stateDb); state.addFan("listed", 7);
+  const st = empty(); delete st.young; st.paged.set(1_000, { pages: 1, token: null, more: false, first_at: now, deep_tokens: new Set() });
+  for (const [n, firstSale] of [[1, 40], [2, 400]]) {
+    const params = { tralbum_type: "a", tralbum_id: n }, fetched_at = now - 35 * DAY;
+    archive.add({ endpoint: "collectors", key: keyOf("collectors", params), params: JSON.stringify(params), fetched_at, status: 200, ms: 1, outcome: "ok", requesters: ["seed"], priority: 0,
+      text: JSON.stringify({ thumbs: [{ fan_id: 1_000, username: "x", mod_date: new Date(now - firstSale * DAY).toUTCString().slice(5) }], more_thumbs_available: false }) });
+    st.own.add(`a${n}`); st.listed.add(`a${n}`); st.members.set(`a${n}`, [1_000]);
+  }
+  st.last_id = 2; fs.mkdirSync(path.join(dir, "planner")); saveState(path.join(dir, "planner/state.bin"), st);
+  const crawl = new Crawl({ db, archive, state, rate: new RateController(), log: () => {} });
+  try {
+    crawl.startPlanner({ file: fileURLToPath(new URL("./planner-run.mjs", import.meta.url)), memoryMb: 512, env: { ...process.env, DATA_DIR: dir, BANDPASS_R2_ENDPOINT: "" } });
+    let asked = [];
+    for (let i = 0; i < 100 && !asked.length; i++) { await new Promise((r) => setTimeout(r, 100)); asked = crawl.jobs({ requester: "bg-ring1", limit: "5000" }); }
+    assert.deepEqual(asked.filter((j) => j.endpoint === "collectors").map((j) => [j.params, j.state]), [['{"tralbum_type":"a","tralbum_id":1}', "queued"]]);
   } finally { crawl.stop(); await new Promise((r) => setTimeout(r, 200)); db.close(); stateDb.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });

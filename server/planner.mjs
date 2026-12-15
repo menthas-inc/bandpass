@@ -29,14 +29,16 @@ export const SAMPLE_PAGES = 30;
 export const SAMPLE_CYCLE = 8;
 export const SAMPLE_DAY = 1_000;
 export const LEVERS = { arms: Object.fromEntries(ARMS.map((a) => [a, 1])), depth_share: DEPTH_SHARE, depth_max: DEPTH_MAX, frontier_min: FRONTIER_MIN,
-  refresh_days: REFRESH_DAYS, queue: QUEUE, sample_day: SAMPLE_DAY };
+  refresh_days: REFRESH_DAYS, refresh_min: REFRESH_MIN, queue: QUEUE, sample_day: SAMPLE_DAY };
 // What the server runs unless the operator's page says otherwise (spec 029; LEVERS above is run.py's, kept for the parity
 // check and for what the page shows as a lever's own default). The handover carried no levers, so run.py's defaults came
 // back for a day (old depth at a quarter of the calls): what the person decided on the Mac's page is now the code's word.
-// Ring 1 is the users' (userPicks), so its two arms are off; a first page is read again after a week, not a month.
+// Ring 1 is the users' (userPicks), so its two arms are off; a first page is read again after three days once it is expected
+// to miss two purchases (2026-12-15: at a week and four, 70% of the last week's purchases were not held).
 export const USER_SHARE = 0.5;
 export const OWN_PAGES = 100;
-export const SERVING = { ...LEVERS, arms: { R1U: 0, R1O: 0, R2: 1, D: 1 }, depth_share: 0, frontier_min: 0, refresh_days: 7, user_share: USER_SHARE };
+export const SERVING = { ...LEVERS, arms: { R1U: 0, R1O: 0, R2: 1, D: 1 }, depth_share: 0, frontier_min: 0, refresh_days: 3, refresh_min: 2, user_share: USER_SHARE };
+export const LIST_AGAIN = [30, 90];     // days after an album's first sale: a user's buyer list read before one of them is read again after it
 export const DAY_MS = 86_400_000;
 
 /** Python's hv: every part it is given is a string or an integer, so String() is str(). */
@@ -64,8 +66,18 @@ const newPage = () => ({ pages: 0, token: null, more: false, first_at: 0, deep_t
 export function empty() {
   return { snapshot: "", since: 0, paged: new Map(), appear: new Map(), ring1: new Map(), own: new Set(), listed: new Set(), holders: new Map(), supporters: new Map(),
     taken: new Set(), ingested: new Set(), day: "", today: 0, members: new Map(), last_id: 0,
-    bands: new Map(), detailed: new Set() };     // albums waiting for their details call -> the band it needs; items whose details were answered
+    bands: new Map(), detailed: new Set(),       // albums waiting for their details call -> the band it needs; items whose details were answered
+    young: new Map() };                          // items whose buyer list is still to be read again -> { first, at }: the album's first sale, the last read
 }
+
+/** A buyer list's first page, read at `at`. The album's first sale is the oldest purchase on it (or the first read, when it
+ *  names nobody), and an earlier read's where that is older: a list is its newest 500 buyers. Past the last of LIST_AGAIN it is
+ *  forgotten. shortcut: a first read of an older album with 500 buyers inside 90 days looks young, and costs two calls more. */
+export function noteList(st, k, at, body) {
+  const first = Math.min(st.young.get(k)?.first ?? at, ...(body.thumbs || []).map((t) => dateMs(t?.mod_date) ?? at));
+  if (at < first + LIST_AGAIN.at(-1) * DAY_MS) st.young.set(k, { first, at }); else st.young.delete(k);
+}
+const listDue = (y, now) => y !== undefined && LIST_AGAIN.some((d) => y.at < y.first + d * DAY_MS && now >= y.first + d * DAY_MS);
 
 /** fan -> how many buyer lists of the planner's items name them. */
 export function ring1Of(st) {
@@ -87,25 +99,27 @@ export function ownItem(st, u, k) {
  * The users' picks in the order to ask, and what each user has (spec 029). `st.users`: fan id -> { name, items }.
  * - A new user's own collection and wishlist, whole, once.
  * - Every user's unread buyer lists, the least-held item first: one call an item, once, and it is what says who the
- *   user's co-buyers are.
+ *   user's co-buyers are. One read while its album was young is asked again as the album ages (LIST_AGAIN); its pick's
+ *   page is the time of the read it replaces, as a refresh's is.
  * - Then first pages of those co-buyers, each turn to the user with the fewest of theirs read (asked counts as read),
  *   the fan most of that user's lists name first. More fans help less each doubling (W4), so the next page is worth most to
  *   whoever has least. What a user has is counted from what is held, whoever asked for it: a page counts for every user whose
  *   lists name the fan, so what two users share is asked once and is held against neither.
  */
-export function userPicks(st, room) {
+export function userPicks(st, room, now = 0) {
   const tk = st.taken, picks = [], asked = new Set();
   const U = [...(st.users ?? [])].sort((a, b) => a[0] - b[0]).map(([u, { name, items }]) => {
     const named = new Map(), fans = []; let have = 0;
     for (const k of items) for (const f of st.members.get(k) ?? []) named.set(f, get0(named, f) + 1);
     named.delete(u);
     for (const [f, n] of named) { if (st.paged.has(f) || tk.has(tkey("page", f, 0))) have++; else fans.push([-n, hv("page", f), f]); }
-    const lists = [...items].filter((k) => !st.listed.has(k) && !tk.has(tkey("list", k, 0))).map((k) => [get0(st.holders, k), hv("list", k), k]).sort(cmp);
+    const lists = [...items].map((k) => [get0(st.holders, k), hv("list", k), k, st.listed.has(k) ? st.young.get(k)?.at : 0])
+      .filter(([, , k, at]) => (!st.listed.has(k) || listDue(st.young.get(k), now)) && !tk.has(tkey("list", k, at))).sort(cmp);
     for (const p of [0, 1]) if (!tk.has(tkey("own", u, p))) picks.push(["own", u, p, 0, `U${u}`, 0.0]);
     return { u, name: name ?? null, items: items.size, named, have, fans: fans.sort(cmp), lists, i: 0 };
   });
   const users = U.map((x) => ({ fan: x.u, name: x.name, items: x.items, lists: x.lists.length, have: x.have, frontier: x.fans.length }));
-  for (const x of U) for (const [n, h, k] of x.lists) if (!asked.has(k)) { asked.add(k); picks.push(["list", k, 0, n, `U${x.u}`, round(h, 8)]); }
+  for (const x of U) for (const [n, h, k, at] of x.lists) if (!asked.has(k)) { asked.add(k); picks.push(["list", k, at, n, `U${x.u}`, round(h, 8)]); }
   while (picks.length < room) {
     for (const x of U) while (x.i < x.fans.length && asked.has(x.fans[x.i][2])) x.i++;
     const x = U.filter((y) => y.i < y.fans.length).sort((a, b) => a.have - b.have || a.u - b.u)[0];
@@ -162,7 +176,7 @@ export function unask(st, waiting, lists = false) {
   const P = st.paged;
   for (const t of st.taken) {
     const [k, key, page] = t.split("|"), f = k === "list" || k === "details" ? key : Number(key), x = Number(page), p = P.get(f);
-    if (!waiting.has(f) && ((k === "page" && !p) || (k === "refresh" && p && p.first_at === x) || (k === "details" && !st.detailed.has(f)) || (k === "depth" && p && p.pages === x) || (lists && k === "list" && !st.listed.has(f))))
+    if (!waiting.has(f) && ((k === "page" && !p) || (k === "refresh" && p && p.first_at === x) || (k === "details" && !st.detailed.has(f)) || (k === "depth" && p && p.pages === x) || (lists && k === "list" && (x ? st.young.get(f)?.at === x : !st.listed.has(f)))))
       st.taken.delete(t);
   }
 }
@@ -177,7 +191,7 @@ export function ingest(st, a) {
     st.mine ??= new Set();
     for (const it of body.items || []) if (it.tralbum_id) ownItem(st, Number(prm.fan_id), itemKey(it.tralbum_type, it.tralbum_id));
   }
-  if (a.endpoint === "collectors" && a.outcome === "client") st.listed.add(itemKey(prm.tralbum_type, prm.tralbum_id));   // a list that is gone is not asked for again
+  if (a.endpoint === "collectors" && a.outcome === "client") { const k = itemKey(prm.tralbum_type, prm.tralbum_id); st.listed.add(k); st.young.delete(k); }   // a list that is gone is not asked for again
   if (a.endpoint === "tralbum_details" && (ok || a.outcome === "client")) {   // a 404 is an answer too
     const k = itemKey(prm.tralbum_type, prm.tralbum_id);
     st.detailed.add(k); st.bands.delete(k);
@@ -203,6 +217,7 @@ export function ingest(st, a) {
   } else {
     const k = itemKey(prm.tralbum_type, prm.tralbum_id);
     st.listed.add(k);
+    if (!Object.hasOwn(prm, "token")) noteList(st, k, a.fetched_at ?? 0, body);
     for (const t of [...(body.thumbs || []), ...(body.results || [])]) {
       const f = t.fan_id;
       // A fan id that is not one is left out (run.py takes whatever is there): the queue would refuse the pick it became.
@@ -236,13 +251,13 @@ export function plan(st, room, now, lv = LEVERS) {
     .map(([f, p]) => [-get0(st.ring1, f), hv("depth", f, p.pages), get0(st.ring1, f), f, p.pages]).sort(cmp);
   const deeper = (x) => ["depth", x[3], x[4], x[2], x[3], round(x[1], 6)];
   const nDepth = Math.min(depth.length, round(lv.depth_share * room));
-  const ups = lv.user_share ? userPicks(st, room).picks : [];
+  const ups = lv.user_share ? userPicks(st, room, now).picks : [];
   const nUser = Math.min(ups.length, round(lv.user_share * room));
   let out = depth.slice(0, nDepth).map(deeper).concat(ups.slice(0, nUser));   // the users' share comes before the refreshes: a backlog of those does not hold a new user up
   if (lv.refresh_days) {                    // refresh by expected new purchases (rate x days since read, a page holds 100), most first
     const due = [...P].filter(([f, p]) => now - p.first_at > lv.refresh_days * DAY_MS && !tk.has(tkey("refresh", f, p.first_at)))
       .map(([f, p]) => [-Math.min(100, (p.rate || 0) * (now - p.first_at) / DAY_MS), f, p.first_at]).sort(cmp);
-    out = out.concat(due.slice(0, room - out.length).filter(([e]) => -e >= REFRESH_MIN).map(([e, f, at]) => ["refresh", f, at, round(-e), "due", 0.0]));
+    out = out.concat(due.slice(0, room - out.length).filter(([e]) => -e >= lv.refresh_min).map(([e, f, at]) => ["refresh", f, at, round(-e), "due", 0.0]));
   }
   const live = new Set(Object.keys(arms)), sent = {};
   const page = (x, a) => [a === "D" ? "details" : "page", x.at(-1), 0, round(x.at(-3), 8), a, round(x.at(-2), 8)];
@@ -272,7 +287,7 @@ export function plan(st, room, now, lv = LEVERS) {
 export function jobOf(st, kind, key, page, lv = LEVERS) {
   const j = { priority: PRIORITY, requester: REQUESTER };
   const item = () => ({ tralbum_type: key[0], tralbum_id: Number(key.slice(1)) });
-  if (kind === "list") return { ...j, endpoint: "collectors", params: item(), pages: 1 };
+  if (kind === "list") return { ...j, endpoint: "collectors", params: item(), pages: 1, ...(page ? { max_age_s: 86_400 } : {}) };   // read again: not the answer the queue holds
   if (kind === "details")                   // one already held, whatever its age, is reused without a call
     return { ...j, endpoint: "tralbum_details", params: { band_id: st.bands.get(key), ...item() }, max_age_s: 10 * 365 * 86_400 };
   if (kind === "own") return { ...j, endpoint: page ? "wishlist_items" : "collection_items", params: { fan_id: key }, pages: OWN_PAGES, max_age_s: 86_400 };   // a user's own lists, whole

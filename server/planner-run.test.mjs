@@ -182,3 +182,15 @@ test("syncUsers gives what the planner held to the listed fans it finds the firs
   syncUsers(st, io, false);
   assert.deepEqual([...st.users.get(8).items], []);
 });
+
+test("a state from before lists were read again takes their dates off the stored lists, once; a re-read still waiting at a start is not asked twice (029 AC-8)", async () => {
+  const DAY = 86_400_000; const first = T0 - 40 * DAY; const at = first + 5 * DAY; let walks = 0;
+  const st = seeded(); delete st.young; st.users = new Map([[7, { name: null, items: new Set(["a1"]) }]]);
+  const { d, io } = deps(); io.lists = function* () { walks++; yield { params: { tralbum_type: "a", tralbum_id: 1 }, fetched_at: at, body: { thumbs: [{ fan_id: 100, mod_date: new Date(first).toUTCString().slice(5) }] } }; };
+  await cycle(st, io, T0); await cycle(st, io, T0);
+  assert.equal(walks, 1);
+  assert.deepEqual(d.sent.map((x) => x.jobs.filter((j) => j.endpoint === "collectors").map((j) => [j.params.tralbum_id, j.max_age_s])), [[[1, 86_400]], []]);
+  const back = seeded(); back.young.set("a1", { first, at });
+  retake(back, [{ endpoint: "collectors", params: { tralbum_type: "a", tralbum_id: 1 } }]);
+  assert.ok(back.taken.has(tkey("list", "a1", at)));
+});

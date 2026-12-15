@@ -123,6 +123,7 @@ test("the operator's hands: jobs added and listed, one job read, the levers in t
   assert.deepEqual(c.policy(), { depth_max: 4, arms: { R1U: 2, R1O: 0, R2: 0, D: 0 } });
   assert.throws(() => c.setPolicy({ depth_max: 0 }), (e) => e.status === 400);
   assert.deepEqual(c.setPolicy({ user_share: 0.25 }).user_share, 0.25);
+  assert.deepEqual(c.setPolicy({ refresh_min: 2 }).refresh_min, 2); assert.throws(() => c.setPolicy({ refresh_min: 0 }), (e) => e.status === 400);   // at 0 every fan would be due
   // Whom the crawl works for (029 AC-6): a Bandcamp username or a fan id, at most 25, taken off by the same name.
   assert.deepEqual(c.users(), { users: [], read: [], unknown: [] });
   assert.deepEqual(c.setUser({ name: " Minim " }).users, [{ name: "minim" }]);

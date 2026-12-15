@@ -10,6 +10,9 @@ Tests are node's (`pnpm test:node`), written before the code; each new rule was 
 - [x] **6a · Deployed 2026-12-03 22:25 UTC** (the person's go). The first cycle's status: one user (the listed fan), 1,798 items, 57 unread buyer lists, 146,138 co-buyers read, none left; it queued the user's own two lists, 46 buyer lists and 49 refreshes. The planner at 1,556 MB, no restart, no trouble in 646 calls.
 - [ ] **6b · The first named user.** Then: the status names one user with the planner's items; `users.mjs add minim`; within two cycles the status shows minim's fan id, items, lists and co-buyers; the queue's picks carry parent `U<fan>` in `planner/log.csv`.
 - [ ] **7 · A week on.** Read the log: calls a user, the refresh's calls a day at the 7-day floor against the 14,000 bound, whether the depth sample is still wanted now that the round is over (the person's call).
+- [x] **8 · Re-reads sooner, and a young album's list again (2026-12-15, the person's go).** `server/planner.mjs` (`refresh_min` a lever, `SERVING` 3 days and 2 purchases, `noteList`, `LIST_AGAIN`), `server/planner-run.mjs` (a state from before takes the dates off the stored lists, once). Tests seen red first; 14 mutations on a copy, each caught; parity the same 1,101 lines. *(AC-7, AC-8)*
+- [ ] **8b · Deployed and read live.**
+- [ ] **8c · A week on.** The share of the last 7 and 14 days' purchases held, beside 30% and 49%; then the replay: the ranker on only what was known at a cutoff (each purchase's first answer has its time) against all of it.
 
 ## Not done
 

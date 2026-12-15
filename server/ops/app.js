@@ -219,7 +219,7 @@ function crawl(s, reload) {
   );
   const config = el("div", { class: "four config" },
     el("div", {}, el("h3", { text: "Configuration, the pace" }), pairs([["A call every", `${(r.intervalMs / 1000).toFixed(2)} s`], ["Fastest a hand can set", `${(r.floorMs / 1000).toFixed(2)} s`], ["Auto-adjust", r.auto === false ? "off" : "on"], ["Ceiling after a failure", r.ceilingMs ? `${(r.ceilingMs / 1000).toFixed(2)} s` : "none"], ["Storing since answer", c.dataset?.from ? n(c.dataset.from + 1) : "–"]])),
-    el("div", {}, el("h3", { text: "Configuration, the planner" }), Object.keys(lv).length ? pairs([lv.arms ? ["Arms' shares", Object.entries(lv.arms).map(([k, v]) => `${k} ${v}`).join(", ")] : null, ["Depth share", lv.depth_share ?? "–"], ["Depth, pages a fan", n(lv.depth_max)], ["Frontier floor", n(lv.frontier_min)], ["Refresh after, days", n(lv.refresh_days)], ["Jobs kept waiting", n(lv.queue)], ["Whole histories a day", n(lv.sample_day)]]) : empty("The planner has not reported its levers yet.")));
+    el("div", {}, el("h3", { text: "Configuration, the planner" }), Object.keys(lv).length ? pairs([lv.arms ? ["Arms' shares", Object.entries(lv.arms).map(([k, v]) => `${k} ${v}`).join(", ")] : null, ["Depth share", lv.depth_share ?? "–"], ["Depth, pages a fan", n(lv.depth_max)], ["Frontier floor", n(lv.frontier_min)], ["Refresh after, days", n(lv.refresh_days)], ["Refresh at, purchases missed", n(lv.refresh_min)], ["Jobs kept waiting", n(lv.queue)], ["Whole histories a day", n(lv.sample_day)]]) : empty("The planner has not reported its levers yet.")));
   return [el("div", { class: "split" }, left, right), config];
 }
 

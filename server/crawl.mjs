@@ -20,7 +20,7 @@ const ENDPOINT_COUNT_MS = 10 * MIN;
 const PLANNER_ENV = ["PATH", "DATA_DIR", "BANDPASS_R2_ENDPOINT", "BANDPASS_R2_ID", "BANDPASS_R2_PASS", "BANDPASS_R2_WORK"];
 
 // The planner's levers (server/planner.mjs LEVERS), set from the operator's page, read by the planner each cycle.
-const LEVER_RANGE = { depth_share: [0, 1], depth_max: [1, 10_000], frontier_min: [0, 1_000_000], refresh_days: [0, 3_650], queue: [60, 20_000], sample_day: [0, 100_000], user_share: [0, 1] };
+const LEVER_RANGE = { depth_share: [0, 1], depth_max: [1, 10_000], frontier_min: [0, 1_000_000], refresh_days: [0, 3_650], refresh_min: [1, 100], queue: [60, 20_000], sample_day: [0, 100_000], user_share: [0, 1] };
 const MAX_USERS = 25;      // with the listed fans, as many as the daily read takes (listed.mjs)
 const ARM_NAMES = ["R1U", "R1O", "R2", "D"];
 // What a job is, for the mix: a buyer list, a fan's first page, or a deeper page of a fan already read.

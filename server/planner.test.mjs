@@ -6,7 +6,7 @@
 // Python's expected values (hv, round) were printed by python3 3.14 on 2026-12-02 and pasted.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { empty, ring1Of, ingestPage, rateOf, unask, ingest, plan, jobOf, userPicks, ownItem, hv, round, tkey, LEVERS, SERVING, DETAILS_MIN, DEPTH_SHARE, DAY_MS, PRIORITY, REQUESTER } from "./planner.mjs";
+import { empty, ring1Of, ingestPage, rateOf, unask, ingest, plan, jobOf, userPicks, ownItem, noteList, hv, round, tkey, LEVERS, SERVING, DETAILS_MIN, DEPTH_SHARE, DAY_MS, PRIORITY, REQUESTER } from "./planner.mjs";
 
 const T13 = 10 ** 13;
 const pg = (pages, token, more, first_at, rate) => ({ pages, token, more, first_at, deep_tokens: new Set(), ...(rate == null ? {} : { rate }) });
@@ -256,11 +256,14 @@ test("the users have half of a cycle before the refreshes, and what room is left
   st.bands = new Map();
   assert.deepEqual(count(plan(st, 40, now, SERVING).map((o) => (o[4][0] === "U" ? "U" : o[0]))), { U: 23, refresh: 4 });   // the list and all 22 fans
   assert.deepEqual(plan(st, 40, now, { ...SERVING, user_share: 0 }).map((o) => o[0]), Array(4).fill("refresh"));
-  // What the server runs by default: no old depth, no list to refill a frontier, a first page read again after a week.
-  assert.deepEqual([SERVING.depth_share, SERVING.frontier_min, SERVING.refresh_days, SERVING.arms.R1U, SERVING.arms.R1O], [0, 0, 7, 0, 0]);
-  const wk = empty(); wk.paged = new Map([[1, pg(1, "t", false, 0, 1.0)], [2, pg(1, "t", true, 0)]]);
-  assert.deepEqual(plan(wk, 5, 8 * DAY_MS, SERVING).map((o) => o.slice(0, 2)), [["refresh", 1]]);
-  assert.deepEqual(plan(wk, 5, 6 * DAY_MS, SERVING), []);
+  // What the server runs by default: no old depth, no list to refill a frontier, a first page read again after three days
+  // once it is expected to miss two purchases (2026-12-15); run.py's own rule, four after a month, stays for the parity check.
+  assert.deepEqual([SERVING.depth_share, SERVING.frontier_min, SERVING.refresh_days, SERVING.refresh_min, SERVING.arms.R1U, SERVING.arms.R1O], [0, 0, 3, 2, 0, 0]);
+  assert.deepEqual([LEVERS.refresh_days, LEVERS.refresh_min], [30, 4]);
+  const wk = empty(); wk.paged = new Map([[1, pg(1, "t", false, 0, 1.0)], [2, pg(1, "t", true, 0)], [3, pg(1, "t", false, 0, 0.5)], [4, pg(1, "t", false, 0, 0.4)]]);
+  assert.deepEqual(plan(wk, 5, 4 * DAY_MS, SERVING).map((o) => o.slice(0, 2)), [["refresh", 1], ["refresh", 3]]);   // 4 expected, then 2; 1.6 waits
+  assert.deepEqual(plan(wk, 5, 3 * DAY_MS, SERVING), []);                                                            // not inside three days, whatever is expected
+  assert.deepEqual(plan(wk, 5, 4 * DAY_MS, { ...SERVING, refresh_min: 4 }).map((o) => o[1]), [1]);                   // the lever is the way back
 });
 
 test("a user's page adds its items to that user alone; a buyer list that failed is asked again, one that is gone is not (029 AC-2)", () => {
@@ -275,4 +278,47 @@ test("a user's page adds its items to that user alone; a buyer list that failed 
   unask(st, new Set(["a9"]), true);
   assert.deepEqual([...st.taken].sort(), [tkey("list", "a9", 0), tkey("list", "t2", 0)].sort());
   assert.ok(st.listed.has("t2"));
+});
+
+test("a user's album whose buyer list was read while it was young is read again at 30 and at 90 days, once each (029 AC-8)", () => {
+  const day = (d) => d * DAY_MS, gmtAt = (ms) => new Date(ms).toUTCString().slice(5);
+  const list = (id, n, at, sold, o = {}) => ({ id, endpoint: "collectors", params: { tralbum_type: "a", tralbum_id: n, ...(o.token ? { token: o.token } : {}) }, fetched_at: at, outcome: o.outcome ?? "ok",
+    body: o.outcome ? null : { [o.token ? "results" : "thumbs"]: sold.map((ms, i) => ({ fan_id: 1_000 * n + i, mod_date: gmtAt(ms) })) } });
+  const st = empty(); st.users = new Map([[7, { name: null, items: new Set(["a1", "a2", "a3", "a4"]) }]]);
+  for (const p of [0, 1]) st.taken.add(tkey("own", 7, p));
+  ingest(st, list(1, 1, day(105), [day(104), day(100)]));                  // first sold on day 100, read at 5 days old
+  ingest(st, list(2, 2, day(105), [day(104), day(5)]));                    // 100 days old when read: never again
+  ingest(st, list(3, 3, day(105), []));                                    // nobody on it: its age runs from this read
+  ingest(st, list(4, 5, day(105), [day(100)]));                            // nobody's item
+  ingest(st, list(5, 4, day(105), [day(104)])); ingest(st, list(6, 4, day(106), [], { outcome: "client" }));   // gone
+  for (const f of [1_000, 1_001, 2_000, 2_001, 5_000, 4_000]) st.paged.set(f, pg(1, "t", false, T13));
+  const due = (d) => userPicks(st, 50, day(d)).picks.map((o) => o.slice(0, 3));
+  assert.deepEqual(due(129), []);
+  assert.deepEqual(due(130), [["list", "a1", day(105)]]);
+  assert.deepEqual(due(135), [["list", "a1", day(105)], ["list", "a3", day(105)]].sort((a, b) => hv("list", a[1]) - hv("list", b[1])));
+  assert.equal(userPicks(st, 0, day(135)).users[0].lists, 2);
+  // A call is made for it: the queue would otherwise answer with a list it read up to a week ago.
+  const j = { priority: PRIORITY, requester: REQUESTER, endpoint: "collectors", params: { tralbum_type: "a", tralbum_id: 1 }, pages: 1 };
+  assert.deepEqual(jobOf(st, "list", "a1", day(105)), { ...j, max_age_s: 86_400 }); assert.deepEqual(jobOf(st, "list", "a1", 0), j);
+  // Asked once. One that failed is asked again the next day; one still waiting is not.
+  st.taken.add(tkey("list", "a1", day(105))); assert.deepEqual(due(130), []);
+  unask(st, new Set(["a1"]), true); assert.deepEqual(due(130), []);
+  unask(st, new Set(), true); assert.deepEqual(due(130), [["list", "a1", day(105)]]);
+  // Answered: its new buyers are the user's co-buyers, and it waits for day 90; then no more.
+  st.taken.add(tkey("list", "a1", day(105)));
+  ingest(st, list(7, 1, day(131), [day(130), day(129), day(128)]));        // the newest three: the first sale stays day 100
+  unask(st, new Set(), true);
+  assert.deepEqual(due(131), [["page", 1_002, 0]]); st.paged.set(1_002, pg(1, "t", false, T13)); st.taken.add(tkey("list", "a3", day(105)));
+  ingest(st, list(8, 1, day(140), [day(90)], { token: "l0" }));            // a later page of a list is not a read of it
+  assert.deepEqual(due(189), []);
+  assert.deepEqual(due(190), [["list", "a1", day(131)]]);
+  ingest(st, list(9, 1, day(191), [day(190)]));
+  assert.ok(!st.young.has("a1")); assert.deepEqual(due(900).filter((o) => o[1] === "a1"), []);
+});
+
+test("a list nobody is on keeps its first read as its age, so it is read twice more and not for ever (029 AC-8)", () => {
+  const st = empty(); const body = { thumbs: [] };
+  noteList(st, "a1", 0, body); noteList(st, "a1", 30 * DAY_MS, body);
+  assert.deepEqual(st.young.get("a1"), { first: 0, at: 30 * DAY_MS });
+  noteList(st, "a1", 90 * DAY_MS, body); assert.equal(st.young.has("a1"), false);
 });
