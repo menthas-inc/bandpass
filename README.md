@@ -6,6 +6,14 @@ Bandpass comes as a Chrome extension that sits on top of bandcamp.com, an Androi
 
 The extension shipped to the Chrome Web Store in September 2026 and has been built one spec at a time since then.
 
+<p align="center">
+  <img src="docs/screenshots/android-radio.webp" width="24%" alt="Radio: three new ones to try, then every kind">
+  <img src="docs/screenshots/android-genre.webp" width="24%" alt="One kind, Jazz &amp; soul, with its subgroups as chips and the playing radio marked">
+  <img src="docs/screenshots/android-open-radio.webp" width="24%" alt="An open radio, UK jazz new wave, and its albums">
+  <img src="docs/screenshots/android-player.webp" width="24%" alt="The player">
+</p>
+<p align="center"><sub>Radio on Android, with no login: the front page, a genre, an open radio and the player. Every radio is a community the purchase graph found, and its cover is drawn by the app.</sub></p>
+
 > Bandpass is an independent project. It is not made, endorsed or supported by Bandcamp.
 
 ## The recommendation research
