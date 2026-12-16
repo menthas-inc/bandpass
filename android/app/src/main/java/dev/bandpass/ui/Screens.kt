@@ -116,6 +116,8 @@ data class HomeState(
     val fans: FansCard? = null,
     /** Spec 032 AC-1: Radio opens while the phone is connected to the server. */
     val radio: Boolean = false,
+    /** Spec 034 AC-8: a radio is on the player. */
+    val radioOn: Boolean = false,
 )
 
 /** Spec 030 AC-6: how many fans to follow are left, or why there are none. */
@@ -166,7 +168,7 @@ fun HomeScreen(
         item {
             Row(pad.padding(top = 8.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 s.fans?.let { f -> ListTile("Fans to follow", "Fans to follow, ${f.line}", listOf(f.line), f.covers, null, onFans, {}, Modifier.weight(1f)) } ?: Spacer(Modifier.weight(1f))
-                RadioTile(Modifier.weight(1f), s.radio, onRadio)
+                RadioTile(Modifier.weight(1f), s.radio, s.radio && s.radioOn, onRadio)
             }
         }
         item {
@@ -266,19 +268,22 @@ private fun ListTile(name: String, spoken: String, lines: List<String>, covers: 
  * contour map in the accent so it is not bare beside the covers (the person, 2026-12-07); graphite while not connected.
  */
 @Composable
-private fun RadioTile(modifier: Modifier, live: Boolean, onClick: () -> Unit) {
+private fun RadioTile(modifier: Modifier, live: Boolean, on: Boolean, onClick: () -> Unit) {
     // Spec 032 AC-1: connected, it opens Radio; not connected, it says so and has nothing to press.
     val line = if (live) "play a radio" else "not connected"
     val tint = if (live) Tide.accent else Tide.textDisabled
     val ink = if (live) Tide.accent else Tide.mapLines[2]
     Column(modifier.fillMaxHeight().clip(rad("row")).background(Tide.surface1)
         .then(if (live) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
-        .semantics(mergeDescendants = true) { contentDescription = "Radio, $line" }.padding(12.dp)) {
+        .semantics(mergeDescendants = true) { contentDescription = "Radio, $line"; if (on) stateDescription = "Playing" }.padding(12.dp)) {
         Box(Modifier.fillMaxWidth().aspectRatio(1.56f / 1.18f).clip(rad("artSmall")).background(Tide.mapBase).contourMap(ink),
             contentAlignment = Alignment.Center) {
             Icon(painterResource(R.drawable.ic_radio), null, tint = tint, modifier = Modifier.size(87.dp))
         }
-        Text("Radio", style = t("rowTitle"), color = if (live) Tide.text else Tide.textMuted, modifier = Modifier.padding(top = 8.dp))
+        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Radio", style = t("rowTitle"), color = if (live) Tide.text else Tide.textMuted)
+            if (on) Wave(Modifier.padding(start = 10.dp))
+        }
         Text(line.replaceFirstChar { it.uppercase() }, style = t("count"), color = if (live) Tide.textMuted else Tide.textDisabled)
     }
 }

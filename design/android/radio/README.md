@@ -11,3 +11,6 @@ and 216 moved, and small subgroups folded. The file is the truth; the script is 
 **When the atlas is rebuilt** (about February 2027) ids are given again, so a radio whose name is not the one it was
 sorted under is sent without a kind and the phone puts it in Experimental. Sort the new names then: run the script, read
 every row, write the file. Any change to the file changes the index's tag, so phones take it on their next open.
+
+Before building it, read what people said does not belong: `node server/admin.mjs misfits` in the server's container, one
+JSON line each (fan, radio id and name, track, time, reason). A row speaks of the radio by the name it had, not its id.

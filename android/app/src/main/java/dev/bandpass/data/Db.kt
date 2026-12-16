@@ -130,6 +130,10 @@ data class Listen(
 @Entity(tableName = "action_queue", primaryKeys = ["key", "kind", "at"])
 data class QueuedAction(val key: String, val kind: String, val at: Long)
 
+/** v14 (034 AC-7): a track that does not belong in the radio it played from, kept until the server took it. [name]: the radio's, as it was; [reason]: the person's words, if any. */
+@Entity(tableName = "misfit_queue", primaryKeys = ["scene", "key", "track", "at"])
+data class QueuedMisfit(val scene: Long, val name: String, val key: String, val track: Long, val at: Long, val reason: String? = null)
+
 @Entity(tableName = "plays")
 data class Plays(@PrimaryKey val trackId: Long, val count: Int)
 
@@ -253,6 +257,9 @@ interface PlayDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun queueAction(row: QueuedAction)
     @Query("SELECT * FROM action_queue ORDER BY at") suspend fun actions(): List<QueuedAction>
     @androidx.room.Delete suspend fun dropActions(rows: List<QueuedAction>)
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun queueMisfit(row: QueuedMisfit)
+    @Query("SELECT * FROM misfit_queue ORDER BY at") suspend fun misfits(): List<QueuedMisfit>
+    @androidx.room.Delete suspend fun dropMisfits(rows: List<QueuedMisfit>)
     @Query("SELECT * FROM queue WHERE id = 0") suspend fun queue(): QueueRow?
     @Upsert suspend fun putQueue(row: QueueRow)
 }
@@ -398,11 +405,11 @@ class ReadListsAgain : androidx.room.migration.AutoMigrationSpec {
     entities = [
         FeedItem::class, FeedStory::class, FeedRun::class, ReleaseRow::class, BuyersRow::class, Heard::class, Plays::class, QueueRow::class, Mine::class, PacingRow::class,
         Fan::class, CollectionRow::class, CollectionRead::class, FollowedBandRow::class, BandRow::class,
-        Playlist::class, PlaylistTrack::class, Listen::class, RecRow::class, Negative::class, QueuedAction::class, LikeLink::class, ScenePlay::class,
+        Playlist::class, PlaylistTrack::class, Listen::class, RecRow::class, Negative::class, QueuedAction::class, LikeLink::class, ScenePlay::class, QueuedMisfit::class,
     ],
     version = Db.VERSION,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4, spec = ReadListsAgain::class), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9), AutoMigration(from = 9, to = 10, spec = ReadAllListsAgain::class), AutoMigration(from = 10, to = 11), AutoMigration(from = 11, to = 12), AutoMigration(from = 12, to = 13)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4, spec = ReadListsAgain::class), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9), AutoMigration(from = 9, to = 10, spec = ReadAllListsAgain::class), AutoMigration(from = 10, to = 11), AutoMigration(from = 11, to = 12), AutoMigration(from = 12, to = 13), AutoMigration(from = 13, to = 14)],
 )
 abstract class Db : RoomDatabase() {
     abstract fun feed(): FeedDao
@@ -419,7 +426,7 @@ abstract class Db : RoomDatabase() {
     abstract fun scenePlays(): ScenePlayDao
 
     companion object {
-        const val VERSION = 13
+        const val VERSION = 14
         @Volatile private var instance: Db? = null
         fun get(context: Context): Db = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, Db::class.java, "bandpass.db").build().also { instance = it }

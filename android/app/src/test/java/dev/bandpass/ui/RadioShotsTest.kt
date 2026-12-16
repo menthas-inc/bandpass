@@ -105,14 +105,14 @@ class RadioShotsTest {
     /** 034: the whole landing in one tall picture, then each page of the tree. */
     @Test @Config(qualifiers = "w411dp-h1650dp-xxhdpi") fun radioPage() { ready()
         val idx = index(); val mine = mine(idx); val p = page(idx, mine)
-        shootCovers("2-radio") { RadioScreen(RadioState("", emptyList(), null, failed = false, enabled = true, air = OnAir(playing = mine[0].id), page = p), press, {}, {}, {}) }
+        shootCovers("2-radio") { RadioScreen(RadioState("", emptyList(), null, failed = false, enabled = true, air = OnAir.of(null, mine[0].id, idx, mine), page = p), press, {}, {}, {}) }
     }
     @Test @Config(qualifiers = "w411dp-h1180dp-xxhdpi") fun radioTree() { ready()
         val idx = index(); val mine = mine(idx)
         shootCovers("2-your-radios") { YourRadiosScreen(Scenes.search(idx, mine, ""), OnAir(playing = mine[1].id), press) {} }
         val house = dev.bandpass.feed.Kinds.ALL.first()
-        shootCovers("2-house") { KindScreen(house, idx, mine, OnAir(), press, {}, {}) }
-        shootCovers("2-dance") { GroupScreen("Dance", idx, mine, OnAir(), press, {}, {}) }
+        shootCovers("2-house") { KindScreen(house, idx, mine, OnAir.of(null, mine.first { m -> idx.any { it.id == m.id && it.place.kind == house } }.id, idx, mine), press, {}, {}) }
+        shootCovers("2-dance") { GroupScreen("Dance", idx, mine, OnAir.of(null, mine[0].id, idx, mine), press, {}, {}) }
     }
 
     @Test fun radioSearch() { ready()

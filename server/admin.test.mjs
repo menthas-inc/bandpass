@@ -62,3 +62,9 @@ test("back <kind> puts the one before in service, from the server's own disk", a
   // Spec 025: the vectors are a kind like the others.
   assert.equal(await run(["back", "vectors"], { archive, state, dataDir: d, out: (l) => said.push(l) }), 2); assert.match(said.at(-1), /nothing before what serves vectors/);
 });
+
+test("misfits prints every one as a line of JSON, a reason's own line breaks inside it", async () => {
+  const w = world(), lines = []; w.state.addFan("a", 1); w.state.misfitsAdd(1, [[4, "UK bass", "a10", 7, 5, "two\nlines"]]);
+  assert.equal(await run(["misfits"], { ...w, out: (l) => lines.push(l) }), 0);
+  assert.deepEqual(lines, ['{"fan":"a","scene":4,"name":"UK bass","key":"a10","track":7,"at":5,"reason":"two\\nlines"}']);
+});

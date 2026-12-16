@@ -17,7 +17,12 @@ data class TrackRef(
     val queued: Boolean = false,
     /** Spec 021: the list this play was started from, as its short code ([Origins]); empty for every other play. */
     val origin: String = "",
+    /** Spec 034 AC-7: the radio this track plays from, by the atlas's id (they start at 0; -1 for none) and its name then: a rebuilt atlas gives the id to another. */
+    val scene: Long = -1, val sceneName: String = "",
 ) {
+    /** The radio that is playing while this track does: one added to the queue by hand only passes through. */
+    val radio: Long? get() = scene.takeIf { it >= 0 && !queued }
+
     /** The media item's URI; the resolver turns it into a stream at load time. */
     val uri get() = "bandpass://track/$bandId/$type/$tralbumId/$trackId"
     val releaseKey get() = "$type$tralbumId"

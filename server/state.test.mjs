@@ -219,6 +219,24 @@ test("wishlist and cart adds are kept once each, per device, and leave with the 
   assert.equal(s.deleteFan(1).actions, 3);
 });
 
+test("034 AC-7: what does not belong in a radio is kept once a radio and track, with the last reason given, and leaves with the fan", () => {
+  const s = fresh(() => 1_800_000_000_000); s.addFan("a", 1); s.addFan("b", 2);
+  assert.deepEqual(s.misfitsAdd(1, [[0, "UK bass", "a10", 7, 5, null], [3, "Dub techno", "a10", 7, 6, "a house track"]]), { stored: 2 });
+  assert.deepEqual(s.misfitsAdd(1, [[0, "UK bass", "a10", 7, 5, null]]), { stored: 0 });          // sent again
+  assert.deepEqual(s.misfitsAdd(1, [[0, "UK bass", "a10", 7, 9, "trance"]]), { stored: 0 });      // said again, now with a reason
+  assert.deepEqual(s.misfitsAdd(1, [[0, "UK bass", "a10", 7, 5, null]]), { stored: 0 });          // the first one late: it takes nothing away
+  s.misfitsAdd(2, [[0, "UK bass", "t11", 11, 8, null]]);
+  assert.deepEqual(s.misfits(), [
+    { fan: "a", scene: 3, name: "Dub techno", key: "a10", track: 7, at: 6, reason: "a house track" },
+    { fan: "b", scene: 0, name: "UK bass", key: "t11", track: 11, at: 8, reason: null },
+    { fan: "a", scene: 0, name: "UK bass", key: "a10", track: 7, at: 9, reason: "trance" }]);
+  for (const bad of [[-1, "x", "a1", 1, 5, null], [1, "", "a1", 1, 5, null], [1, "x".repeat(201), "a1", 1, 5, null], [1, "x", "b1", 1, 5, null], [1, "x", "a1", 1.5, 5, null], [1, "x", "a1", 1, 0, null],
+    [1, "x", "a1", 1, 1_900_000_000_000, null], [1, "x", "a1", 1, 5, ""], [1, "x", "a1", 1, 5, "y".repeat(301)], [1, "x", "a1", 1, 5, 4], [1, "x", "a1", 1, 5]])
+    assert.throws(() => s.misfitsAdd(1, [bad]), (e) => e.status === 400, JSON.stringify(bad).slice(0, 60));
+  assert.throws(() => s.misfitsAdd(1, "rows"), (e) => e.status === 400);
+  assert.equal(s.deleteFan(1).misfits, 2); assert.equal(s.misfits().length, 1);
+});
+
 const list = (id, o = {}) => ({ id, name: `List ${id}`, createdAt: 100, lastAddedAt: 100, rank: null, deleted: false, ...o });
 const track = (playlistId, trackId, o = {}) => ({ playlistId, trackId, bandId: 9, type: "t", tralbumId: trackId, title: `Song ${trackId}`, artist: "Artist", album: "Album", artId: 55, position: trackId, addedAt: 100, removed: false, ...o });
 
@@ -270,7 +288,7 @@ test("playlists: one fan's are never another's, and a bad body is refused whole"
 test("delete-fan removes the fan's hidden list, listens and playlists too", () => {
   const s = fresh(); s.addFan("a", 1);
   s.negativesSync(1, { add: [["item", "a10"]], remove: [] }); s.listensAdd(1, [["a10", 5, 1, "ended", null]]); s.playlistsSync(1, { since: 0, playlists: [list("p1")], tracks: [track("p1", 1)] });
-  assert.deepEqual(s.deleteFan(1), { heard: 0, negatives: 1, listens: 1, actions: 0, playlists: 1, tracks: 1 });
+  assert.deepEqual(s.deleteFan(1), { heard: 0, negatives: 1, listens: 1, actions: 0, misfits: 0, playlists: 1, tracks: 1 });
 });
 
 test("the ceilings count what is kept, not what was removed, so removing makes room again", () => {
@@ -299,6 +317,7 @@ test("the phone's bodies (tests/fixtures/phone-wire.json) are taken, and the ans
   const s = fresh(() => 1_800_000_000_000); s.addFan("a", 1);
   s.playlistsSync(1, fx.playlists.body);
   assert.deepEqual(s.playlistsSync(1, { since: 0, playlists: [], tracks: [] }), fx.playlists.answer);
+  assert.deepEqual(s.misfitsAdd(1, fx.misfits.body.rows), { stored: fx.misfits.body.rows.length });
   assert.deepEqual(s.listensAdd(1, fx.listens.body.rows), { stored: fx.listens.body.rows.length });
 });
 

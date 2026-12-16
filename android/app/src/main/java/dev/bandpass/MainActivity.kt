@@ -265,8 +265,6 @@ internal object SceneHold {
     val list = MutableStateFlow<SceneRadio?>(null)
     val listFailed = MutableStateFlow(false)
     var wanted = -1L
-    /** The scene Play last started. */
-    var playing = -1L
     val selection = MutableStateFlow(RecSelection())
 }
 
@@ -554,12 +552,12 @@ private fun App() {
 
     // An album's tracks go next, behind earlier adds; with nothing queued they start.
     // [origin]: the list the row is on, when its plays are logged with one (021: For you).
-    fun addToQueue(type: String, id: Long, bandId: Long, title: String, origin: String = "") { scope.launch {
+    fun addToQueue(type: String, id: Long, bandId: Long, title: String, origin: String = "", radio: Pair<Long, String> = -1L to "") { scope.launch {
         val key = "$type$id"
         val notice = launch { snackbar.brief("Adding to the queue…") }
         val got = Tracks.read(db, Bandpass.press(context), type, id, bandId)
         notice.cancel()
-        val refs = (got as? Got.Ok)?.value?.let { refsOf(it, bandId) }.orEmpty().map { it.copy(queued = true, origin = origin) }
+        val refs = (got as? Got.Ok)?.value?.let { refsOf(it, bandId) }.orEmpty().map { it.copy(queued = true, origin = origin, scene = radio.first, sceneName = radio.second) }
         val c = controller
         if (refs.isEmpty() || c == null) { snackbar.brief(failedLine((got as? Got.Fail)?.failure, "Couldn't add this to the queue")); return@launch }
         if (c.mediaItemCount == 0) { play(refs, title, key); return@launch }
@@ -715,8 +713,16 @@ private fun App() {
     }
     /** A play of a scene's: it is the scene on the player, and it counts (034 AC-1), unless the press only pauses what plays. */
     fun startScene(id: Long, name: String, rows: List<RecRow>, key: String) {
-        if (controller != null && Scenes.starts(key, player?.ref?.releaseKey, starting != null)) { SceneHold.playing = id; scope.launch { db.scenePlays().count(id, System.currentTimeMillis()) } }
-        play(recRefs(rows, Origins.SCENE), "Playing from $name", key)
+        if (controller != null && Scenes.starts(key, player?.ref?.releaseKey, starting != null)) scope.launch { db.scenePlays().count(id, System.currentTimeMillis()) }
+        play(recRefs(rows, Origins.SCENE).map { it.copy(scene = id, sceneName = name) }, "Playing from $name", key)
+    }
+    /** The track Doesn't belong was pressed on: another may be playing by the time its reason is written. */
+    var misfitOf by remember { mutableStateOf<TrackRef?>(null) }
+    /** 034 AC-7: [ref] does not belong in the radio it plays from: kept here until the server took it, for the atlas's next build. */
+    fun misfit(ref: TrackRef, why: String?) = scope.launch {
+        db.play().queueMisfit(dev.bandpass.data.QueuedMisfit(ref.scene, ref.sceneName, ref.releaseKey, ref.trackId, System.currentTimeMillis(), why))
+        launch { snackbar.brief("Noted: not ${ref.sceneName}") }
+        Bandpass.syncNow(context)
     }
     /** AC-6: Play on a scene: its rows shuffled; owned stay, played after the rest. The ring is the last press's alone. [shown]: the rows its open list draws, played as filtered. */
     fun playScene(h: SceneHit, shown: List<RecRow>? = null) {
@@ -740,8 +746,9 @@ private fun App() {
             if (away && snackbar.brief(Net.away(Scenes.AWAY), "Retry") == SnackbarResult.ActionPerformed) playScene(h, shown)
         }
     }
-    /** 034: the radio on the player (Play started it and the player is still on a scene's play), and what a press on one does. */
-    val onAir = dev.bandpass.ui.OnAir(startingScene, SceneHold.playing.takeIf { player?.ref?.origin == Origins.SCENE })
+    /** 034: the radio the track on the player came from, kept with the queue, and what a press on one does. */
+    val airing = player?.ref?.radio
+    val onAir = remember(startingScene, airing, sceneIndex, myScenes) { dev.bandpass.ui.OnAir.of(startingScene, airing, sceneIndex?.scenes.orEmpty(), myScenes.orEmpty()) }
     val radioPress = dev.bandpass.ui.RadioPress(open = { h -> nav.navigate("scene/${h.id}") }, play = { h -> if (onAir.playing == h.id) controller?.run { if (isPlaying) pause() else play() } else playScene(h) })
     val app = context.applicationContext
     /** A thin seed's buyers (AC-24): the list the phone already holds, else its first page, one call at the press pace; never kept. */
@@ -912,7 +919,7 @@ private fun App() {
                             fansLeft.isEmpty() -> "All gone through"
                             else -> "${fansLeft.size} to go"
                         }, fansLeft.filter { it.imageId > 0 }.take(3).map { dev.bandpass.ui.imageUrl(it.imageId, 9) }),
-                        radio = connected != null),
+                        radio = connected != null, radioOn = onAir.playing != null),
                     onFans = { nav.navigate("fans") },
                     // Opened from here Radio starts over: its own page, and three others to discover (034 AC-2).
                     onRadio = { SceneHold.query.value = ""; SceneHold.discover.value = emptyList(); SceneHold.plays.value = null; nav.navigate("radio") },
@@ -1193,7 +1200,7 @@ private fun App() {
                     onSelect = { f -> SceneHold.selection.value = f(sceneSelection) },
                     onOpen = { r -> nav.navigate("album/${r.type}/${r.itemId}/${r.bandId}?track=${r.trackId}") },
                     onPlay = { r -> startScene(id, name, view.rows.map { it.row }.dropWhile { it.key != r.key }, r.key) },
-                    onQueue = { r -> addToQueue(r.type, r.itemId, r.bandId, r.title, Origins.SCENE) },
+                    onQueue = { r -> addToQueue(r.type, r.itemId, r.bandId, r.title, Origins.SCENE, id to name) },
                     head = { focus -> dev.bandpass.ui.RadioHead(hit, onAir, focus, onKind = { nav.navigate("radio/kind/${Kinds.ALL.indexOf(hit.place.kind)}?sub=${android.net.Uri.encode(hit.place.sub)}") }) {
                         if (onAir.playing == id) radioPress.play(hit) else playScene(hit, list?.let { view.rows.map { e -> e.row } })
                     } },
@@ -1626,6 +1633,7 @@ private fun App() {
                     onSlot = { i -> allPlaylists.getOrNull(i)?.let { togglePlaylist(it, listOf(player.ref)) } },
                     onMorePlaylists = { adding = player.ref.title to listOf(player.ref) },
                     onLike = likeThis?.let { ask -> { ask(LikeSeed.release(player.ref.type, player.ref.tralbumId, player.ref.albumId, player.ref.title, player.ref.artist, player.ref.album)) } },
+                    onMisfit = { misfitOf = player.ref },
                     back = back, onTracks = { turnedOn = player.ref; if (back?.release == null) turns++ },
                     onPreviousAlbum = { albumStep(-1) }, onNextAlbum = { albumStep(1) },
                     // As the album page's track row plays (onPlayTrack there).
@@ -1644,6 +1652,7 @@ private fun App() {
                     onClose = { queueOpen = false })
             }
         }
+        misfitOf?.let { ref -> dev.bandpass.ui.MisfitDialog(ref, { why -> misfitOf = null; misfit(ref, why) }) { misfitOf = null } }
         adding?.let { (what, refs) ->
             val holding by remember(refs) { playlists.holding(refs.map { it.trackId }) }.collectAsState(emptyMap())
             PlaylistSheet(what, allPlaylists, holding, refs.size, onToggle = { togglePlaylist(it, refs) }, onCreate = { createPlaylist(it, refs) }, onDismiss = { adding = null }, snackbar = snackbar)

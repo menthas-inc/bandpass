@@ -196,10 +196,10 @@ private fun RangeSegment(chosen: Range, modifier: Modifier = Modifier, onPick: (
     }
 }
 
-/** A filter chip with what it alone keeps; filled when on. */
+/** A filter chip with what it alone keeps; filled when on. [playing]: what plays is among them (034 AC-8). */
 @Composable
-internal fun Chip(name: String, count: Int, on: Boolean, onClick: () -> Unit) {
-    Row(Modifier.defaultMinSize(minHeight = sz("minTouch")).clickable(role = Role.Switch, onClick = onClick).semantics { selected = on; stateDescription = if (on) "On" else "Off" },
+internal fun Chip(name: String, count: Int, on: Boolean, playing: Boolean = false, onClick: () -> Unit) {
+    Row(Modifier.defaultMinSize(minHeight = sz("minTouch")).clickable(role = Role.Switch, onClick = onClick).semantics { selected = on; stateDescription = (if (on) "On" else "Off") + if (playing) ", playing" else "" },
         verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.defaultMinSize(minHeight = sz("chipVisual")).clip(rad("chip")).background(if (on) Tide.text else Tide.surface1)
             .then(if (on) Modifier else Modifier.border(1.dp, Tide.outline, rad("chip"))).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -208,6 +208,7 @@ internal fun Chip(name: String, count: Int, on: Boolean, onClick: () -> Unit) {
                 append(name)
                 withStyle(SpanStyle(fontFamily = Tide.numericFamily, fontSize = t("count").fontSize, color = if (on) Tide.baseMid else Tide.textMuted)) { append(" $count") }
             }, style = t("chip"), color = if (on) Tide.baseMid else Tide.text)
+            if (playing) Wave(Modifier.padding(start = 8.dp), if (on) Tide.baseMid else Tide.accent)
         }
     }
 }

@@ -1,5 +1,7 @@
 package dev.bandpass.ui
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -140,6 +142,38 @@ class RadioScreenTest {
         val many = List(8) { i -> e(20L + i, "Radio $i", "A long subgroup name $i", 9) } + e(40, "Last radio", "Zydeco house", 1)
         compose.setContent { KindScreen(house, many, emptyList(), OnAir(), press, onBack = {}, onGroup = {}, first = "Zydeco house") }
         compose.onNodeWithText("Zydeco house 1").assertIsDisplayed()
+    }
+
+    private val playing = androidx.compose.ui.test.SemanticsMatcher("says it is playing") { "playing" in it.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.StateDescription) { null }.orEmpty().lowercase() }
+
+    /** 034 AC-8: every level over the radio on the player shows it, and no other does. */
+    @Test fun thePlayingRadioShowsOnEveryLevelOverIt() {
+        val air = OnAir.of(null, 5, index, mine)
+        assertEquals(OnAir(null, 5, Place(house, "Lo-fi & leftfield"), own = false), air)
+        var page by androidx.compose.runtime.mutableStateOf(0)
+        compose.setContent { when (page) {
+            0 -> RadioScreen(RadioState("", emptyList(), null, failed = false, enabled = true, air = air, page = RadioPage(hits.take(1), groups = Kinds.GROUPS.map { it to Kinds.rows(index, mine, it) })), press, {}, {}, {})
+            1 -> GroupScreen("Dance", index, mine, OnAir.of(null, 5, index, mine), press, onBack = {}, onKind = {})
+            else -> KindScreen(house, index, mine, air, press, onBack = {}, onGroup = {})
+        } }
+        compose.onNode(hasContentDescription("All 5 in Dance") and playing).assertExists()
+        compose.onNode(hasText("House") and playing).assertExists()
+        assertEquals(2, compose.onAllNodes(playing).fetchSemanticsNodes().size)
+        page = 1
+        compose.onNode(hasContentDescription("All 5 in House") and playing).assertExists()
+        page = 2
+        compose.onNode(hasText("Lo-fi & leftfield 1") and playing).assertExists()
+        compose.onNode(hasContentDescription("All 1 in Lo-fi & leftfield") and playing).assertExists()
+        assertEquals(0, compose.onAllNodes(hasText("Deep house", substring = true) and playing).fetchSemanticsNodes().size)
+    }
+
+    /** One of the fan's own lights Your radios as well; a catch-all has no place in the tree, and nothing playing lights nothing. */
+    @Test fun ofTheFansOwnYourRadiosShowsItToo() {
+        assertEquals(OnAir(null, 3, Place(house, "Deep house"), own = true), OnAir.of(null, 3, index, mine))
+        assertEquals(OnAir(null, 3, null, own = false), OnAir.of(null, 3, index.map { it.copy(mixed = true) }, emptyList()))
+        assertEquals(OnAir(7), OnAir.of(7, null, index, mine))
+        show(RadioState("", emptyList(), null, failed = false, enabled = true, air = OnAir.of(null, 3, index, mine), page = RadioPage(hits.take(1))))
+        compose.onNode(hasText("Your radios") and playing).assertExists()
     }
 
     @Test fun aKindIsSearchedOnItsOwn() {

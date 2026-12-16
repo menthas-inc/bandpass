@@ -1,5 +1,14 @@
 package dev.bandpass.ui
 
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.LinearEasing
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -94,6 +103,21 @@ fun animationsOff(): Boolean {
 
 /** Whether the player is sounding or about to: a list's current row shows Pause only then, as the player does (2026-12-14). */
 val LocalSounding = androidx.compose.runtime.compositionLocalOf { true }
+
+/** Spec 034 AC-8: what plays is in here: three bars that move while it sounds, and stand still paused or with animations off. The name beside it says it in words. */
+@Composable
+internal fun Wave(modifier: Modifier = Modifier, tint: Color = Tide.accent) {
+    // Read while drawing only, so a moving wave recomposes nothing.
+    val at = if (LocalSounding.current && !animationsOff()) rememberInfiniteTransition("wave").animateFloat(0f, 1f, infiniteRepeatable(tween(1200, easing = LinearEasing)), "wave") else null
+    Canvas(modifier.size(14.dp)) {
+        val w = size.width / 5
+        for (i in 0..2) {
+            val h = size.height * (0.6f + (if (at == null) WAVE_STILL[i] else 0.4f * kotlin.math.sin(2f * Math.PI.toFloat() * ((i + 1) * at.value + i * 0.3f))))
+            drawRoundRect(tint, Offset(2 * i * w, size.height - h), Size(w, h), CornerRadius(w / 2))
+        }
+    }
+}
+private val WAVE_STILL = floatArrayOf(-0.1f, 0.3f, -0.3f)
 
 /** The play control with the thin accent ring while a press waits for sound (AC-18); a still ring with animations off. */
 @Composable

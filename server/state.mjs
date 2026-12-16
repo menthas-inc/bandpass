@@ -21,6 +21,9 @@ create table if not exists playlist_row(seq integer primary key autoincrement, f
 create index if not exists playlist_fan on playlist_row(fan_id, seq);
 -- Wishlist and cart adds, sent and never read back: the research's outcomes that no crawl can see (the cart).
 create table if not exists action(fan_id integer not null, key text not null, kind text not null, at integer not null, device text not null, primary key(fan_id, key, kind, at, device)) without rowid;
+-- Spec 034 AC-7: what a fan said does not belong in a radio, for the atlas's next build (\`admin.mjs misfits\`). The radio's name is kept
+-- beside its id, since a rebuilt atlas gives the id to another radio. The reason is the fan's own words: never logged.
+create table if not exists misfit(fan_id integer not null, scene integer not null, key text not null, track integer not null, name text not null, at integer not null, reason text, primary key(fan_id, scene, name, key, track)) without rowid;
 -- Spec 022: the runs the server asked of the jobs. Nothing is taken from a run that is not here.
 ${JOB_RUN}
 create table if not exists run(id text primary key, kind text not null, version integer, asked_at integer not null, upto integer not null, fans text not null default '[]', outcome text);
@@ -38,7 +41,7 @@ const ORIGIN = /^[a-z]{1,16}(@[0-9]{1,4}(\.[0-9]{1,3})?)?$/;   // the list a pla
 const PLAYLIST_ID = /^[A-Za-z0-9-]{1,64}$/;
 // Ceilings a fan, on what is kept: a removed entry and a removed track make room again.
 // shortcut: their rows stay (they carry the sequence), one per id ever seen; prune the old ones if a fan's churn ever shows.
-const MAX_NEGATIVES = 20_000; const MAX_LISTENS = 1_000_000; const MAX_PLAYLIST_ROWS = 200_000;
+const MAX_NEGATIVES = 20_000; const MAX_LISTENS = 1_000_000; const MAX_MISFITS = 20_000; const MAX_PLAYLIST_ROWS = 200_000;
 const MAX_TRACKS = 2_000;   // a body: with their titles, inside the route's 4 MB
 const whole = (v) => Number.isSafeInteger(v) && v >= 0;
 const text = (v, max) => typeof v === "string" && v.length <= max;
@@ -74,7 +77,7 @@ export class State {
     const gone = (sql) => Number(this.db.prepare(sql).run(fanId).changes);
     this.db.exec("begin immediate");
     try {
-      const out = { heard: gone("delete from heard where fan_id = ?"), negatives: gone("delete from negative where fan_id = ?"), listens: gone("delete from listen where fan_id = ?"), actions: gone("delete from action where fan_id = ?"),
+      const out = { heard: gone("delete from heard where fan_id = ?"), negatives: gone("delete from negative where fan_id = ?"), listens: gone("delete from listen where fan_id = ?"), actions: gone("delete from action where fan_id = ?"), misfits: gone("delete from misfit where fan_id = ?"),
         playlists: gone("delete from playlist_row where fan_id = ? and track_id = 0"), tracks: gone("delete from playlist_row where fan_id = ?") };
       this.db.prepare("delete from fan where fan_id = ?").run(fanId);
       this.db.exec("commit");
@@ -191,6 +194,25 @@ export class State {
       return { stored };
     });
   }
+
+  /** Spec 034 AC-7: `[radio id, radio name, item key, track id, atMs, reason | null]` rows, kept once a radio and track with the last reason given. */
+  misfitsAdd(fanId, rows) {
+    const latest = this.now() + DAY_MS;
+    const ok = (r) => Array.isArray(r) && r.length === 6 && whole(r[0]) && text(r[1], 200) && r[1] !== "" && typeof r[2] === "string" && KEY.test(r[2]) && whole(r[3])
+      && Number.isSafeInteger(r[4]) && r[4] > 0 && r[4] <= latest && (r[5] === null || (text(r[5], 300) && r[5] !== ""));
+    if (!Array.isArray(rows) || rows.length > MAX_MARKS || !rows.every(ok)) bad("rows are [radio, name, key, track, time, reason]");
+    return this.tx(() => {
+      const count = this.db.prepare("select count(*) n from misfit where fan_id = ?"), before = count.get(fanId).n;
+      const put = this.db.prepare(`insert into misfit(fan_id, scene, name, key, track, at, reason) values (?,?,?,?,?,?,?)
+        on conflict do update set reason = case when excluded.at >= at then coalesce(excluded.reason, reason) else coalesce(reason, excluded.reason) end, at = max(at, excluded.at)`);
+      for (const [scene, name, key, track, at, reason] of rows) put.run(fanId, scene, name, key, track, at, reason);
+      const stored = count.get(fanId).n - before;
+      if (stored && before + stored > MAX_MISFITS) throw new Refused(413, "the misfit log is full");
+      return { stored };
+    });
+  }
+  /** Every one, the oldest first, for the operator. */
+  misfits() { return this.db.prepare("select f.username fan, m.scene, m.name, m.key, m.track, m.at, m.reason from misfit m join fan f using (fan_id) order by m.at, m.fan_id, m.scene, m.key").all().map((r) => ({ ...r })); }
 
   // ---- slice D: playlists (AC-27) ----
   /**

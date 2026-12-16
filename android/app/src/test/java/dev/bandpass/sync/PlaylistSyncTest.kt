@@ -8,6 +8,7 @@ import dev.bandpass.data.Listen
 import dev.bandpass.data.Playlist
 import dev.bandpass.data.PlaylistTrack
 import dev.bandpass.data.QueuedAction
+import dev.bandpass.data.QueuedMisfit
 import dev.bandpass.data.Playlists
 import dev.bandpass.play.TrackRef
 import java.io.File
@@ -62,6 +63,8 @@ class PlaylistSyncTest {
             plays += fresh
             return Answer.Ok(fresh.size.toLong())
         }
+        val misfits = ArrayList<QueuedMisfit>(); var misfitsDown = false
+        override suspend fun misfits(token: String, rows: List<QueuedMisfit>): Answer<Long> { if (misfitsDown) return Answer.Unreachable; misfits += rows; return Answer.Ok(rows.size.toLong()) }
         val actions = ArrayList<QueuedAction>(); var actionsDown = false
         override suspend fun actions(token: String, rows: List<QueuedAction>): Answer<Long> { if (actionsDown) return Answer.Unreachable; actions += rows; return Answer.Ok(rows.size.toLong()) }
         fun deleted(id: String) = rows["$id/0"]?.list?.deleted == true
@@ -86,9 +89,12 @@ class PlaylistSyncTest {
         private var ids = 0
         val lists = Playlists(db, clock = { now }, newId = { "$name${++ids}" })
         val store = Memory()
-        private val sync = HeardSync(server, store, NoHeard, lists, { db.play().listensSince(it) }, actions = object : ActionPort {
+        private val sync = HeardSync(server, store, NoHeard, lists, { db.play().listensSince(it) }, actions = object : Outbox<QueuedAction> {
             override suspend fun waiting() = db.play().actions()
             override suspend fun sent(rows: List<QueuedAction>) = db.play().dropActions(rows)
+        }, misfits = object : Outbox<QueuedMisfit> {
+            override suspend fun waiting() = db.play().misfits()
+            override suspend fun sent(rows: List<QueuedMisfit>) = db.play().dropMisfits(rows)
         }) { now }
         /** A sync a minute and a bit later, so the once-a-minute rule never stands in the way. */
         suspend fun sync(): Outcome { now += 61_000; return if (store.token == null) sync.connect(token) else sync.run(9) }
@@ -217,6 +223,24 @@ class PlaylistSyncTest {
         assertEquals(listOf(QueuedAction("a10", "wishlist", at)), s.actions)
         assertEquals(0, a.db.play().actions().size)
         assertEquals(Json.parseToJsonElement("""{"rows":[["a10","wishlist",5,"phone"]]}"""), Json.parseToJsonElement(Wire.actionsBody(listOf(QueuedAction("a10", "wishlist", 5)))))
+    }
+
+    /** 034 AC-7: what does not belong in a radio waits here until the server took it; one it would refuse never holds the rest back. */
+    @Test fun aMisfitGoesUpAndIsKeptUntilTheServerTookIt() = runTest {
+        val s = FakeServer(); val a = Phone(s, "a")
+        val one = QueuedMisfit(0, "UK bass", "a10", 5, now - 1_000, "this is trance")
+        a.db.play().queueMisfit(one); a.db.play().queueMisfit(one.copy(scene = 2, name = ""))
+        s.misfitsDown = true
+        assertEquals(Outcome.Unreachable, a.sync()); assertEquals(2, a.db.play().misfits().size)
+        s.misfitsDown = false
+        assertEquals(Outcome.Ok, a.sync())
+        assertEquals(listOf(one), s.misfits); assertEquals(listOf(2L), a.db.play().misfits().map { it.scene })
+        val fx = Json.parseToJsonElement(File("../../tests/fixtures/phone-wire.json").readText()).jsonObject
+        val rows = listOf(QueuedMisfit(0, "UK bass", "a100", 5, 1_799_999_990_000L, "this is trance"), QueuedMisfit(41, "Dub techno", "t7", 7, 1_799_999_991_000L))
+        assertEquals(fx["misfits"]!!.jsonObject["body"], Json.parseToJsonElement(Wire.misfitsBody(rows)))
+        assertTrue(rows.all { Wire.sendable(it, 1_800_000_000_000L) })
+        assertEquals(listOf("this is trance", null, 300), listOf(Wire.reason("  this is\ntrance "), Wire.reason(" \n "), Wire.reason("y".repeat(400))!!.length))
+        for (bad in listOf(one.copy(scene = -1), one.copy(name = "x".repeat(201)), one.copy(key = "b1"), one.copy(reason = ""), one.copy(reason = "y".repeat(301)), one.copy(at = now + 86_400_000))) assertTrue("$bad", !Wire.sendable(bad, now))
     }
 
     @Test fun aFailureInOnePartCostsNothingAlreadySaved() = runTest {

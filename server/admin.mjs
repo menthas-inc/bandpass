@@ -1,7 +1,7 @@
 // The operator's commands (spec 006): the list of fans and their tokens, and the archive's checksum for the restore drill.
 // There is no admin route; these run by hand inside the container, beside the data, and never as a deploy or start command
 // (a token is printed once, and a platform keeps what a deploy prints):
-//   railway ssh, then: node server/admin.mjs add-fan <username> <fanId> | replace-token <fanId> | delete-fan <fanId> | list | fans | check [from to] | check-bucket
+//   railway ssh, then: node server/admin.mjs add-fan <username> <fanId> | replace-token <fanId> | delete-fan <fanId> | list | fans | misfits | check [from to] | check-bucket
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -13,7 +13,7 @@ import { State } from "./state.mjs";
 import { Ask } from "./ask.mjs";
 import { FOLDER, Links } from "./serve.mjs";
 
-const USAGE = "usage: node server/admin.mjs add-fan <username> <fanId> | replace-token <fanId> | delete-fan <fanId> | list | fans | check [from to] | check-bucket | ask night|train | back lists|scenes|like|vectors";
+const USAGE = "usage: node server/admin.mjs add-fan <username> <fanId> | replace-token <fanId> | delete-fan <fanId> | list | fans | misfits | check [from to] | check-bucket | ask night|train | back lists|scenes|like|vectors";
 const id = (v) => (/^\d{1,15}$/.test(v ?? "") ? Number(v) : null);
 
 /** One command; the exit code. `out` gets the lines: a token is printed once, here, and nowhere else. */
@@ -35,6 +35,8 @@ export function run(argv, { state, archive, out = console.log, dataDir = null, b
       for (const f of state.fans()) out(`${f.fanId}\t${f.username}\t${new Date(f.createdAt).toISOString().slice(0, 10)}`);
     } else if (cmd === "fans" && argv.length === 1) {
       out(state.fanIds().join(","));   // for the nightly (ml/service/nightly-server.sh)
+    } else if (cmd === "misfits" && argv.length === 1) {
+      for (const m of state.misfits()) out(JSON.stringify(m));   // spec 034 AC-7: a line each, for the atlas's next build
     } else if (cmd === "check" && (argv.length === 1 || (argv.length === 3 && id(a) !== null && id(b) !== null))) {
       const c = archive.check(...(argv.length === 3 ? [id(a), id(b)] : []));
       out(`${c.count} answers, ids ${c.minId} to ${c.maxId}, checksum ${c.sha}`);

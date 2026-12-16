@@ -36,6 +36,14 @@ see all chill radios, or all dance music").
   and Listening have small covers with no Play: they only open.
 - AC-5 Radio draws at once from the copy kept on the phone, then takes a newer one quietly. No spinner after the first time.
 - AC-6 Back returns to the same place in the page, chips and rails included.
+- AC-7 A track playing from a radio has **Doesn't belong** in the full player's ••• menu, with a reason if the person
+  wants to give one (300 characters). It is kept on the phone until the server took it, then on the server under the
+  person's id with the radio's id and name, the track, the time and the reason, for the atlas's next build. The reason is
+  the person's own words: never in a log, gone when the fan is deleted. A report changes nothing that plays. A track
+  queued by hand from a radio has it too.
+- AC-8 While a radio is on the player, every level over it shows a small wave: Home's Radio, Your radios when it is one of
+  the person's own, Dance or Listening, its kind, its subgroup's chip and section. It moves while there is sound, and
+  stands still paused or with the phone's animations off. A track queued by hand from a radio does not light it.
 
 ## How it is built
 
@@ -49,6 +57,10 @@ see all chill radios, or all dance music").
 - **Covers are drawn on the phone** (`ui/Covers.kt`, `ui/Marks.kt`): the background's own `contours()` over a height
   field whose hill is the icon; once, off the main thread, kept as a bitmap, the cover's flat colour until then.
 - **Play counts**: `scene_play` (Room v13): scene id, plays, last played. They stay on the phone.
+- **Doesn't belong**: `misfit_queue` (Room v14), sent by `POST /sync/misfits`, kept in the server's `misfit` table. Read
+  them with `node server/admin.mjs misfits` in the server's container, one JSON line each. The server goes first.
+- **The radio a track came from** travels with the track (`TrackRef.scene`, `sceneName`), so the wave and the menu row are
+  still there after the app is closed. A queue saved by an older version has neither until a radio is started again.
 - **Moving between pages**: a cover travels from a tile or a row to the open radio, and a kind's to its page.
 
 ## Left out

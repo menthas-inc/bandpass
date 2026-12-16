@@ -147,6 +147,15 @@ class SchemaTest {
             db.query("SELECT at FROM heard WHERE `key` = 'a1'").use { c -> assertTrue(c.moveToFirst()); assertEquals(5L, c.getLong(0)) }
             db.query("SELECT COUNT(*) FROM scene_play").use { c -> assertTrue(c.moveToFirst()); assertEquals(0, c.getInt(0)) }
         }
-        assertEquals(13, Db.VERSION)
+    }
+
+    /** 034 AC-7: v13's play counts come through, and nothing waits to be sent. */
+    @Test fun v13RowsSurviveIntoV14() {
+        helper.createDatabase("u", 13).use { it.execSQL("INSERT INTO scene_play (sceneId, plays, lastAt) VALUES (4, 2, 5)") }
+        helper.runMigrationsAndValidate("u", 14, true).use { db ->
+            db.query("SELECT plays FROM scene_play WHERE sceneId = 4").use { c -> assertTrue(c.moveToFirst()); assertEquals(2, c.getInt(0)) }
+            db.query("SELECT COUNT(*) FROM misfit_queue").use { c -> assertTrue(c.moveToFirst()); assertEquals(0, c.getInt(0)) }
+        }
+        assertEquals(14, Db.VERSION)
     }
 }

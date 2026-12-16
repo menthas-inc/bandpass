@@ -30,6 +30,18 @@ page, then Radio, each where it was left.
 **Done when:** Radio draws whole from the phone; a press on Play says there is no connection.
 **Must not:** show an error over a page that is there.
 
+## S5 · A track that does not belong
+
+**Starts at:** the full player, a radio playing.
+**Done when:** ••• has Doesn't belong, a reason is typed or not, and the note says it was kept.
+**Must not:** be there for a track from anywhere else; stop or skip what plays.
+
+## S6 · Where is it playing
+
+**Starts at:** Home, a radio playing.
+**Done when:** the wave is followed from Home to the radio itself without reading a name.
+**Watch for:** the wave standing still while paused.
+
 ## Runs
 
 **2026-12-15, Pixel 9, over adb.** S1, S2 and S3 pass; S4 not run. No crash. The page draws at once, its covers a moment

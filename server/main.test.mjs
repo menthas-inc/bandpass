@@ -281,10 +281,12 @@ test("the slice D routes take the fan from the token, and the upload key opens n
   assert.deepEqual((await (await call("POST", "/sync/negatives", { add: [], remove: [] }, b)).json()).set, []);
   assert.deepEqual(await (await call("POST", "/sync/listens", { rows: [["a10", 5, 30, "ended", "feed"]] }, a)).json(), { stored: 1 });
   assert.deepEqual(await (await call("POST", "/sync/actions", { rows: [["a10", "cart", 5, "web"]] }, a)).json(), { stored: 1 });
+  assert.deepEqual(await (await call("POST", "/sync/misfits", { fanId: 2, rows: [[4, "UK bass", "a10", 7, 5, null]] }, a)).json(), { stored: 1 });
+  assert.equal(state.misfits()[0].fan, "a");
   const pl = await call("POST", "/sync/playlists", { since: 0, playlists: [{ id: "p1", name: "Road trip", createdAt: 1, lastAddedAt: 1, rank: null, deleted: false }], tracks: [] }, a);
   assert.equal(pl.status, 200);
   assert.deepEqual((await (await call("POST", "/sync/playlists", { since: 0, playlists: [], tracks: [] }, b)).json()).playlists, []);
-  for (const path of ["/sync/negatives", "/sync/listens", "/sync/actions", "/sync/playlists"]) {
+  for (const path of ["/sync/negatives", "/sync/listens", "/sync/actions", "/sync/misfits", "/sync/playlists"]) {
     assert.equal((await call("POST", path, {}, KEY)).status, 401);
     assert.equal((await call("POST", path, {}, a)).status, 400);
     assert.equal((await call("GET", path, undefined, a)).status, 405);
@@ -297,10 +299,12 @@ test("a playlist's name, its tracks' titles and what was played never reach a lo
     tracks: [{ playlistId: "p1", trackId: 7, bandId: 9, type: "t", tralbumId: 7, title: "SECRETTITLE", artist: "SECRETARTIST", album: "SECRETALBUM", artId: 5, position: 0, addedAt: 1, removed: false }] }, a);
   await call("POST", "/sync/listens", { rows: [["a987654", 5, 30, "ended", "feed"]] }, a);
   await call("POST", "/sync/negatives", { add: [["item", "a123456"]], remove: [] }, a);
+  await call("POST", "/sync/misfits", { rows: [[4, "SECRETRADIO", "a987654", 7, 5, "SECRETREASON"]] }, a);
   await call("POST", "/sync/playlists", { since: 0, playlists: [{ id: "p2", name: 5 }], tracks: [] }, a);
   assert.match(lines[0], /^POST \/sync\/playlists 200 \d+ms fan=1 in=2 out=0$/);
   assert.match(lines[1], /^POST \/sync\/listens 200 \d+ms fan=1 in=1 stored=1$/);
   assert.match(lines[2], /^POST \/sync\/negatives 200 \d+ms fan=1 in=1 set=1$/);
+  assert.match(lines[3], /^POST \/sync\/misfits 200 \d+ms fan=1 in=1 stored=1$/);
   for (const l of lines) for (const word of ["SECRET", "a987654", "a123456", "feed"]) assert.ok(!l.includes(word), l);
 });
 

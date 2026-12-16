@@ -38,6 +38,24 @@ class PlayerScreenTest {
     private val ref = TrackRef(7, "a", 3, 5, "Night Swimmer", "Tirzah", 0, "Colourgrade")
     private fun state(starting: Boolean = false, note: String? = null) = PlayerState(ref, "Playing from your feed", playing = true, starting = starting, positionMs = 60_000, durationMs = 240_000, note = note)
 
+    /** 034 AC-7: on a radio's track only, beside More like this or without it. */
+    @Test fun aRadiosTrackCanBeSaidNotToBelong() {
+        var r by mutableStateOf(ref); var like by mutableStateOf<(() -> Unit)?>(null); var said = 0
+        compose.setContent { PlayerScreen(state().copy(ref = r), {}, {}, {}, {}, {}, {}, {}, {}, onLike = like, onMisfit = { said++ }) }
+        assertTrue(compose.onAllNodesWithContentDescription("More for Night Swimmer").fetchSemanticsNodes().isEmpty())
+        r = ref.copy(scene = 0, sceneName = "UK bass")
+        compose.onNodeWithContentDescription("More for Night Swimmer").performClick()
+        assertTrue(compose.onAllNodesWithText("More like this album").fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithText("Doesn't belong").performClick(); assertEquals(1, said)
+        r = ref.copy(scene = 0, sceneName = "UK bass", queued = true)
+        compose.onNodeWithContentDescription("More for Night Swimmer").performClick()
+        compose.onNodeWithText("Doesn't belong").performClick(); assertEquals(2, said)
+        r = ref; like = {}
+        compose.onNodeWithContentDescription("More for Night Swimmer").performClick()
+        compose.onNodeWithText("More like this album").assertIsDisplayed()
+        assertTrue(compose.onAllNodesWithText("Doesn't belong").fetchSemanticsNodes().isEmpty())
+    }
+
     // The person, 2026-11-03: the names are links (feature spec item 12: artist and album as links).
     @Test fun theTitleAndAlbumOpenTheAlbumAndTheArtistTheirPage() {
         val opened = mutableListOf<String>()

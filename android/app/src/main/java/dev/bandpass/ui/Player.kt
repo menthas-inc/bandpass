@@ -62,6 +62,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
@@ -83,6 +84,25 @@ data class PlayerState(
 
 private fun time(ms: Long) = (ms / 1000).let { "%d:%02d".format(it / 60, it % 60) }
 
+/** Spec 034 AC-7: the press is confirmed here, so one by mistake sends nothing; the reason may stay empty. */
+@Composable
+fun MisfitDialog(ref: TrackRef, onSend: (String?) -> Unit, onDismiss: () -> Unit) {
+    var why by remember { mutableStateOf("") }
+    androidx.compose.material3.AlertDialog(onDismiss, title = { Text("Doesn't belong in ${ref.sceneName}?") },
+        text = {
+            Column {
+                Text(listOf(ref.title, ref.artist).filter { it.isNotEmpty() }.joinToString(" · "), style = t("secondary"), color = Tide.textMuted)
+                Box(Modifier.padding(top = 12.dp).fillMaxWidth().clip(rad("control")).background(Tide.surface1).padding(14.dp)) {
+                    if (why.isEmpty()) Text("Why? (optional)", style = t("body"), color = Tide.textMuted, modifier = Modifier.clearAndSetSemantics {})
+                    androidx.compose.foundation.text.BasicTextField(why, { why = it.take(dev.bandpass.sync.Wire.REASON_MAX) }, Modifier.fillMaxWidth().semantics { if (why.isEmpty()) contentDescription = "Why, optional" },
+                        textStyle = t("body").copy(color = Tide.text), maxLines = 4, cursorBrush = androidx.compose.ui.graphics.SolidColor(Tide.accent))
+                }
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton({ onSend(dev.bandpass.sync.Wire.reason(why)) }) { Text("Report", color = Tide.accent) } },
+        dismissButton = { androidx.compose.material3.TextButton(onDismiss) { Text("Cancel", color = Tide.text) } })
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PlayerScreen(
@@ -93,6 +113,8 @@ fun PlayerScreen(
     onArtist: () -> Unit = {}, onAlbum: () -> Unit = {}, onShare: () -> Unit = {},
     /** Spec 020 AC-22: Like this for what is playing, in the ••• menu; null with no token, and there is no ••• then. */
     onLike: (() -> Unit)? = null,
+    /** Spec 034 AC-7: this track does not belong in its radio: in the ••• menu while a radio plays; [MisfitDialog] asks why. */
+    onMisfit: (() -> Unit)? = null,
     /** The cover turns over to its album's tracks (the person, 2026-11-19): [back] null until read, [onTracks] asks for it on a turn. */
     back: CoverBack? = null, onTracks: () -> Unit = {}, onPlayTrack: (Long) -> Unit = {},
     onPreviousAlbum: () -> Unit = {}, onNextAlbum: () -> Unit = {},
@@ -110,12 +132,17 @@ fun PlayerScreen(
             IconAction(R.drawable.ic_collapse, "Collapse the player", onCollapse)
             Text(s.source, style = t("caption"), color = Tide.textMuted, modifier = Modifier.weight(1f), maxLines = 1)
             IconAction(R.drawable.ic_queue, "Queue", onQueue)
-            if (onLike != null) Box {
+            // One queued by hand from a radio too: it came from there, though it does not make it the one playing.
+            val stray = onMisfit?.takeIf { ref.scene >= 0 }
+            if (onLike != null || stray != null) Box {
                 var more by remember { mutableStateOf(false) }
                 IconAction(R.drawable.ic_more, "More for ${ref.title}", { more = true })
                 // The seed is the album whenever the track has one (LikeSeed.release); the menu says which (2026-12-05).
                 androidx.compose.material3.DropdownMenu(more, { more = false }) {
-                    MoreLikeItem(if (ref.type == "a" || ref.albumId > 0) "More like this album" else "More like this track", ref.title) { more = false; onLike() }
+                    if (onLike != null) MoreLikeItem(if (ref.type == "a" || ref.albumId > 0) "More like this album" else "More like this track", ref.title) { more = false; onLike() }
+                    if (stray != null) androidx.compose.material3.DropdownMenuItem({ Text("Doesn't belong", style = t("body")) }, { more = false; stray() },
+                        Modifier.semantics { contentDescription = "Doesn't belong in ${ref.sceneName}, ${ref.title}" },
+                        leadingIcon = { androidx.compose.material3.Icon(painterResource(R.drawable.ic_close), null, tint = Tide.text) })
                 }
             }
         }

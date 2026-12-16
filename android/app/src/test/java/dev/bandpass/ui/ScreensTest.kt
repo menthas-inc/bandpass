@@ -357,6 +357,16 @@ class ScreensTest {
         assertEquals("radio", opened)
     }
 
+    /** Spec 034 AC-8: Home's Radio says a radio is playing, the top of the way down to it. */
+    @Test fun homesRadioSaysOneIsPlaying() {
+        var on by mutableStateOf(true)
+        compose.setContent { HomeScreen(HomeState("Updated 12 min ago", 3, listOf(null, null, null), owned = 1, wished = 1, radio = true, radioOn = on), onFeed = {}, onPlayFeed = {}, onAdmin = {}) }
+        val tile = compose.onNode(androidx.compose.ui.test.hasContentDescription("Radio, play a radio"))
+        fun said() = tile.fetchSemanticsNode().config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.StateDescription) { null }
+        assertEquals("Playing", said())
+        on = false; compose.waitForIdle(); assertEquals(null, said())
+    }
+
     @Test fun homeGroupsTheWeekTheListsTheShelfAndTheLog() {
         val week = WeekStats(hearted = 7, bought = 3, perWeek = List(13) { it } + 41, months = listOf(0 to "Sep", 13 to "Dec"))
         var opened = ""

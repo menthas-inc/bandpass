@@ -65,13 +65,23 @@ import dev.bandpass.feed.Kind
 import dev.bandpass.feed.KindRow
 import dev.bandpass.feed.Kinds
 import dev.bandpass.feed.MyScene
+import dev.bandpass.feed.Place
 import dev.bandpass.feed.SceneEntry
 import dev.bandpass.feed.SceneHit
 import dev.bandpass.feed.Scenes
 import dev.bandpass.ui.theme.Tide
 
 /** The radio being asked for and the one on the player, for every page that draws radios. */
-data class OnAir(val starting: Long? = null, val playing: Long? = null)
+data class OnAir(val starting: Long? = null, val playing: Long? = null,
+    /** 034 AC-8: where the one on the player sits in the tree, null for a catch-all, and whether it is the fan's own: every level over it shows a wave. */
+    val place: Place? = null, val own: Boolean = false) {
+    fun within(kind: Kind) = place?.kind == kind
+    fun within(kind: Kind, sub: String) = within(kind) && place?.sub == sub
+    companion object {
+        fun of(starting: Long?, playing: Long?, index: List<SceneEntry>, mine: List<MyScene>) =
+            OnAir(starting, playing, playing?.let { id -> index.firstOrNull { it.id == id } }?.takeUnless { it.mixed }?.place, playing != null && mine.any { it.id == playing })
+    }
+}
 /** What a press on a radio does, the same on every page: open its list, or play it. */
 class RadioPress(val open: (SceneHit) -> Unit, val play: (SceneHit) -> Unit)
 
@@ -107,7 +117,7 @@ fun RadioScreen(s: RadioState, press: RadioPress, onBack: () -> Unit, onType: (S
         }
         if (typed) { found(s.text, s.hits, s.nothing, s.air, press) { onType("") }; return@LazyColumn }
         val p = s.page
-        if (p.own.isNotEmpty()) item(key = "yours") { YoursCard(p.own, onYours) }
+        if (p.own.isNotEmpty()) item(key = "yours") { YoursCard(p.own, s.air.own, onYours) }
         if (p.usual.isNotEmpty()) item(key = "usual") {
             Head("Your usual", Modifier.padding(top = 16.dp))
             LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -120,9 +130,9 @@ fun RadioScreen(s: RadioState, press: RadioPress, onBack: () -> Unit, onType: (S
             items(p.discover, key = { "new ${it.id}" }) { h -> RadioRow(h, s.air, press, travels = p.usual.none { it.first.id == h.id }) }
         }
         for ((name, kinds) in p.groups) item(key = name) {
-            HeadAll(name, kinds.sumOf { it.count }, Modifier.padding(top = 16.dp)) { onGroup(name) }
+            HeadAll(name, kinds.sumOf { it.count }, Modifier.padding(top = 16.dp), s.air.place?.kind?.group == name) { onGroup(name) }
             Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                for (four in kinds.chunked(4)) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { for (k in four) KindTile(k.kind, Modifier.weight(1f)) { onKind(k.kind) } }
+                for (four in kinds.chunked(4)) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { for (k in four) KindTile(k.kind, Modifier.weight(1f), s.air.within(k.kind)) { onKind(k.kind) } }
             }
         }
     }
@@ -174,14 +184,14 @@ fun KindScreen(kind: Kind, index: List<SceneEntry>, mine: List<MyScene>, air: On
         }
         LazyRow(Modifier.padding(top = 12.dp), chips, contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             item { Chip("All", view.count, sub == null) { sub = null } }
-            if (view.own > 0) item { Chip(Kinds.YOURS, view.own, sub == Kinds.YOURS) { sub = Kinds.YOURS } }
-            items(view.subs, key = { it.first }) { (name, n) -> Chip(name, n, sub == name) { sub = name } }
+            if (view.own > 0) item { Chip(Kinds.YOURS, view.own, sub == Kinds.YOURS, air.own && air.within(kind)) { sub = Kinds.YOURS } }
+            items(view.subs, key = { it.first }) { (name, n) -> Chip(name, n, sub == name, air.within(kind, name)) { sub = name } }
         }
     }) {
-        if (view.yours.isNotEmpty()) item(key = "yours") { if (sub == null && view.own > view.yours.size) HeadAll(Kinds.YOURS, view.own, Modifier.padding(top = 8.dp)) { sub = Kinds.YOURS } else Head(Kinds.YOURS, Modifier.padding(top = 8.dp)) }
+        if (view.yours.isNotEmpty()) item(key = "yours") { if (sub == null && view.own > view.yours.size) HeadAll(Kinds.YOURS, view.own, Modifier.padding(top = 8.dp), air.own && air.within(kind)) { sub = Kinds.YOURS } else Head(Kinds.YOURS, Modifier.padding(top = 8.dp)) }
         items(view.yours, key = { it.id }) { h -> RadioRow(h, air, press) }
         for (v in view.sections) {
-            item(key = "sub ${v.name}") { if (sub == null) HeadAll(v.name, v.count, Modifier.padding(top = 8.dp)) { sub = v.name } else Head(v.name, Modifier.padding(top = 8.dp)) }
+            item(key = "sub ${v.name}") { if (sub == null) HeadAll(v.name, v.count, Modifier.padding(top = 8.dp), air.within(kind, v.name)) { sub = v.name } else Head(v.name, Modifier.padding(top = 8.dp)) }
             items(v.hits, key = { it.id }) { h -> RadioRow(h, air, press) }
         }
     }
@@ -196,7 +206,7 @@ fun GroupScreen(group: String, index: List<SceneEntry>, mine: List<MyScene>, air
         Text("${radios(rows.sumOf { it.count })} of ${rows.count { it.count > 0 }} kinds", style = t("secondary"), color = Tide.textMuted, modifier = pad.padding(top = 8.dp))
     }) {
         for (r in rows) if (r.count > 0) item(key = r.kind.name) {
-            HeadAll(r.kind.name, r.count, Modifier.padding(top = 10.dp)) { onKind(r.kind) }
+            HeadAll(r.kind.name, r.count, Modifier.padding(top = 10.dp), air.within(r.kind)) { onKind(r.kind) }
             LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(r.hits, key = { it.id }) { h ->
                     val on = air.playing == h.id
@@ -294,16 +304,19 @@ private fun SearchField(text: String, hint: String, enabled: Boolean, focused: B
 }
 
 @Composable
-private fun Head(text: String, modifier: Modifier = Modifier, end: @Composable () -> Unit = {}) =
+private fun Head(text: String, modifier: Modifier = Modifier, on: Boolean = false, end: @Composable () -> Unit = {}) =
     Row(modifier.fillMaxWidth().defaultMinSize(minHeight = sz("minTouch")).padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(text, style = t("playerLinks").copy(fontWeight = FontWeight(500)), modifier = Modifier.weight(1f).semantics { heading() })
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            Text(text, style = t("playerLinks").copy(fontWeight = FontWeight(500)), modifier = Modifier.weight(1f, fill = false).semantics { heading() })
+            if (on) Wave(Modifier.padding(start = 10.dp))
+        }
         end()
     }
 
 /** A head that shows all there is under it: the whole row presses, not only its count. */
 @Composable
-private fun HeadAll(text: String, n: Int, modifier: Modifier = Modifier, onClick: () -> Unit) =
-    Head(text, modifier.clickable(role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) { contentDescription = "All ${"%,d".format(n)} in $text" }) {
+private fun HeadAll(text: String, n: Int, modifier: Modifier = Modifier, on: Boolean = false, onClick: () -> Unit) =
+    Head(text, modifier.clickable(role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) { contentDescription = "All ${"%,d".format(n)} in $text"; if (on) stateDescription = "Playing" }, on) {
         Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             Text("%,d".format(n), style = t("time"), color = Tide.textMuted)
             Icon(painterResource(R.drawable.ic_chevron), null, tint = Tide.textMuted, modifier = Modifier.size(20.dp))
@@ -311,15 +324,15 @@ private fun HeadAll(text: String, n: Int, modifier: Modifier = Modifier, onClick
     }
 
 @Composable
-private fun YoursCard(own: List<SceneHit>, onClick: () -> Unit) =
-    Row(pad.padding(top = 14.dp).fillMaxWidth().clip(rad("card")).background(Tide.surface1).clickable(role = Role.Button, onClick = onClick).padding(start = 14.dp, end = 12.dp, top = 12.dp, bottom = 12.dp).semantics(mergeDescendants = true) {},
+private fun YoursCard(own: List<SceneHit>, on: Boolean, onClick: () -> Unit) =
+    Row(pad.padding(top = 14.dp).fillMaxWidth().clip(rad("card")).background(Tide.surface1).clickable(role = Role.Button, onClick = onClick).padding(start = 14.dp, end = 12.dp, top = 12.dp, bottom = 12.dp).semantics(mergeDescendants = true) { if (on) stateDescription = "Playing" },
         verticalAlignment = Alignment.CenterVertically) {
         // Each over the one before by 26 dp, a rim of the page between them.
         Row(horizontalArrangement = Arrangement.spacedBy((-26).dp)) { own.take(3).forEach { h ->
             RadioCover(h.id, h.place, "artSmall", Modifier.width(56.dp).border(2.dp, Tide.mapBase, rad("artSmall")), travels = false)
         } }
         Column(Modifier.weight(1f).padding(start = 16.dp)) {
-            Text("Your radios", style = t("rowTitle"))
+            Row(verticalAlignment = Alignment.CenterVertically) { Text("Your radios", style = t("rowTitle")); if (on) Wave(Modifier.padding(start = 10.dp)) }
             Text("${own.size} from your collection", style = t("caption"), color = Tide.textMuted, modifier = Modifier.padding(top = 2.dp))
         }
         Icon(painterResource(R.drawable.ic_chevron), null, tint = Tide.textMuted)
@@ -364,8 +377,11 @@ private fun RadioRow(h: SceneHit, air: OnAir, press: RadioPress, travels: Boolea
 }
 
 @Composable
-private fun KindTile(kind: Kind, modifier: Modifier, onClick: () -> Unit) =
-    Column(modifier.clickable(role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) {}) {
-        KindCover(kind, "artRow", Modifier.fillMaxWidth())
-        Text(kind.name, style = t("caption"), modifier = Modifier.padding(top = 6.dp))
+private fun KindTile(kind: Kind, modifier: Modifier, on: Boolean, onClick: () -> Unit) =
+    Column(modifier.clickable(role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) { if (on) stateDescription = "Playing" }) {
+        Box(contentAlignment = Alignment.BottomEnd) {
+            KindCover(kind, "artRow", Modifier.fillMaxWidth())
+            if (on) Box(Modifier.padding(5.dp).size(26.dp).clip(CircleShape).background(Tide.mapBase), contentAlignment = Alignment.Center) { Wave() }
+        }
+        Text(kind.name, style = t("caption"), color = if (on) Tide.accent else Tide.text, modifier = Modifier.padding(top = 6.dp))
     }

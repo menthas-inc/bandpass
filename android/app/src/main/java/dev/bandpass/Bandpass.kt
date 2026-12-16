@@ -75,9 +75,13 @@ object Bandpass {
                     override suspend fun replace(rows: List<dev.bandpass.data.RecRow>) = db(app).recs().replace(rows)
                     override suspend fun fans(list: List<dev.bandpass.sync.FanPick>) = fanPicks(app).replace(list)
                 },
-                actions = object : dev.bandpass.sync.ActionPort {
+                actions = object : dev.bandpass.sync.Outbox<dev.bandpass.data.QueuedAction> {
                     override suspend fun waiting() = db(app).play().actions()
                     override suspend fun sent(rows: List<dev.bandpass.data.QueuedAction>) = db(app).play().dropActions(rows)
+                },
+                misfits = object : dev.bandpass.sync.Outbox<dev.bandpass.data.QueuedMisfit> {
+                    override suspend fun waiting() = db(app).play().misfits()
+                    override suspend fun sent(rows: List<dev.bandpass.data.QueuedMisfit>) = db(app).play().dropMisfits(rows)
                 },
             )
         }.also { sync = it }

@@ -5,6 +5,7 @@ import dev.bandpass.data.Listen
 import dev.bandpass.data.Playlist
 import dev.bandpass.data.PlaylistTrack
 import dev.bandpass.data.QueuedAction
+import dev.bandpass.data.QueuedMisfit
 import dev.bandpass.data.RecRow
 import dev.bandpass.feed.MyScene
 import dev.bandpass.feed.SceneEntry
@@ -83,6 +84,11 @@ object Wire {
     fun sendable(l: Listen, now: Long) = KEY.matches(l.key) && l.at > 0 && l.at <= now + 60_000 && l.seconds in 0..SECONDS_MAX && (l.outcome == "ended" || l.outcome == "skipped") &&
         (l.origin == null || ORIGIN.matches(l.origin)) && (l.album == null || ALBUM.matches(l.album)) && (l.duration == null || l.duration in 0..SECONDS_MAX)
     fun sendable(a: QueuedAction, now: Long) = KEY.matches(a.key) && (a.kind == "wishlist" || a.kind == "cart") && a.at > 0 && a.at <= now + 60_000
+    /** 034 AC-7: the longest reason the server takes (server/state.mjs misfitsAdd). */
+    const val REASON_MAX = 300
+    /** A reason as it is kept and sent: one line, cut, null when nothing was said. */
+    fun reason(typed: String): String? = words(typed, REASON_MAX).ifEmpty { null }
+    fun sendable(m: QueuedMisfit, now: Long) = m.scene >= 0 && m.name.length in 1..TEXT && KEY.matches(m.key) && m.track >= 0 && m.at > 0 && m.at <= now + 60_000 && (m.reason == null || m.reason.length in 1..REASON_MAX)
     private val ALBUM = Regex("a\\d{1,16}")
     /** The device every row of this app's names (server/state.mjs DEVICES). */
     private const val DEVICE = "phone"
@@ -107,6 +113,11 @@ object Wire {
     /** The actions request's body: `[key, kind, time, device]` rows and nothing else. */
     fun actionsBody(rows: List<QueuedAction>): String = buildJsonObject {
         putJsonArray("rows") { rows.forEach { a -> addJsonArray { add(a.key); add(a.kind); add(a.at); add(DEVICE) } } }
+    }.toString()
+
+    /** The misfits request's body (034 AC-7): `[radio id, radio name, key, track, time, reason]` rows; null for no reason. */
+    fun misfitsBody(rows: List<QueuedMisfit>): String = buildJsonObject {
+        putJsonArray("rows") { rows.forEach { m -> addJsonArray { add(m.scene); add(m.name); add(m.key); add(m.track); add(m.at); add(m.reason) } } }
     }.toString()
 
     /** The server's playlists answer, or null when any of it is of another shape. A row read here has no stamp of this phone's: it was not changed here. */
@@ -460,6 +471,7 @@ interface Server {
     suspend fun listens(token: String, rows: List<Listen>): Answer<Long>
     /** Wishlist adds made here. A server that has no such call does not answer it. */
     suspend fun actions(token: String, rows: List<QueuedAction>): Answer<Long> = Answer.Unreachable
+    suspend fun misfits(token: String, rows: List<QueuedMisfit>): Answer<Long> = Answer.Unreachable
     /** Spec 021. A server that has no such call does not answer it. */
     suspend fun negatives(token: String, since: Long, add: List<Hidden>, remove: List<Hidden>): Answer<NegPage> = Answer.Unreachable
     /** [tag]: the kept copy's, or empty. [fan]: whose list it must be. */
@@ -485,6 +497,7 @@ class HttpServer(private val base: String) : Server {
     override suspend fun playlists(token: String, since: Long, lists: List<Playlist>, tracks: List<PlaylistTrack>) = call(token, "/sync/playlists", Wire.playlistsBody(since, lists, tracks)) { Wire.playlistPage(it) }
     override suspend fun listens(token: String, rows: List<Listen>) = call(token, "/sync/listens", Wire.listensBody(rows)) { Wire.stored(it) }
     override suspend fun actions(token: String, rows: List<QueuedAction>) = call(token, "/sync/actions", Wire.actionsBody(rows)) { Wire.stored(it) }
+    override suspend fun misfits(token: String, rows: List<QueuedMisfit>) = call(token, "/sync/misfits", Wire.misfitsBody(rows)) { Wire.stored(it) }
     override suspend fun negatives(token: String, since: Long, add: List<Hidden>, remove: List<Hidden>) = call(token, "/sync/negatives", Wire.negativesBody(since, add, remove)) { Wire.negativesPage(it) }
 
     /** The fan's list file: the same connection rules as [call], asked with the kept copy's tag, and never more than a megabyte read. */
@@ -684,10 +697,10 @@ fun interface RecPort {
 /** The plays this phone logged after a time, oldest first. */
 fun interface ListenPort { suspend fun since(afterMs: Long): List<Listen> }
 
-/** The wishlist adds made here and not yet taken by the server (the action_queue table). */
-interface ActionPort {
-    suspend fun waiting(): List<QueuedAction>
-    suspend fun sent(rows: List<QueuedAction>)
+/** What was made here and not yet taken by the server: wishlist adds (the action_queue table), a radio's misfits (misfit_queue). */
+interface Outbox<T> {
+    suspend fun waiting(): List<T>
+    suspend fun sent(rows: List<T>)
 }
 
 enum class Outcome { None, Quiet, OtherAccount, Ok, Refused, Unreachable }
@@ -695,7 +708,7 @@ enum class Outcome { None, Quiet, OtherAccount, Ok, Refused, Unreachable }
 class HeardSync(
     private val server: Server?, private val store: SyncStore, private val heard: HeardPort,
     private val lists: PlaylistPort? = null, private val listens: ListenPort? = null, private val negatives: NegativePort? = null,
-    private val recs: RecPort? = null, private val actions: ActionPort? = null, private val now: () -> Long = System::currentTimeMillis,
+    private val recs: RecPort? = null, private val actions: Outbox<QueuedAction>? = null, private val misfits: Outbox<QueuedMisfit>? = null, private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val lock = Mutex()
     /** A refused token is not tried again before the app next starts (AC-10): this object lives as long as the process. */
@@ -823,7 +836,7 @@ class HeardSync(
         // After the heard record and apart from it, and from each other (spec 021): a part that fails costs none of what is
         // saved and holds back no part after it. Only a refused token stops the run, since every part would be refused.
         var failed = false
-        for (part in listOf<suspend (SyncState) -> Answer<SyncState>>({ hidden(s, token, it) }, { playlists(s, token, it, startedAt) }, { plays(s, token, it, startedAt) }, { acted(s, token, it, startedAt) }, { listed(s, token, it, HOUR_MS) })) {
+        for (part in listOf<suspend (SyncState) -> Answer<SyncState>>({ hidden(s, token, it) }, { playlists(s, token, it, startedAt) }, { plays(s, token, it, startedAt) }, { st -> send(actions, st, { Wire.sendable(it, startedAt) }) { s.actions(token, it) } }, { st -> send(misfits, st, { Wire.sendable(it, startedAt) }) { s.misfits(token, it) } }, { listed(s, token, it, HOUR_MS) })) {
             when (val r = part(next)) {
                 is Answer.Ok -> { next = r.value; store.save(next) }
                 Answer.Refused -> { quiet = true; store.save(next.copy(error = SyncState.REFUSED)); return Outcome.Refused }
@@ -922,11 +935,10 @@ class HeardSync(
         return Answer.Ok(state.copy(listenAt = maxOf(state.listenAt, rows.maxOfOrNull { it.at } ?: 0), listensResent = true))
     }
 
-    /** Wishlist adds made here, sent until the server took them, and only then dropped here. One the server would refuse stays here, unsent. */
-    private suspend fun acted(s: Server, token: String, state: SyncState, startedAt: Long): Answer<SyncState> {
-        val port = actions ?: return Answer.Ok(state)
-        for (chunk in port.waiting().filter { Wire.sendable(it, startedAt) }.chunked(Wire.MAX_MARKS)) when (s.actions(token, chunk)) {
-            is Answer.Ok -> port.sent(chunk)
+    /** An outbox's rows, sent until the server took them, and only then dropped here. One the server would refuse stays here, unsent. */
+    private suspend fun <T> send(port: Outbox<T>?, state: SyncState, sound: (T) -> Boolean, ask: suspend (List<T>) -> Answer<Long>): Answer<SyncState> {
+        for (chunk in port?.waiting().orEmpty().filter(sound).chunked(Wire.MAX_MARKS)) when (ask(chunk)) {
+            is Answer.Ok -> port!!.sent(chunk)
             Answer.Refused -> return Answer.Refused
             Answer.Unreachable -> return Answer.Unreachable
         }
