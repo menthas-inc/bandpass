@@ -17,4 +17,6 @@
       *2026-12-16, AVD at 411 dp, a local server, real releases, never signed in to Bandcamp:* the scenarios pass. Found and fixed: a picked track
       was labelled Featured track; the album's name left the player once the track's title came; Play on Home's For you tile asked no picks.
       Open: a signed-in phone, flight mode, the person's ears.
+- [ ] **A10** Your taste for the person (found on the iPhone, 2026-12-16): `/picks` by `taste` answered `404 none`, since the Like index left their rows
+      out. `owns` now holds them, alone of its tables. First test: `ml/dataset/test_like_index.py`. Built; open: the deploy (server, then jobs) and a night.
 - [ ] **B** The web.

@@ -14,9 +14,9 @@ export const row = (id, text = JSON.stringify({ n: id }), o = {}) => ({
 /**
  * A Like this index (spec 020) as the night writes it, under another name and renamed. The schema is read out of
  * ml/dataset/like_index.py, so the route's tests and the step that builds the real file cannot drift apart.
- * `ents`: { id, type = "a", item = id * 10, title = "T<id>", artist, band, label, art, released, track }; `buys`: [ent, fan, day].
+ * `ents`: { id, type = "a", item = id * 10, title = "T<id>", artist, band, label, art, released, track }; `buys`: [ent, fan, day]; `owned`: the same, of the person (036): in `owns` alone.
  */
-export function likeIndex(file, { ents, buys, tracks = [], builtAt = 20_000 * 86_400 }) {
+export function likeIndex(file, { ents, buys, owned = [], tracks = [], builtAt = 20_000 * 86_400 }) {
   const schema = /SCHEMA = """([\s\S]*?)"""/.exec(fs.readFileSync(new URL("../ml/dataset/like_index.py", import.meta.url), "utf8"))[1];
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.tmp`; fs.rmSync(tmp, { force: true });
@@ -26,6 +26,7 @@ export function likeIndex(file, { ents, buys, tracks = [], builtAt = 20_000 * 86
   for (const e of ents) ent.run(e.id, e.type ?? "a", e.item ?? e.id * 10, e.title === undefined ? `T${e.id}` : e.title, e.artist ?? null, e.band ?? null, e.label ?? null, e.art ?? null, e.released ?? null, fans.get(e.id) ?? 0, e.track ?? null);
   const b = db.prepare("insert into buys values (?,?,?)"); const o = db.prepare("insert into owns values (?,?,?)");
   for (const [e, fan, at] of buys) { b.run(e, fan, at); o.run(fan, at, e); }
+  for (const [e, fan, at] of owned) o.run(fan, at, e);
   const tr = db.prepare("insert into track values (?,?)"); for (const [id, e] of tracks) tr.run(id, e);
   db.prepare("insert into meta values (?,?,?)").run(builtAt, "like@020.1", new Set(buys.map((x) => x[1])).size);
   db.exec("commit"); db.close();

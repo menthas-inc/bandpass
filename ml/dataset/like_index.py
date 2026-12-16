@@ -47,22 +47,30 @@ def named(data: str, part: str, key: str, ids: np.ndarray, more: tuple = ()) -> 
     return best
 
 
+def purchases(C: pd.DataFrame) -> pd.DataFrame:
+    """One row a fan and entity, at its earliest day. An entity is an album, or a track with no known album; the two never share a key."""
+    key = C.album.fillna(C.item_id).to_numpy("int64") * 2 + (C.album.isna() & (C.item_type == "t")).to_numpy()
+    E = pd.DataFrame({"fan": C.fan_id.to_numpy("int64"), "key": key, "at": (C.purchased.to_numpy("int64") // DAY).astype("int32")})
+    return E.groupby(["fan", "key"], sort=False, as_index=False)["at"].min()
+
+
 def index(data: str, out: str, now: int | None = None) -> dict:
     R = os.path.join(release_dir(data), "tables")
     C = pd.read_parquet(os.path.join(R, "collection.parquet"), columns=["fan_id", "item_type", "item_id", "album", "purchased", "is_person"])
     # The rows albums.parquet counts: dated, not the person's. One a fan's page flags private or hidden is walked like any
     # other since 2026-12-03 (the person's call; spec 024 change 6). The index names albums, never who bought them.
-    C = C[~C.is_person & C.purchased.notna()]
+    C = C[C.purchased.notna()]
+    P = C[C.is_person]   # the person's own: kept for `owns` alone (spec 036, Your taste), never an entity, a buyer or a count
+    C = C[~C.is_person]
     log("release", os.path.basename(os.path.dirname(R)), "dated rows", len(C))
-    # An entity is an album, or a track with no known album; the two never share a key.
     folded = C.album.notna().to_numpy()
-    key = C.album.fillna(C.item_id).to_numpy("int64") * 2 + (~folded & (C.item_type == "t").to_numpy())
     fold = pd.DataFrame({"id": C.item_id.to_numpy("int64")[folded], "album": C.album.to_numpy("int64", na_value=0)[folded]})[(C.item_type == "t").to_numpy()[folded]].drop_duplicates("id")
-    E = pd.DataFrame({"fan": C.fan_id.to_numpy("int64"), "key": key, "at": (C.purchased.to_numpy("int64") // DAY).astype("int32")})
-    del C, key
-    E = E.groupby(["fan", "key"], sort=False, as_index=False)["at"].min()   # an album and its tracks are one purchase, the earliest
+    E = purchases(C); P = purchases(P)
+    del C
     keys, E["ent"] = np.unique(E.key.to_numpy(), return_inverse=True)
     E["ent"] += 1
+    P["ent"] = np.searchsorted(keys, P.key.to_numpy()) + 1
+    P = P[np.isin(P.key.to_numpy(), keys)]
     ent = pd.DataFrame({"id": np.arange(1, len(keys) + 1), "type": np.where(keys % 2, "t", "a"), "item": keys // 2, "fans": np.bincount(E.ent.to_numpy(), minlength=len(keys) + 1)[1:]})
     A = pd.read_parquet(os.path.join(R, "albums.parquet"), columns=["ent_type", "ent_id", "band_id", "label_id", "release_date"]).rename(columns={"ent_type": "type", "ent_id": "item"})
     ent = ent.merge(A.drop_duplicates(["type", "item"]), on=["type", "item"], how="left")
@@ -92,7 +100,7 @@ def index(data: str, out: str, now: int | None = None) -> dict:
         con.executemany("insert into ent values (?,?,?,?,?,?,?,?,?,?,?)", zip(*(nn(ent[c]) for c in ("id", "type", "item", "title", "artist", "band_id", "label_id", "art_id", "released", "fans", "track_id"))))
         # Each table goes in in its key's order, a million rows at a time.
         for table, cols in (("buys", ["ent", "fan", "at"]), ("owns", ["fan", "at", "ent"])):
-            S = E.sort_values(cols[:2] if table == "buys" else cols)
+            S = E.sort_values(cols[:2]) if table == "buys" else pd.concat([E, P]).sort_values(cols)
             for i in range(0, len(S), 1_000_000):
                 con.executemany(f"insert into {table} values (?,?,?)", zip(*(S[c].iloc[i:i + 1_000_000].tolist() for c in cols)))
             log(table, len(S))

@@ -58,7 +58,9 @@ class Night {
     if (this.size > ENTS_MAX) { this.db.close(); throw new Error("too many entities"); }
     this.q = {
       ent: q("select id from ent where type = ? and item = ?"), fold: q("select ent from track where id = ?"),
-      buyers: q(BUYERS), known: q("select 1 from owns where fan = ? limit 1"),
+      buyers: q(BUYERS),
+      // A fan some entity counts as a buyer: the person has rows in `owns` alone (036) and is never walked.
+      known: q("select 1 from owns o join buys b on b.ent = o.ent and b.fan = o.fan where o.fan = ? limit 1"),
       owns: q(`select ent, at from owns where fan = ? order by at desc, ent desc limit ${ROWS_MAX}`),
       // An album's newest buyers. shortcut: buys is keyed (ent, fan), so this reads and sorts every buyer of the album; an index on (ent, at) bounds it at 200, if latency asks for it.
       newest: q(`select fan from buys where ent = ? order by at desc, fan limit ${STEP2_PER}`),

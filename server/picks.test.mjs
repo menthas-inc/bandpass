@@ -104,7 +104,7 @@ function owner(t) {
   const dir = folder(t); const ents = [], buys = [], vecs = [];
   for (let i = 1; i <= 52; i++) { ents.push({ id: i, item: 1_000 + i }); buys.push([i, 42, 100 + i]); if (i <= 50) vecs.push([1_000 + i, q8(i <= 30 ? 0 : 1)]); }
   ents.push({ id: 60, item: 2_000 }, { id: 61, type: "t", item: 2_001 }); buys.push([60, 43, 5], [61, 44, 5]); vecs.push([2_000, q8(0)], [-2_001, q8(1)]);
-  likeIndex(indexIn(dir), { ents, buys }); picksDb(fileIn(dir), { ...SMALL, vecs: [...SMALL.vecs, ...vecs] });
+  likeIndex(indexIn(dir), { ents, buys, owned: [[61, 45, 5]] }); picksDb(fileIn(dir), { ...SMALL, vecs: [...SMALL.vecs, ...vecs] });
   return { dir, picks: new Picks(fileIn(dir), indexIn(dir)) };
 }
 test("A5: taste is the token's fan's 20 newest known albums, averaged: the ones with no vector skipped, the older ones left out", async (t) => {
@@ -112,6 +112,7 @@ test("A5: taste is the token's fan's 20 newest known albums, averaged: the ones 
   assert.deepEqual((await ask(picks, { by: "taste" }))?.picks, [["a100", 1002], ["a200", 2002]]);   // 30 old albums on axis 0 would have said 1001
   assert.deepEqual((await picks.ask({ keys: ["a100"], by: "taste" }, 43)).picks, [["a100", 1001]], "another fan's own");
   assert.deepEqual((await picks.ask({ keys: ["a100"], by: "taste" }, 44)).picks, [["a100", 1002]], "a track they own, by its minus id");
+  assert.deepEqual((await picks.ask({ keys: ["a100"], by: "taste" }, 45)).picks, [["a100", 1002]], "the person, whom no entity counts as a buyer");
   assert.equal(await picks.ask({ keys: ["a100"], by: "taste" }, 77), null, "a fan the index does not know");
 });
 test("A5: taste with no album known (no index, none with a vector) is null", async (t) => {

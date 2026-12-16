@@ -23,6 +23,9 @@ def release(v, coll, albums, tracks):
 release("v1", [(77, "a", 100, 100, 5 * DAY, False, False)], [("a", 100, 5.0, None, None)], [(7, 100)])
 release("v2", [
     (1, "a", 100, 100, 50 * DAY, False, True),          # the person's own row
+    (1, "t", 7, 100, 49 * DAY, False, True),            # a track of it: one purchase, the earlier day
+    (1, "a", 600, 600, 51 * DAY, False, True),          # theirs alone: no entity, so no row
+    (1, "a", 200, 200, None, False, True),              # no purchase date
     (11, "a", 100, 100, 40 * DAY, False, False),
     (11, "t", 7, 100, 30 * DAY + 5, False, False),      # a track of album 100: one entity, the earlier day
     (12, "a", 100, 100, 41 * DAY, False, False),
@@ -73,9 +76,11 @@ id_of = {k: v[0] for k, v in ent.items()}
 buys = q("select ent, fan, at from buys order by ent, fan")
 assert buys == sorted([(id_of[("a", 100)], 11, 30), (id_of[("a", 100)], 12, 41), (id_of[("a", 100)], 14, 45), (id_of[("a", 9)], 13, 44), (id_of[("a", 9)], 14, 46),
                        (id_of[("a", 200)], 12, 42), (id_of[("t", 9)], 13, 43), (id_of[("a", 400)], 14, 47), (id_of[("a", 500)], 14, 48)]), buys
-assert sorted(q("select ent, fan, at from owns")) == buys
+# 036: `owns` has the person's too, for what they alone are answered from it (server/picks.mjs); nothing that counts or walks buyers does.
+assert sorted(q("select ent, fan, at from owns where fan != 1")) == buys
+assert q("select ent, at from owns where fan = 1") == [(id_of[("a", 100)], 49)], q("select ent, at from owns where fan = 1")
 assert all(n == q("select count(*) from buys where ent = ?", i)[0][0] for i, n in q("select id, fans from ent"))
-assert not q("select 1 from buys where fan in (1, 77)") and not q("select 1 from owns where fan in (1, 77)")
+assert not q("select 1 from buys where fan in (1, 77)") and not q("select 1 from owns where fan = 77")
 # A track folds to its album; one the index knows no album for is not in the fold and stands as itself.
 assert dict(q("select id, ent from track")) == {7: id_of[("a", 100)], 8: id_of[("a", 100)], 60: id_of[("a", 400)]}, q("select * from track")
 assert q("select built_at, version, fans from meta") == [(1_795_046_400, "like@020.1", 4)]

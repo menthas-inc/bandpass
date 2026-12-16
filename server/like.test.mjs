@@ -282,10 +282,10 @@ test("the way back: oneStep, or BANDPASS_LIKE_ENGINE=1 when the Like is made, an
 
 // ---- T5: supplied buyers answer only as a set ----
 /** Seed 1: three known buyers. Seed 6: six. Seed 7: twenty. Fans 11 to 32 are buyers a device may supply; 900 and up are unknown here. */
-function thin(t) {
+function thin(t, owned = []) {
   const dir = folder(t);
   likeIndex(fileIn(dir), {
-    ents: range(1, 9).map((id) => ({ id })),
+    ents: range(1, 9).map((id) => ({ id })), owned,
     buys: [
       ...range(1, 3).map((f) => [1, f, B - 1]),
       ...range(11, 13).map((f) => [2, f, B - 1]),             // X: three of the supplied
@@ -321,6 +321,13 @@ test("with fewer than twenty supplied fans known, the answer is exactly the one 
   // Enough of them, and the six known buyers are left aside for the set.
   const set = await like.ask({ seeds: [["a", 60]], buyers: SUPPLIED });
   assert.ok(set.items.length > 0 && set.items.every((i) => !("k" in i)) && !ids(set).includes(80));
+});
+
+test("036: a fan in owns alone (the person) is not a known buyer: supplied, they neither make the twenty nor are walked", async (t) => {
+  const person = 99, owned = range(1, 9).map((e) => [e, person, B - 1]); const like = thin(t, owned);
+  const seeds = [["a", 10]];
+  assert.deepEqual(await like.ask({ seeds, buyers: [...range(11, 29), person] }), await like.ask({ seeds }));     // nineteen and the person
+  assert.deepEqual(await like.ask({ seeds, buyers: [...SUPPLIED, person] }), await like.ask({ seeds, buyers: SUPPLIED }));
 });
 
 test("supplied buyers are ignored when the index already knows twenty of the seed's own", async (t) => {
