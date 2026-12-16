@@ -120,7 +120,7 @@ fun RadioScreen(s: RadioState, press: RadioPress, onBack: () -> Unit, onType: (S
             items(p.discover, key = { "new ${it.id}" }) { h -> RadioRow(h, s.air, press, travels = p.usual.none { it.first.id == h.id }) }
         }
         for ((name, kinds) in p.groups) item(key = name) {
-            Head(name, Modifier.padding(top = 16.dp)) { Count(kinds.sumOf { it.count }, name) { onGroup(name) } }
+            HeadAll(name, kinds.sumOf { it.count }, Modifier.padding(top = 16.dp)) { onGroup(name) }
             Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 for (four in kinds.chunked(4)) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { for (k in four) KindTile(k.kind, Modifier.weight(1f)) { onKind(k.kind) } }
             }
@@ -155,6 +155,13 @@ fun KindScreen(kind: Kind, index: List<SceneEntry>, mine: List<MyScene>, air: On
     val view = remember(index, mine, sub) { Kinds.page(index, mine, kind, sub) }
     val whole = rememberLazyListState()
     val narrowed = key(sub) { rememberLazyListState() }
+    val chips = rememberLazyListState()
+    // The chip that is on stays on screen, with the one before it, however the page came to it.
+    LaunchedEffect(sub) {
+        val at = if (sub == null) 0 else if (sub == Kinds.YOURS) 1 else view.subs.indexOfFirst { it.first == sub } + if (view.own > 0) 2 else 1
+        val shown = chips.layoutInfo.visibleItemsInfo.firstOrNull { it.index == at }
+        if (shown == null || shown.offset < 0 || shown.offset + shown.size > chips.layoutInfo.viewportEndOffset) chips.animateScrollToItem((at - 1).coerceAtLeast(0))
+    }
     BackHandler(sub != null && sub != first) { sub = null }
     Searchable("Find in ${kind.name}", remember(index) { index.filter { it.place.kind == kind } }, mine, air, press, if (sub == null) whole else narrowed, onBack, top = {
         Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -165,16 +172,16 @@ fun KindScreen(kind: Kind, index: List<SceneEntry>, mine: List<MyScene>, air: On
                 Text(radios(view.count), style = t("time"), color = Tide.textMuted, modifier = Modifier.padding(top = 6.dp))
             }
         }
-        LazyRow(Modifier.padding(top = 12.dp), contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyRow(Modifier.padding(top = 12.dp), chips, contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             item { Chip("All", view.count, sub == null) { sub = null } }
             if (view.own > 0) item { Chip(Kinds.YOURS, view.own, sub == Kinds.YOURS) { sub = Kinds.YOURS } }
             items(view.subs, key = { it.first }) { (name, n) -> Chip(name, n, sub == name) { sub = name } }
         }
     }) {
-        if (view.yours.isNotEmpty()) item(key = "yours") { Head(Kinds.YOURS, Modifier.padding(top = 8.dp)) { if (sub == null && view.own > view.yours.size) Count(view.own, Kinds.YOURS) { sub = Kinds.YOURS } } }
+        if (view.yours.isNotEmpty()) item(key = "yours") { if (sub == null && view.own > view.yours.size) HeadAll(Kinds.YOURS, view.own, Modifier.padding(top = 8.dp)) { sub = Kinds.YOURS } else Head(Kinds.YOURS, Modifier.padding(top = 8.dp)) }
         items(view.yours, key = { it.id }) { h -> RadioRow(h, air, press) }
         for (v in view.sections) {
-            item(key = "sub ${v.name}") { Head(v.name, Modifier.padding(top = 8.dp)) { if (sub == null) Count(v.count, v.name) { sub = v.name } } }
+            item(key = "sub ${v.name}") { if (sub == null) HeadAll(v.name, v.count, Modifier.padding(top = 8.dp)) { sub = v.name } else Head(v.name, Modifier.padding(top = 8.dp)) }
             items(v.hits, key = { it.id }) { h -> RadioRow(h, air, press) }
         }
     }
@@ -189,7 +196,7 @@ fun GroupScreen(group: String, index: List<SceneEntry>, mine: List<MyScene>, air
         Text("${radios(rows.sumOf { it.count })} of ${rows.count { it.count > 0 }} kinds", style = t("secondary"), color = Tide.textMuted, modifier = pad.padding(top = 8.dp))
     }) {
         for (r in rows) if (r.count > 0) item(key = r.kind.name) {
-            Head(r.kind.name, Modifier.padding(top = 10.dp)) { Count(r.count, r.kind.name) { onKind(r.kind) } }
+            HeadAll(r.kind.name, r.count, Modifier.padding(top = 10.dp)) { onKind(r.kind) }
             LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(r.hits, key = { it.id }) { h ->
                     val on = air.playing == h.id
@@ -293,13 +300,14 @@ private fun Head(text: String, modifier: Modifier = Modifier, end: @Composable (
         end()
     }
 
-/** How many there are, and the press that shows them all. */
+/** A head that shows all there is under it: the whole row presses, not only its count. */
 @Composable
-private fun Count(n: Int, of: String, onClick: () -> Unit) =
-    Row(Modifier.defaultMinSize(minHeight = sz("minTouch")).clip(rad("pill")).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 8.dp).semantics(mergeDescendants = true) { contentDescription = "All ${"%,d".format(n)} in $of" },
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text("%,d".format(n), style = t("time"), color = Tide.textMuted)
-        Icon(painterResource(R.drawable.ic_chevron), null, tint = Tide.textMuted, modifier = Modifier.size(20.dp))
+private fun HeadAll(text: String, n: Int, modifier: Modifier = Modifier, onClick: () -> Unit) =
+    Head(text, modifier.clickable(role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) { contentDescription = "All ${"%,d".format(n)} in $text" }) {
+        Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("%,d".format(n), style = t("time"), color = Tide.textMuted)
+            Icon(painterResource(R.drawable.ic_chevron), null, tint = Tide.textMuted, modifier = Modifier.size(20.dp))
+        }
     }
 
 @Composable

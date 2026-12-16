@@ -128,6 +128,20 @@ class RadioScreenTest {
         compose.onNodeWithText("Dusty house").assertIsDisplayed()
     }
 
+    /** The live pass, 2026-12-15: a press on the name of a section did nothing, only its count did. */
+    @Test fun aSectionsNameShowsAllOfIt() {
+        compose.setContent { KindScreen(house, index, mine, OnAir(), press, onBack = {}, onGroup = {}) }
+        compose.onNodeWithText("Deep house").performClick()
+        compose.onNodeWithText("Fourth house").assertIsDisplayed()
+    }
+
+    /** The live pass, 2026-12-15: the chip that was on stood past the edge of the screen. */
+    @Test fun theChipThatIsOnIsOnScreen() {
+        val many = List(8) { i -> e(20L + i, "Radio $i", "A long subgroup name $i", 9) } + e(40, "Last radio", "Zydeco house", 1)
+        compose.setContent { KindScreen(house, many, emptyList(), OnAir(), press, onBack = {}, onGroup = {}, first = "Zydeco house") }
+        compose.onNodeWithText("Zydeco house 1").assertIsDisplayed()
+    }
+
     @Test fun aKindIsSearchedOnItsOwn() {
         compose.setContent { KindScreen(house, index + SceneEntry(9, "Deep dub", "", emptyList(), 0, 1, Kinds.place("Techno & electro", "Dub techno")), mine, OnAir(), press, onBack = { events += "back" }, onGroup = {}) }
         compose.onNodeWithContentDescription("Find in House").performClick()

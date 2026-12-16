@@ -16,7 +16,7 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 ### 2026-12-15 · Phone: Radio is a tree, and every radio has a cover
 **Surface:** Android app (Radio and its new pages, the open radio, Home's Radio tile)
 **Was:** Radio was a search box over the fan's own scenes in a plain list; an open scene was a heading over albums; nothing had a picture.
-**Is:** Radio holds the search, Your radios (one card to a page of its own), Your usual by play count, three to discover, and sixteen kinds in two groups, Dance and Listening; a kind narrows to its subgroups in place and Back widens it. Every radio's cover is a contour map drawn on the phone from its id, its subgroup's icon the hill in the middle, lines only, in its kind's colour. An open radio has its cover, its place in the tree and Play this radio. Radio's words say radio, not scene.
+**Is:** Radio holds the search, Your radios (one card to a page of its own), Your usual by play count, three to discover, and sixteen kinds in two groups, Dance and Listening; a kind narrows to its subgroups in place and Back widens it. Every radio's cover is a contour map drawn on the phone from its id, its subgroup's icon the hill in the middle, lines only, in its kind's colour. An open radio has its cover, its place in the tree and Play this radio. Dance and Listening show smaller covers that only open; a section's whole heading row presses. Radio's words say radio, not scene.
 **Why:** The person, 2026-12-15: "let's make that page nicer … more like a tree"; of three cover styles they chose "look B. lines".
 **Design system impact:** Tide gains sixteen cover hues (`Kinds.ALL`), used on radio covers and nowhere else; the accent still marks every control and the playing row. New icon: shuffle.
 

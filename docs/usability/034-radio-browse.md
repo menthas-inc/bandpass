@@ -29,3 +29,14 @@ page, then Radio, each where it was left.
 **Starts at:** the app opened fresh in airplane mode.
 **Done when:** Radio draws whole from the phone; a press on Play says there is no connection.
 **Must not:** show an error over a page that is there.
+
+## Runs
+
+**2026-12-15, Pixel 9, over adb.** S1, S2 and S3 pass; S4 not run. No crash. The page draws at once, its covers a moment
+after (some still bare a quarter of a second in, all drawn within two). Scrolling: 13 ms the median frame and 21 ms the
+90th on Radio and on House, the same as the Feed's.
+
+Found and fixed:
+- A section's name did nothing; only the count and arrow beside it pressed. The whole row presses now.
+- Opened from a radio's path, a kind was narrowed to a chip that stood past the edge of the screen. The chip that is on
+  is brought on screen.
