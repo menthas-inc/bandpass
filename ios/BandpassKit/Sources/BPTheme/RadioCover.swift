@@ -36,7 +36,7 @@ nonisolated public struct RadioCoverArt: Sendable {
         jitter = (chance.next() - 0.5) * 18
         let hue = Float((kindHue + jitter) * .pi / 180)
         func tone(_ l: Float, _ c: Float) -> TideRGB { Oklab.srgbClipped(l, c * cos(hue), c * sin(hue)) }
-        ground = tone(0.2, 0.04); lineTone = tone(0.78, 0.1); ink = tone(0.93, 0.05)
+        ground = tone(0.185, 0.004); lineTone = tone(0.58, 0.008); ink = tone(0.76, 0.014)
         self.mark = mark
     }
 
@@ -96,7 +96,7 @@ nonisolated public struct RadioCoverArt: Sendable {
             for i in stride(from: 0, to: l.a.count, by: 2) { pts.append(CGPoint(x: CGFloat(l.a[i]), y: CGFloat(l.a[i + 1]))) }
             ctx.strokeLineSegments(between: pts)
         }
-        draw(lines, width: 0.8, color: over(0.28)); draw(index, width: 1, color: over(0.62))
+        draw(lines, width: 0.8, color: over(0.24)); draw(index, width: 1, color: over(0.46))
         ctx.translateBy(x: CGFloat(Self.O), y: CGFloat(Self.O)); ctx.scaleBy(x: CGFloat(Self.S), y: CGFloat(Self.S))
         set(ink); ctx.setLineWidth(1.8)
         for p in mark {

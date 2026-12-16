@@ -190,8 +190,8 @@ sealed interface CarPlay {
 
     companion object {
         fun decide(lapsed: Boolean, mayBrowse: Boolean, items: List<MediaItem>): CarPlay {
-            // AC-3: no new track starts while the session has lapsed.
-            if (lapsed) return Refuse
+            // AC-3: no new track starts while the session has lapsed, but a guest's own radio does (037 AC-2).
+            if (lapsed && !(items.isNotEmpty() && items.all { PlaybackService.refOf(it)?.guest == true })) return Refuse
             // A controller that may not browse never makes us search or read for it, whatever it asks (host-page review).
             if (!mayBrowse) return AsGiven
             val one = items.singleOrNull() ?: return AsGiven

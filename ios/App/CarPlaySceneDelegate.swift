@@ -110,7 +110,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         let c = p.controls
         withObservationTracking {
             var buttons: [CPNowPlayingButton] = []
-            if p.player.current != nil, let heart = UIImage(systemName: c.heartOn ? "heart.fill" : "heart") { buttons.append(CPNowPlayingImageButton(image: heart) { _ in Task { await c.pressHeart() } }) }
+            if c.hasHeart, let heart = UIImage(systemName: c.heartOn ? "heart.fill" : "heart") { buttons.append(CPNowPlayingImageButton(image: heart) { _ in Task { await c.pressHeart() } }) }
             for (n, s) in c.slots.enumerated() {
                 if let image = UIImage(systemName: "\(n + 1).circle\(s.holds ? ".fill" : "")") { image.accessibilityLabel = s.name; buttons.append(CPNowPlayingImageButton(image: image) { _ in Task { await c.pressSlot(n) } }) }
             }

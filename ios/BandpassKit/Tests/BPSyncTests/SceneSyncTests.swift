@@ -87,14 +87,26 @@ import BPModel
         web.stop(); #expect(await server.sceneNames(token: TOKEN, tag: "") == .unreachable)
     }
 
+    /// Spec 037 AC-7, AC-8: with no token the open asks, and no Authorization header at all.
+    @Test func withNoTokenTheRadiosAreAskedOpenly() async {
+        let mode = Box<Stubbed>(.text(200, names, etag: "\"1\""))
+        let web = Web { _ in mode.value }, server = web.server
+        #expect(await server.sceneNames(token: nil, tag: "\"0\"") == .ok(.fresh(tag: "\"1\"", value: index, raw: names)))
+        mode.value = .text(200, #"{"built_at":1,"id":2,"name":"Leaf","dropped":0,"albums":[]}"#)
+        #expect(await server.sceneRadio(token: nil, id: 2) == .ok(SceneRadio(id: 2, name: "Leaf", rows: [])))
+        #expect(web.seen.map(\.path) == ["/open/scenes/names", "/open/scenes/radio"]); #expect(web.seen.map(\.auth) == [nil, nil])
+        #expect(web.seen[0].tag == "\"0\"" && web.seen[1].body == #"{"id":2}"#)
+        mode.value = .text(429, ""); #expect(await server.sceneNames(token: nil, tag: "") == .unreachable)
+    }
+
     // ---- the sync's standing ----
     final class FakeServer: Server, @unchecked Sendable {
-        var answer: Answer<Tagged<SceneIndex>> = .unreachable, asked: [String] = [], onAsk: (@Sendable () async -> Void)?
+        var answer: Answer<Tagged<SceneIndex>> = .unreachable, asked: [String?] = [], onAsk: (@Sendable () async -> Void)?
         func me(token: String) async -> Answer<Int64> { .ok(1) }
         func heard(token: String, since: Int64, add: [Heard], now: Int64) async -> Answer<HeardPage> { .ok(HeardPage(seq: since, add: [], more: false)) }
         func playlists(token: String, since: Int64, lists: [Playlist], tracks: [PlaylistTrack]) async -> Answer<PlaylistPage> { unexpected("playlists", .unreachable) }
         func listens(token: String, rows: [Listen]) async -> Answer<Int64> { unexpected("plays", .unreachable) }
-        func sceneNames(token: String, tag: String) async -> Answer<Tagged<SceneIndex>> { asked.append(token); await onAsk?(); return answer }
+        func sceneNames(token: String?, tag: String) async -> Answer<Tagged<SceneIndex>> { asked.append(token); await onAsk?(); return answer }
     }
 
     @Test func nothingIsAskedWithNoTokenAndARefusedTokenStopsTheAsking() async {
@@ -113,6 +125,21 @@ import BPModel
         let gone = FakeServer(); gone.answer = .ok(.same); gone.onAsk = { await m.clear() }
         #expect(await HeardSync(server: gone, store: m, heard: m).scenes(ask) == .refused)                          // an answer after a disconnect is dropped
         #expect(await HeardSync(server: nil, store: m, heard: m).scenes(ask) == .refused)                           // a build with no server
+    }
+
+    /// Spec 037 AC-7: no connection or a guest asks with no token; a connected fan with theirs, and a refused one is told so as before.
+    @Test func radiosAreAskedWithTheFansTokenOnlyWhileConnectedAndNotAGuest() async {
+        let s = FakeServer(), m = Device(), a = HeardSync(server: s, store: m, heard: m)
+        let ask: @Sendable (any Server, String?) async -> Answer<Tagged<SceneIndex>> = { srv, t in await srv.sceneNames(token: t, tag: "") }
+        s.answer = .ok(.same)
+        #expect(await a.radios(guest: false, ask) == .ok(.same)); #expect(s.asked == [nil])
+        _ = await a.connect(TOKEN)
+        #expect(await a.radios(guest: false, ask) == .ok(.same)); #expect(s.asked == [nil, TOKEN])
+        #expect(await a.radios(guest: true, ask) == .ok(.same)); #expect(s.asked == [nil, TOKEN, nil])
+        s.answer = .refused
+        #expect(await a.radios(guest: false, ask) == .refused); #expect(m.stateValue!.error == SyncState.refused)
+        s.answer = .ok(.same); #expect(await a.radios(guest: true, ask) == .ok(.same))
+        #expect(await HeardSync(server: nil, store: m, heard: m).radios(guest: true, ask) == .unreachable)
     }
 
     @Test func aScenePlaySaysSoInACodeThePlaysTake() {

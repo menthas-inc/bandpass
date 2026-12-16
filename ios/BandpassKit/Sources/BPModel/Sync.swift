@@ -273,11 +273,12 @@ public protocol Server: Sendable {
     /// Spec 036: the track each album of `keys` starts on, by `ask`'s method.
     func picks(token: String, ask: PickAsk, keys: [String]) async -> Picked
     /// Spec 032: the atlas's search index, asked with the kept copy's `tag`.
-    func sceneNames(token: String, tag: String) async -> Answer<Tagged<SceneIndex>>
+    /// With no token (037) the two radio asks are the open ones.
+    func sceneNames(token: String?, tag: String) async -> Answer<Tagged<SceneIndex>>
     /// Spec 032: the fan's own scenes.
     func sceneMine(token: String, tag: String) async -> Answer<Tagged<[MyScene]>>
     /// Spec 032: a scene's radio list.
-    func sceneRadio(token: String, id: Int64) async -> Answer<SceneRadio>
+    func sceneRadio(token: String?, id: Int64) async -> Answer<SceneRadio>
 }
 
 extension Server {
@@ -289,7 +290,7 @@ extension Server {
     public func taste(token: String, keys: [String]) async -> Tasted { .away }
     public func sceneAlbum(token: String, keys: [String]) async -> Tasted { .away }
     public func picks(token: String, ask: PickAsk, keys: [String]) async -> Picked { .away }
-    public func sceneNames(token: String, tag: String) async -> Answer<Tagged<SceneIndex>> { .unreachable }
+    public func sceneNames(token: String?, tag: String) async -> Answer<Tagged<SceneIndex>> { .unreachable }
     public func sceneMine(token: String, tag: String) async -> Answer<Tagged<[MyScene]>> { .unreachable }
-    public func sceneRadio(token: String, id: Int64) async -> Answer<SceneRadio> { .unreachable }
+    public func sceneRadio(token: String?, id: Int64) async -> Answer<SceneRadio> { .unreachable }
 }

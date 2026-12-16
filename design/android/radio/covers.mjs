@@ -130,11 +130,11 @@ export function cover(id, mark, hue, style = 'relief', size = '100%', radius = 2
       let v = .16 * Math.sin(x * .05 + p1) * Math.cos(y * .045 + p2) + .1 * Math.sin((x + y) * .07 + p2); for (const h of hills) v += h[2] * h[3] ** 2 / ((x - h[0]) ** 2 + (y - h[1]) ** 2 + h[3] ** 2);
       const e = Math.max(0, d - 4.5); v = v * (1 - Math.exp(-((e / 17) ** 2))) + 1.75 * Math.exp(-e / 13); f[(j + 1) * n + i + 1] = v; }
     const h = style === 'line' ? 45 : hue + (r() - .5) * 18, one = style === 'line';
-    const ground = one ? '#08090c' : oklch(.2, .04, h), band = oklch(.68, .12, h), line = one ? '#F2B9A5' : oklch(.78, .1, h), ink = one ? '#F2B9A5' : oklch(.93, .05, h);
+    const ground = one ? '#0a0b0d' : oklch(.185, .004, h), band = oklch(.68, .12, h), line = one ? '#F2B9A5' : oklch(.58, .008, h), ink = one ? '#F2B9A5' : oklch(.76, .014, h);
     let s = `<rect width="100" height="100" fill="${ground}"/>`;
     for (let l = 0; l < 13; l++) { const lv = .12 + l * .135; const ps = loops(f, n, lv); if (!ps.length) continue;
       const d = ps.map((p) => { const q = p.map(([a, b]) => [(a - 1) * step - 2, (b - 1) * step - 2]); const m = q.map((a, i) => { const b = q[(i + 1) % q.length]; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; }); return `M${r1(m.at(-1)[0])} ${r1(m.at(-1)[1])}` + q.map((a, i) => `Q${r1(a[0])} ${r1(a[1])} ${r1(m[i][0])} ${r1(m[i][1])}`).join('') + 'Z'; }).join('');
-      const idx = l % 4 === 3; s += `<path d="${d}" fill="${style === 'relief' ? band : 'none'}" fill-opacity="${style === 'relief' ? .062 : 0}" fill-rule="evenodd" stroke="${line}" stroke-opacity="${idx ? .62 : .28}" stroke-width="${idx ? 1 : .8}"/>`; }
+      const idx = l % 4 === 3; s += `<path d="${d}" fill="${style === 'relief' ? band : 'none'}" fill-opacity="${style === 'relief' ? .062 : 0}" fill-rule="evenodd" stroke="${line}" stroke-opacity="${idx ? .46 : .24}" stroke-width="${idx ? 1 : .8}"/>`; }
     s += `<g transform="translate(${O} ${O}) scale(${S})" fill="none" stroke="${ink}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">` + parts.map((p) => { const t = p.rot ? ` transform="rotate(${p.rot} 12 12)"` : ''; return p.dot ? `<circle cx="${p.dot[0]}" cy="${p.dot[1]}" r="${p.dot[2]}" fill="${ink}" stroke="none"${t}/>` : `<path d="${p.d}"${t}/>`; }).join('') + '</g>';
     cache.set(k, inner = s);
   }

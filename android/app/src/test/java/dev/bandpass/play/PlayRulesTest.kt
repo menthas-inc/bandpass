@@ -14,6 +14,15 @@ class PlayRulesTest {
         assertTrue(PlayRules.heard(3_000))
     }
 
+    /** Spec 037 AC-4: a guest's track writes nothing while the session is not In; a fan's track does, a lapse in the middle included. */
+    @Test fun aGuestsTrackIsRecordedOnlyOnceTheSessionIsIn() {
+        val guest = ref.copy(guest = true)
+        assertFalse(PlayRules.records(guest, signedIn = false))
+        assertTrue(PlayRules.records(guest, signedIn = true))
+        assertTrue(PlayRules.records(ref, signedIn = false))
+        assertTrue(PlayRules.records(ref, signedIn = true))
+    }
+
     @Test fun heardMarksTheTrackAndItsRelease() {
         assertEquals(setOf("t5", "a3"), PlayRules.heardKeys(ref))
         assertEquals(setOf("t5"), PlayRules.heardKeys(ref.copy(type = "t", tralbumId = 5)))

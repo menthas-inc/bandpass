@@ -54,6 +54,15 @@ struct CoversTests {
         #expect(cache.cached("t/9", px: 64) == nil, "a size of its own")
     }
 
+    /// Spec 037: near graphite. The kind's hue is a breath in the greys, never a colour that pops out of the page.
+    @Test func aCoverIsNearGraphite() throws {
+        for hue in stride(from: 10.0, to: 360, by: 25) {
+            let d = pixels(try #require(RadioCoverArt(id: 11746, kind: "Bass & garage", sub: "UK bass", hue: hue).image(px: 60)))
+            let most = stride(from: 0, to: d.count, by: 4).map { Int(max(d[$0], d[$0 + 1], d[$0 + 2])) - Int(min(d[$0], d[$0 + 1], d[$0 + 2])) }.max()!
+            #expect(most <= 16, "hue \(hue): \(most)")
+        }
+    }
+
     /// The server's sort and the phone's marks name the same sixteen kinds, and no mark is for a subgroup that is not there (RCOV-09).
     @Test func everyKindOfTheServersSortIsDrawn() throws {
         let sorted = Set(try #require(JSONSerialization.jsonObject(with: Repo.data("server/scene-kinds.json")) as? [String: Any]).keys)

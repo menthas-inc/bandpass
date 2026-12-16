@@ -11,11 +11,18 @@ import org.robolectric.RobolectricTestRunner
 class LoginRulesTest {
     private fun d(url: String) = LoginRules.decide(Uri.parse(url))
 
-    @Test fun aFirstOpenGoesStraightToTheLoginPage() {
-        // Feature spec item 2: the login page itself on first open, "again" only once a session has lapsed (live pass, 2026-10-31).
-        assertEquals(true, LoginRules.openAtOnce(lapsed = true, everRefreshed = false))
-        assertEquals(false, LoginRules.openAtOnce(lapsed = true, everRefreshed = true))
-        assertEquals(false, LoginRules.openAtOnce(lapsed = false, everRefreshed = false))
+    /** Spec 037's table, row by row: the login page is never opened by itself. */
+    @Test fun theAppShowsWhatTheSessionAndTheFirstRefreshSay() {
+        fun shown(s: dev.bandpass.session.Session.State, refreshed: Boolean, listening: Boolean = false) = LoginRules.shown(s, refreshed, listening)
+        val ins = dev.bandpass.session.Session.State.In(7)
+        val unknown = dev.bandpass.session.Session.State.Unknown; val lapsed = dev.bandpass.session.Session.State.Lapsed
+        assertEquals(LoginRules.Shown.Full, shown(ins, false)); assertEquals(LoginRules.Shown.Full, shown(ins, true))
+        assertEquals(LoginRules.Shown.Full, shown(unknown, true)); assertEquals(LoginRules.Shown.Guest, shown(unknown, false))
+        assertEquals(LoginRules.Shown.Guest, shown(lapsed, false))
+        assertEquals(LoginRules.Shown.LogInAgain, shown(lapsed, true))
+        // Listen to radios: the guest app until a login (In is Full whatever was pressed).
+        assertEquals(LoginRules.Shown.Guest, shown(lapsed, true, listening = true))
+        assertEquals(LoginRules.Shown.Full, shown(ins, true, listening = true)); assertEquals(LoginRules.Shown.Full, shown(unknown, true, listening = true))
     }
 
     @Test fun bandcampStaysIn() {

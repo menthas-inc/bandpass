@@ -100,10 +100,10 @@ public struct AdminScreen: View {
     }
 }
 
-/// The lapsed screen: Bandcamp's session ended; the one way on is to log in again (LAPSED, Login.png).
+/// The lapsed screen: Bandcamp's session ended; log in again, or listen to the radios without (LAPSED, Login.png; 037 AC-6).
 public struct LapsedScreen: View {
-    let onLogIn: () -> Void
-    public init(onLogIn: @escaping () -> Void) { self.onLogIn = onLogIn }
+    let onLogIn: () -> Void, onListen: () -> Void
+    public init(onLogIn: @escaping () -> Void, onListen: @escaping () -> Void) { self.onLogIn = onLogIn; self.onListen = onListen }
     public var body: some View {
         VStack(spacing: 20) {
             BrandMark(size: 56)
@@ -113,6 +113,7 @@ public struct LapsedScreen: View {
                     .padding(.horizontal, 40).frame(minHeight: 50).background(Tide.accent, in: Capsule()).contentShape(Capsule())
             }
             .buttonStyle(TidePress2())
+            TextAction("Listen to radios", action: onListen)
         }
         .padding(pad).frame(maxWidth: .infinity, maxHeight: .infinity)
         .screenBackground()

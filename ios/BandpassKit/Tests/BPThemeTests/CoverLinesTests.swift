@@ -28,7 +28,7 @@ struct CoverLinesTests {
             #expect(abs(graphite[0] - got[0]) < 0.01, "line \(i) keeps graphite's lightness")
             #expect(apart(hue(got), hue(lab(orange))) < 20, "line \(i) within 20 degrees of the cover's hue")
             let chroma = hypot(got[1], got[2])
-            #expect(chroma > 0.05 && chroma <= 0.201, "line \(i) is coloured, at most the cap: \(chroma)")
+            #expect(chroma > 0.05 && chroma <= 0.091, "line \(i) is coloured, at most the cap: \(chroma)")
         }
         #expect(apart(hue(lab(lines[1])), hue(lab(orange))) < 3, "the middle line is the cover's hue")
     }

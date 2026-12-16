@@ -30,6 +30,16 @@ class SessionCommandsTest {
         assertEquals(R.drawable.ic_check, b[1].iconResId)
     }
 
+    /** Spec 037 AC-3: no heart and no playlists on the lock screen or in the car for a guest's track, until the session is In. */
+    @Test fun aGuestsTrackHasNoButtons() {
+        val slots = listOf(NowPlaying.Slot("p1", "Road trip", false))
+        val fan = TrackRef(7, "a", 3, 5)
+        assertEquals(emptyList<String>(), NowPlaying.buttonsFor(context, fan.copy(guest = true), signedIn = false, heartOn = false, slots = slots).map { it.sessionCommand!!.customAction })
+        assertEquals(listOf(PlaybackService.HEART, NowPlaying.PLAYLIST + 0), NowPlaying.buttonsFor(context, fan.copy(guest = true), signedIn = true, heartOn = false, slots = slots).map { it.sessionCommand!!.customAction })
+        assertEquals(listOf(PlaybackService.HEART, NowPlaying.PLAYLIST + 0), NowPlaying.buttonsFor(context, fan, signedIn = false, heartOn = false, slots = slots).map { it.sessionCommand!!.customAction })
+        assertEquals(listOf(PlaybackService.HEART), NowPlaying.buttonsFor(context, null, signedIn = false, heartOn = false, slots = emptyList()).map { it.sessionCommand!!.customAction })
+    }
+
     @Test fun onlyThreeSlotsEverShow() {
         val four = (1..4).map { NowPlaying.Slot("p$it", "P$it", false) }
         assertEquals(4, NowPlaying.buttons(context, false, four).size)

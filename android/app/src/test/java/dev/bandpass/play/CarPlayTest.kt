@@ -20,6 +20,14 @@ class CarPlayTest {
         assertEquals(CarPlay.Refuse, CarPlay.decide(lapsed = true, mayBrowse = true, listOf(search("four tet"))))
     }
 
+    /** Spec 037 AC-2: a guest's radio plays with nobody logged in; one fan's item among them and nothing starts, as before. */
+    @Test fun aGuestsRadioPlaysWithNobodyLoggedIn() {
+        val guests = PlaybackService.itemOf(ref.copy(guest = true))
+        assertEquals(CarPlay.AsGiven, CarPlay.decide(lapsed = true, mayBrowse = true, listOf(guests, guests)))
+        assertEquals(CarPlay.Refuse, CarPlay.decide(lapsed = true, mayBrowse = true, listOf(guests, fromTheApp)))
+        assertEquals(CarPlay.Refuse, CarPlay.decide(lapsed = true, mayBrowse = true, emptyList()))
+    }
+
     @Test fun aVoiceAskSearchesAndAnEmptyOneResumes() {
         assertEquals(CarPlay.Search("four tet"), CarPlay.decide(false, true, listOf(search("four tet"))))
         assertEquals(CarPlay.Resume, CarPlay.decide(false, true, listOf(search(""))))

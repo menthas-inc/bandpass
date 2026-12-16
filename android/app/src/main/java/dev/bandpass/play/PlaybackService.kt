@@ -213,7 +213,8 @@ class PlaybackService : MediaLibraryService() {
                 val ref = current.value ?: continue
                 if (player.duration != C.TIME_UNSET) durationS = (player.duration / 1000).toInt()
                 if (player.isPlaying) playedS++
-                if (player.isPlaying && heardFor != ref.trackId && PlayRules.heard(playedS * 1_000L)) {
+                // Spec 037 AC-4: a guest's track leaves no heard mark, and with none no listen row (logListen needs it).
+                if (player.isPlaying && heardFor != ref.trackId && PlayRules.heard(playedS * 1_000L) && PlayRules.records(ref, Session.current.value is Session.State.In)) {
                     heardFor = ref.trackId
                     val at = System.currentTimeMillis()
                     db.play().heard(PlayRules.heardKeys(ref).map { Heard(it, at) })
@@ -226,8 +227,8 @@ class PlaybackService : MediaLibraryService() {
         scope.launch {
             current.flatMapLatest { ref ->
                 if (ref == null) flowOf(NowPlaying.buttons(this@PlaybackService, false, emptyList()))
-                else combine(Bandpass.hearts(this@PlaybackService).state("t${ref.trackId}"), playlists.topThree(), playlists.holding(listOf(ref.trackId))) { h, top, held ->
-                    NowPlaying.buttons(this@PlaybackService, h == Hearts.State.On || (h as? Hearts.State.Pending)?.on == true,
+                else combine(Bandpass.hearts(this@PlaybackService).state("t${ref.trackId}"), playlists.topThree(), playlists.holding(listOf(ref.trackId)), Session.current) { h, top, held, session ->
+                    NowPlaying.buttonsFor(this@PlaybackService, ref, session is Session.State.In, h == Hearts.State.On || (h as? Hearts.State.Pending)?.on == true,
                         top.map { NowPlaying.Slot(it.id, it.name, (held[it.id] ?: 0) > 0) })
                 }
             }.collect { session?.setMediaButtonPreferences(ImmutableList.copyOf(it)) }
@@ -420,7 +421,7 @@ class PlaybackService : MediaLibraryService() {
         fun itemOf(ref: TrackRef): MediaItem = MediaItem.Builder()
             .setMediaId(ref.uri).setUri(ref.uri)
             .setMediaMetadata(MediaMetadata.Builder().setTitle(ref.title).setArtist(ref.artist).setAlbumTitle(ref.album)
-                .setArtworkUri(TrackRef.artUrl(ref.artId)?.let(Uri::parse)).setExtras(Bundle().apply { putLong("artId", ref.artId); putBoolean("lead", ref.lead); putLong("albumId", ref.albumId); putBoolean("queued", ref.queued); putString("origin", ref.origin); putString("how", ref.how); putLong("scene", ref.scene); putString("sceneName", ref.sceneName) })
+                .setArtworkUri(TrackRef.artUrl(ref.artId)?.let(Uri::parse)).setExtras(Bundle().apply { putLong("artId", ref.artId); putBoolean("lead", ref.lead); putLong("albumId", ref.albumId); putBoolean("queued", ref.queued); putString("origin", ref.origin); putString("how", ref.how); putBoolean("guest", ref.guest); putLong("scene", ref.scene); putString("sceneName", ref.sceneName) })
                 .setIsPlayable(true).setIsBrowsable(false).build())
             .build()
 
@@ -441,7 +442,7 @@ class PlaybackService : MediaLibraryService() {
             title = item.mediaMetadata.title?.toString() ?: "", artist = item.mediaMetadata.artist?.toString() ?: "",
             album = item.mediaMetadata.albumTitle?.toString() ?: "", artId = item.mediaMetadata.extras?.getLong("artId") ?: 0,
             lead = item.mediaMetadata.extras?.getBoolean("lead") ?: false, albumId = item.mediaMetadata.extras?.getLong("albumId") ?: 0,
-            queued = item.mediaMetadata.extras?.getBoolean("queued") ?: false, origin = item.mediaMetadata.extras?.getString("origin").orEmpty(),
+            queued = item.mediaMetadata.extras?.getBoolean("queued") ?: false, guest = item.mediaMetadata.extras?.getBoolean("guest") ?: false, origin = item.mediaMetadata.extras?.getString("origin").orEmpty(),
             scene = item.mediaMetadata.extras?.getLong("scene", -1) ?: -1, sceneName = item.mediaMetadata.extras?.getString("sceneName").orEmpty(),
         )
     }

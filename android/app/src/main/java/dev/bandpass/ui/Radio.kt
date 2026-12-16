@@ -60,6 +60,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.bandpass.R
 import dev.bandpass.feed.Kind
 import dev.bandpass.feed.KindRow
@@ -102,14 +103,16 @@ data class RadioState(
  * kinds in their two groups. The covers are worked out on the phone ([RadioCover]).
  */
 @Composable
-fun RadioScreen(s: RadioState, press: RadioPress, onBack: () -> Unit, onType: (String) -> Unit, onRetry: () -> Unit, onYours: () -> Unit = {}, onOthers: () -> Unit = {}, onKind: (Kind) -> Unit = {}, onGroup: (String) -> Unit = {}) {
+fun RadioScreen(s: RadioState, press: RadioPress, onBack: () -> Unit, onType: (String) -> Unit, onRetry: () -> Unit, onYours: () -> Unit = {}, onOthers: () -> Unit = {}, onKind: (Kind) -> Unit = {}, onGroup: (String) -> Unit = {},
+    /** Spec 037: the guest app: the mark and Log in take the Back's place. */
+    onLogIn: (() -> Unit)? = null) {
     val typed = Scenes.words(s.text).isNotEmpty()
     BackHandler(typed) { onType("") }
     // Two places: the page's own is still there when the search is cleared.
     val page = rememberLazyListState(); val found = rememberLazyListState()
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), if (typed) found else page, bottomRoom()) {
         item(key = "top") {
-            TopRow(onBack)
+            if (onLogIn == null) TopRow(onBack) else GuestTop(onLogIn)
             Text("Radio", style = t("screenTitle"), modifier = pad.semantics { heading() })
             SearchField(s.text, "Find a radio", s.enabled, onType = onType)
             if (s.failed) StatusLine(Status.Failed, onRetry, failed = if (s.page.groups.isEmpty()) dev.bandpass.Net.away(Scenes.AWAY) else Scenes.OWN_AWAY)
@@ -278,6 +281,20 @@ internal fun RadioHead(h: SceneHit, air: OnAir, focus: Modifier, onKind: () -> U
 
 private fun radios(n: Int) = if (n == 1) "1 radio" else "%,d radios".format(n)
 private fun ofYours(h: SceneHit) = if (h.count == 1) "1 of your albums" else "${h.count} of your albums"
+
+/** Spec 037: the guest's top: the mark and the name, and Log in where Settings is in the full app. No Back: Back leaves the app. */
+@Composable
+private fun GuestTop(onLogIn: () -> Unit) = Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Icon(painterResource(R.drawable.ic_mark), null, tint = Tide.mark, modifier = Modifier.size(28.dp))
+    Text("Bandpass", style = t("body").copy(fontSize = 22.sp, fontWeight = FontWeight(500)), modifier = Modifier.padding(start = 12.dp).weight(1f))
+    // 44 dp drawn inside the 48 dp touch size.
+    Box(Modifier.defaultMinSize(sz("minTouch"), sz("minTouch")).clickable(role = Role.Button, onClick = onLogIn), contentAlignment = Alignment.Center) {
+        Row(Modifier.defaultMinSize(minHeight = 44.dp).clip(rad("pill")).background(Tide.accent.copy(alpha = 0.14f)).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_person), null, tint = Tide.accent, modifier = Modifier.size(22.dp))
+            Text("Log in", style = t("body").copy(fontWeight = FontWeight(500)), color = Tide.accent, modifier = Modifier.padding(start = 8.dp))
+        }
+    }
+}
 
 @Composable
 private fun TopRow(onBack: () -> Unit, end: @Composable () -> Unit = {}) = Row(Modifier.fillMaxWidth().padding(8.dp)) {

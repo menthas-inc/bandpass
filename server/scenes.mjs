@@ -159,6 +159,9 @@ export class Atlas {
     return n.namesOut;
   }
 
+  /** Whether `names()` has this radio. */
+  lists(id) { return this.open().index.some((e) => e.id === id); }
+
   /** `nodeId`'s top 200 by buyers, each looked up live against `like/index.db`'s own `ent` table; a row with no card there is
    *  dropped, counted in `dropped`, not shown blank. `{ albums: [] }` for a node id the atlas does not have. */
   radio(nodeId) {

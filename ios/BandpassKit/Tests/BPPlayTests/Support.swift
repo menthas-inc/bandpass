@@ -130,7 +130,7 @@ final class FakeEngine: PlayerEngine {
     let askedTracks = Log<Int64>()
     let listens = Log<Listen>(), heard = Log<[Heard]>(), plays = Log<Plays>(), queues = Log<QueueRow>(), drops = Log<Int64>()
     let synced = Box(0), backgroundBegun = Box(0), backgroundEnded = Box(0)
-    let online = Box(true)
+    let online = Box(true), loggedIn = Box(true)
     let inflight = Box(0), peak = Box(0)
     let gates = Box<[Int64: Gate]>([:])
     let failures = Box<[Int64: Error]>([:])
@@ -164,7 +164,7 @@ final class FakeEngine: PlayerEngine {
             queue: { [savedQueue] in savedQueue.value },
             putQueue: { [queues, savedQueue] in queues.add($0); savedQueue.value = $0 },
             now: { clock.value },
-            online: { [online] in online.value },
+            online: { [online] in online.value }, loggedIn: { [loggedIn] in loggedIn.value },
             beginBackgroundTask: { [backgroundBegun, backgroundEnded] in backgroundBegun.value += 1; return { backgroundEnded.value += 1 } },
             session: session)
         player = Player(ports: ports, makeEngine: { [unowned self] in self.engines += 1; return self.engines == 1 ? self.engine : self.makeNext() }, timers: timers)

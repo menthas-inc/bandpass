@@ -84,6 +84,7 @@ extension View {
 
 /// The feed's row (G-24): art with its heard mark, title, artist, avatars and a two-line caption, then Heart, Play and More like this.
 struct StoryRow: View {
+    @Environment(\.guest) private var guest
     let r: RowView, item: HeartItem
     let isPlaying: Bool, isStarting: Bool
     let onOpen: () -> Void, onPlay: () -> Void, onShare: () -> Void, onMarkHeard: () -> Void
@@ -99,7 +100,7 @@ struct StoryRow: View {
         ZStack(alignment: .topLeading) {
             ArtTile(artId: r.artId, size: Lists.art, radius: Lists.artRadius)
             // The 44 pt hit area is centred on a 24 pt chip that sits on the art's corner.
-            HeardMark(title: r.title, heard: r.heard, action: onMarkHeard).offset(x: -14, y: -14)
+            if !guest { HeardMark(title: r.title, heard: r.heard, action: onMarkHeard).offset(x: -14, y: -14) }
         }
     }
 

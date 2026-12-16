@@ -503,12 +503,15 @@ fun AdminScreen(
 // ---- Session lapsed (feature spec item 2) ----
 
 @Composable
-fun LapsedScreen(onLogIn: () -> Unit) {
+fun LapsedScreen(onLogIn: () -> Unit, onListen: () -> Unit = {}) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(painterResource(R.drawable.ic_mark), null, tint = Tide.mark, modifier = Modifier.padding(bottom = 20.dp).size(56.dp))
             Text("Log in to Bandcamp again", style = t("sheetTitle"))
             Text("Log in", style = t("body"), color = Tide.onAccent, modifier = Modifier.padding(top = 20.dp).clip(rad("pill")).background(Tide.accent)
                 .clickable(role = Role.Button, onClick = onLogIn).defaultMinSize(minHeight = sz("minTouch")).padding(horizontal = 28.dp, vertical = 12.dp))
+            // Spec 037 AC-6: the radios need no login.
+            Text("Listen to radios", style = t("body"), color = Tide.accent, modifier = Modifier.padding(top = 8.dp).defaultMinSize(minHeight = sz("minTouch")).clickable(role = Role.Button, onClick = onListen).padding(horizontal = 16.dp, vertical = 12.dp))
         }
     }
 }

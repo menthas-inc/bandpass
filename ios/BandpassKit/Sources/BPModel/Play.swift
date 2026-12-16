@@ -26,6 +26,8 @@ public struct TrackRef: Sendable, Equatable, Hashable, Codable {
     public var pick: Int64
     /// Spec 036 AC-12: how the track was chosen, one of `pickWords`; empty for a track chosen by hand. The player says what was really served.
     public var how: String
+    /// Spec 037: queued by someone with no login; nothing is written of its play while there is none (AC-4).
+    public var guest: Bool
 
     /// `pick` for the first track that streams.
     public static let first: Int64 = -1
@@ -33,18 +35,18 @@ public struct TrackRef: Sendable, Equatable, Hashable, Codable {
     public static let pickWords: Set<String> = ["fit", "taste", "bought", "featured", "first", "close"]
 
     public init(bandId: Int64, type: String, tralbumId: Int64, trackId: Int64, title: String = "", artist: String = "", artId: Int64 = 0, album: String = "",
-                lead: Bool = false, albumId: Int64 = 0, queued: Bool = false, origin: String = "", scene: Int64 = -1, sceneName: String = "", pick: Int64 = 0, how: String = "") {
+                lead: Bool = false, albumId: Int64 = 0, queued: Bool = false, origin: String = "", scene: Int64 = -1, sceneName: String = "", pick: Int64 = 0, how: String = "", guest: Bool = false) {
         self.bandId = bandId; self.type = type; self.tralbumId = tralbumId; self.trackId = trackId; self.title = title; self.artist = artist; self.artId = artId
         self.album = album; self.lead = lead; self.albumId = albumId; self.queued = queued; self.origin = origin; self.scene = scene; self.sceneName = sceneName
-        self.pick = pick; self.how = how
+        self.pick = pick; self.how = how; self.guest = guest
     }
-    enum CodingKeys: String, CodingKey { case bandId, type, tralbumId, trackId, title, artist, artId, album, lead, albumId, queued, origin, scene, sceneName, pick, how }
+    enum CodingKeys: String, CodingKey { case bandId, type, tralbumId, trackId, title, artist, artId, album, lead, albumId, queued, origin, scene, sceneName, pick, how, guest }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.init(bandId: try c.decode(Int64.self, forKey: .bandId), type: try c.decode(String.self, forKey: .type), tralbumId: try c.decode(Int64.self, forKey: .tralbumId),
                   trackId: try c.decode(Int64.self, forKey: .trackId), title: c.lenient(.title, ""), artist: c.lenient(.artist, ""), artId: c.lenient(.artId, 0),
                   album: c.lenient(.album, ""), lead: c.lenient(.lead, false), albumId: c.lenient(.albumId, 0), queued: c.lenient(.queued, false),
-                  origin: c.lenient(.origin, ""), scene: c.lenient(.scene, -1), sceneName: c.lenient(.sceneName, ""), pick: c.lenient(.pick, 0), how: c.lenient(.how, ""))
+                  origin: c.lenient(.origin, ""), scene: c.lenient(.scene, -1), sceneName: c.lenient(.sceneName, ""), pick: c.lenient(.pick, 0), how: c.lenient(.how, ""), guest: c.lenient(.guest, false))
     }
 
     /// The radio that is playing while this track does: one added to the queue by hand only passes through.

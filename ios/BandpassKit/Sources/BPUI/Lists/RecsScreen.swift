@@ -28,6 +28,7 @@ public struct RecsScreen: View {
     let title: String?
     let header: AnyView?, head: AnyView?
     @State private var sheet = false
+    @Environment(\.guest) private var guest
     @AccessibilityFocusState private var headingFocus: Bool
 
     public init(s: RecsState, playing: String?, starting: String?, onRetry: @escaping () -> Void, onSelect: @escaping (@escaping (RecSelection) -> RecSelection) -> Void,
@@ -65,11 +66,11 @@ public struct RecsScreen: View {
                 PlaceholderText(s.standing.note ?? "Loading…", action: s.standing.retry ? "Retry" : nil, onAction: onRetry).tideRow()
             } else {
                 VStack(alignment: .leading, spacing: 0) {
-                    ChipRow(chips: [
+                    if !guest { ChipRow(chips: [
                         ChipSpec(name: "Unheard only", count: c.unheard, on: sel.unheardOnly) { edit { $0.unheardOnly.toggle() } },
                         ChipSpec(name: "New to me", count: c.newToMe, on: sel.newToMe) { edit { $0.newToMe.toggle() } },
                         ChipSpec(name: "New releases", count: c.newOnly, on: sel.newOnly) { edit { $0.newOnly.toggle() } },
-                    ])
+                    ]) }
                     // A list that lands with no note is announced by this line (020 AC-25).
                     CountLine(text: "\(s.view.shown.formatted()) of \(s.view.total.formatted()) albums")
                         .onChange(of: s.view.shown) { if s.announce && s.standing.note == nil { AccessibilityNotification.Announcement("\($1) of \(s.view.total) albums").post() } }
@@ -89,7 +90,7 @@ public struct RecsScreen: View {
         .task(id: s.key) { if s.announce { await Task.yield(); headingFocus = true } }
         .navigationTitle(title ?? "").titleBar(large: title != nil)
         .toolbar {
-            if s.standing.list { ToolbarItem(placement: .barTrailing) { BarButton(icon: .filters, label: "Filters") { sheet = true } } }
+            if s.standing.list { ToolbarItem(placement: .barTrailing) { BarButton(icon: .filters, label: guest ? "Order" : "Filters") { sheet = true } } }
         }
         .sheet(isPresented: $sheet) { RecSheet(s: s, onSelect: onSelect, onOrder: onOrder, onTasteRetry: onTasteRetry, onChoose: onChoose) }
         .screenBackground()
@@ -99,10 +100,11 @@ public struct RecsScreen: View {
         let r = e.row
         // What the swipe does, by name, for VoiceOver; the row's own press still opens the album. Not for me comes last, and the row stays.
         var actions = [RowAction(name: "Add to the queue") { onQueue(r) }]
-        if !e.heard { actions.append(RowAction(name: "Mark as heard") { onMarkHeard(r) }) }
+        if !e.heard && !guest { actions.append(RowAction(name: "Mark as heard") { onMarkHeard(r) }) }
         if let onHide { actions.append(RowAction(name: "Not for me") { Task { _ = await onHide(r) } }) }
         return StoryRow(r: RowView(key: r.key, title: r.title, artist: r.artist, artId: r.artId, line: r.reason, heard: e.heard), item: HeartItem(key: r.key, type: r.type, id: r.itemId, bandId: r.bandId),
-                        isPlaying: playing == r.key, isStarting: starting == r.key, onOpen: { onOpen(r) }, onPlay: { onPlay(r) }, onShare: { onShare(r) }, onMarkHeard: { onMarkHeard(r) },
+                        isPlaying: playing == r.key, // A guest has no album page: a press on the row plays it.
+                        isStarting: starting == r.key, onOpen: { if guest { onPlay(r) } else { onOpen(r) } }, onPlay: { onPlay(r) }, onShare: { onShare(r) }, onMarkHeard: { onMarkHeard(r) },
                         onLike: onLike.map { f in { f(r) } }, actions: actions)
             .tideRow()
             .swipeActions(edge: .trailing, allowsFullSwipe: true) {
@@ -116,12 +118,13 @@ struct RecSheet: View {
     let s: RecsState
     let onSelect: (@escaping (RecSelection) -> RecSelection) -> Void
     let onOrder: (Bool) -> Void, onTasteRetry: () -> Void, onChoose: (Int) -> Void
+    @Environment(\.guest) private var guest
 
     private func edit(_ f: @escaping (inout RecSelection) -> Void) { onSelect { var n = $0; f(&n); return n } }
 
     var body: some View {
         let sel = s.selection, c = s.view.counts
-        SheetFrame(title: s.order == nil && s.choices == nil && s.start == nil ? "Filter" : "Sort and filter", resetLabel: "Reset the filters") {
+        SheetFrame(title: guest ? "Order" : s.order == nil && s.choices == nil && s.start == nil ? "Filter" : "Sort and filter", resetLabel: "Reset the filters") {
             onSelect { _ in RecSelection() }; s.scenes?.none()
         } content: {
             // Spec 026 AC-9: a Like this list's order; For you has none. The list's own order has one way, Your taste two.
@@ -136,12 +139,14 @@ struct RecSheet: View {
                 ForEach(Array(choices.enumerated()), id: \.offset) { i, label in SheetOrderRow(label: label, chosen: i == s.chosen, reversed: false, spoken: label) { onChoose(i) } }
             }
             if let start = s.start { StartGroup(s: start) }
+            if !guest {
             SheetHead("Filters")
             FilterSwitches(rows: [
                 ("Unheard only", c.unheard, sel.unheardOnly, { edit { $0.unheardOnly.toggle() } }),
                 ("New to me", c.newToMe, sel.newToMe, { edit { $0.newToMe.toggle() } }),
                 ("New releases only", c.newOnly, sel.newOnly, { edit { $0.newOnly.toggle() } }),
             ])
+            }
             if let scenes = s.scenes { SceneSection(scenes: scenes) }
         } bottom: { Color.clear.frame(height: 1) }
     }

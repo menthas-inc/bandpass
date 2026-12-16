@@ -529,12 +529,12 @@ interface Server {
     suspend fun sceneAlbum(token: String, keys: List<String>): Tasted = Tasted.Away
     /** Spec 036: the track each album of [keys] starts on, by [ask]'s method. */
     suspend fun picks(token: String, ask: dev.bandpass.feed.PickAsk, keys: List<String>): Picked = Picked.Away
-    /** Spec 032: the atlas's search index, asked with the kept copy's [tag]. */
-    suspend fun sceneNames(token: String, tag: String): Answer<Tagged<SceneIndex>> = Answer.Unreachable
+    /** Spec 032: the atlas's search index, asked with the kept copy's [tag]. Spec 037: a null [token] asks the open route, with no Authorization (as [sceneRadio]). */
+    suspend fun sceneNames(token: String?, tag: String): Answer<Tagged<SceneIndex>> = Answer.Unreachable
     /** Spec 032: the fan's own scenes. */
     suspend fun sceneMine(token: String, tag: String): Answer<Tagged<List<MyScene>>> = Answer.Unreachable
     /** Spec 032: a scene's radio list. */
-    suspend fun sceneRadio(token: String, id: Long): Answer<SceneRadio> = Answer.Unreachable
+    suspend fun sceneRadio(token: String?, id: Long): Answer<SceneRadio> = Answer.Unreachable
 }
 
 /** The server over HTTPS. No cookie store is attached to these connections, and a redirect is not followed. */
@@ -611,9 +611,9 @@ class HttpServer(private val base: String) : Server {
         }
     }
 
-    override suspend fun sceneNames(token: String, tag: String) = got(token, "/scenes/names", tag, SCENES_BYTES) { Wire.sceneNames(it) }
+    override suspend fun sceneNames(token: String?, tag: String) = got(token, if (token == null) "/open/scenes/names" else "/scenes/names", tag, SCENES_BYTES) { Wire.sceneNames(it) }
     override suspend fun sceneMine(token: String, tag: String) = got(token, "/scenes", tag, RECS_BYTES) { Wire.sceneMine(it) }
-    override suspend fun sceneRadio(token: String, id: Long): Answer<SceneRadio> = asked(token, "/scenes/radio", "{\"id\":$id}").let { (status, text) ->
+    override suspend fun sceneRadio(token: String?, id: Long): Answer<SceneRadio> = asked(token, if (token == null) "/open/scenes/radio" else "/scenes/radio", "{\"id\":$id}").let { (status, text) ->
         when (status) {
             200 -> text?.let { Wire.sceneRadio(it) }?.let { Answer.Ok(it) } ?: Answer.Unreachable
             401 -> Answer.Refused
@@ -623,13 +623,13 @@ class HttpServer(private val base: String) : Server {
     }
 
     /** Spec 032: a read asked with the kept copy's [tag] (as [recs]): the copy stands on a 304, there is none on a 404. */
-    private suspend fun <T : Any> got(token: String, path: String, tag: String, max: Int, read: (String) -> T?): Answer<Tagged<T>> = withContext(Dispatchers.IO) {
+    private suspend fun <T : Any> got(token: String?, path: String, tag: String, max: Int, read: (String) -> T?): Answer<Tagged<T>> = withContext(Dispatchers.IO) {
         try {
             val c = URL(base + path).openConnection() as HttpURLConnection
             try {
                 c.instanceFollowRedirects = false; c.useCaches = false
                 c.connectTimeout = TIMEOUT_MS; c.readTimeout = TIMEOUT_MS
-                c.setRequestProperty("Authorization", "Bearer $token")
+                token?.let { c.setRequestProperty("Authorization", "Bearer $it") }
                 if (tag.isNotEmpty()) c.setRequestProperty("If-None-Match", tag)
                 when (c.responseCode) {
                     401 -> Answer.Refused
@@ -651,13 +651,13 @@ class HttpServer(private val base: String) : Server {
      * as [call]. Five seconds to connect and five between bytes: the server refuses by itself after four, so its word arrives
      * inside them. The status (0 when there was none), and a 200's text when it is under a megabyte.
      */
-    private suspend fun asked(token: String, path: String, body: String): Pair<Int, String?> = withContext(Dispatchers.IO) {
+    private suspend fun asked(token: String?, path: String, body: String): Pair<Int, String?> = withContext(Dispatchers.IO) {
         try {
             val c = URL(base + path).openConnection() as HttpURLConnection
             try {
                 c.instanceFollowRedirects = false; c.useCaches = false
                 c.connectTimeout = LIKE_MS; c.readTimeout = LIKE_MS
-                c.setRequestProperty("Authorization", "Bearer $token")
+                token?.let { c.setRequestProperty("Authorization", "Bearer $it") }
                 c.requestMethod = "POST"; c.doOutput = true; c.setRequestProperty("Content-Type", "application/json")
                 c.outputStream.use { it.write(body.toByteArray()) }
                 val status = c.responseCode
@@ -865,6 +865,13 @@ class HeardSync(
         if (r == Answer.Refused) lock.withLock { quiet = true; store.state()?.let { store.save(it.copy(error = SyncState.REFUSED)) } }
         return if (store.state()?.fanId == state.fanId) r else Answer.Refused
     }
+
+    /**
+     * Spec 037: Radio's two asks (names, one radio). A connected fan who is not a [guest] asks the fan's routes, with the standing of [scenes];
+     * anyone else asks the open routes, with no token and no standing.
+     */
+    suspend fun <T> radio(guest: Boolean, ask: suspend (Server, String?) -> Answer<T>): Answer<T> =
+        if (!guest && store.state() != null) scenes { s, t -> ask(s, t) } else ask(server ?: return Answer.Unreachable, null)
 
     /** One sync, never two at once, and at most one a minute. [fan]: the fan logged in to Bandcamp on this phone, when known. */
     suspend fun run(fan: Long? = null): Outcome = lock.withLock {

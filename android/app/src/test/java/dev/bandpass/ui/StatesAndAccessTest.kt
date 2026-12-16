@@ -115,9 +115,13 @@ class StatesAndAccessTest {
         compose.onNodeWithText("Nothing in your feed yet").assertIsDisplayed()
     }
 
-    @Test fun lapsedAsksForALogin() {
-        compose.setContent { LapsedScreen {} }
+    @Test fun lapsedAsksForALoginAndOffersTheRadios() {
+        val said = ArrayList<String>()
+        compose.setContent { LapsedScreen({ said += "login" }, { said += "listen" }) }
         compose.onNodeWithText("Log in to Bandcamp again").assertIsDisplayed()
+        compose.onNodeWithText("Listen to radios").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Log in").performClick()
+        assertEquals(listOf("listen", "login"), said)
     }
 
     // ---- Slice B's screens (B8, AC-34, AC-35) ----

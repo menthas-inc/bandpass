@@ -47,7 +47,7 @@ struct HomePage: View {
                          week: WeekStats(hearted: hearted, bought: bought, perWeek: Weeks.counts(times, starts), months: Weeks.months(starts)), heardTotal: heardTotal,
                          fans: FansCard(line: !app.connectedNow ? "Not connected" : app.allFans.isEmpty ? "None yet" : left.isEmpty ? "All gone through" : "\(left.count) to go",
                                         covers: left.filter { $0.imageId > 0 }.prefix(3).map { imageUrl($0.imageId, size: 9) }),
-                         radio: app.connectedNow, radioOn: p.onAir.playing != nil),
+                         radio: true, radioOn: p.onAir.playing != nil),
             onFeed: { app.openFeed(.feed) }, onPlayFeed: { p.play(feedRefs(unheard), "Playing from your feed", "feed") }, onAdmin: { app.go(.settings) },
             onForYou: { app.openFeed(.forYou) },
             onPlayForYou: { p.play(app.started(Recs.refs(recs.rows.map(\.row), origin: Origins.forYou), .forYou), "Playing from For you", recs.rows.first?.row.key ?? "foryou") },
@@ -118,22 +118,22 @@ struct RadioRoot: View {
     private struct Ask: Equatable { var index: SceneIndex?, mine: [MyScene]?, query: String }
     private struct Draw: Equatable { var index: SceneIndex?, mine: [MyScene]?, plays: [ScenePlay]?, discover: [Int64] }
     var body: some View {
-        let r = app.radio
-        let line = r.refused ? Like.line(.refused, online: app.online) : Scenes.line(atlas: r.atlas, mine: r.mine, query: r.query, hits: hits.count)
-        RadioScreen(s: RadioState(text: r.query, hits: hits, line: line, failed: r.failed && !r.refused && (r.index == nil || r.mine == nil), enabled: r.atlas == true, air: p.onAir,
+        let r = app.radio, own = app.ownRadios
+        let line = r.refused ? Like.line(.refused, online: app.online) : Scenes.line(atlas: r.atlas, mine: app.connectedNow ? own : nil, query: r.query, hits: hits.count)
+        RadioScreen(s: RadioState(text: r.query, hits: hits, line: line, failed: r.failed && !r.refused && (r.index == nil || own == nil), enabled: r.atlas == true, air: p.onAir,
                                   nothing: r.atlas == true && hits.isEmpty && !Scenes.words(r.query).isEmpty, page: page),
                     press: radioPress, onType: { r.query = $0 }, onRetry: { Task { await app.loadScenes() } }, onYours: { app.go(.yours) }, onOthers: { app.otherRadios() },
-                    onKind: { k in if let i = Kinds.all.firstIndex(of: k) { app.go(.kind(i, sub: nil)) } }, onGroup: { app.go(.group($0)) }, away: !app.online)
+                    onKind: { k in if let i = Kinds.all.firstIndex(of: k) { app.go(.kind(i, sub: nil)) } }, onGroup: { app.go(.group($0)) }, onLogIn: app.guest ? { app.loginOpen = true } : nil, away: !app.online)
         .task { await app.loadScenes() }
-        .task(id: Ask(index: r.index, mine: r.mine, query: r.query)) {
-            let index = r.index?.scenes ?? [], mine = r.mine ?? [], q = r.query
+        .task(id: Ask(index: r.index, mine: own, query: r.query)) {
+            let index = r.index?.scenes ?? [], mine = own ?? [], q = r.query
             let found = await offMain { Scenes.search(index, mine, q) }
             if !Task.isCancelled { hits = found }
         }
         // Once the index, the own radios (or word that they are not coming) and the counts are here.
-        .onChange(of: r.index != nil && (r.mine != nil || r.failed) && r.plays != nil && r.discover.isEmpty, initial: true) { _, ready in if ready { app.otherRadios() } }
-        .task(id: Draw(index: r.index, mine: r.mine, plays: r.plays, discover: r.discover)) {
-            let index = r.index?.scenes ?? [], mine = r.mine ?? [], plays = r.plays ?? [], discover = r.discover
+        .onChange(of: r.index != nil && (own != nil || r.failed) && r.plays != nil && r.discover.isEmpty, initial: true) { _, ready in if ready { app.otherRadios() } }
+        .task(id: Draw(index: r.index, mine: own, plays: r.plays, discover: r.discover)) {
+            let index = r.index?.scenes ?? [], mine = own ?? [], plays = r.plays ?? [], discover = r.discover
             let made = await offMain { () -> RadioPage in
                 if index.isEmpty { return RadioPage() }
                 let own = Dictionary(mine.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }), byId = Dictionary(index.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -143,12 +143,6 @@ struct RadioRoot: View {
             if !Task.isCancelled { page = made }
         }
     }
-}
-
-/// A radio page is there only while a token is.
-struct RadioOnly<C: View>: View {
-    @ViewBuilder let page: () -> C
-    var body: some View { if AppModel.shared.connectedNow { page() } else { ConnectNote(title: "Radio", line: "Connect to the Bandpass server in Settings to play radios.") } }
 }
 
 struct ConnectNote: View {
@@ -164,13 +158,16 @@ struct ConnectNote: View {
 
 struct YoursPage: View {
     private let app = AppModel.shared
-    var body: some View { YourRadiosScreen(own: Scenes.own(app.radio.index?.scenes ?? [], app.radio.mine ?? []), air: Playing.shared.onAir, press: radioPress) }
+    var body: some View {
+        if app.connectedNow { YourRadiosScreen(own: Scenes.own(app.radio.index?.scenes ?? [], app.ownRadios ?? []), air: Playing.shared.onAir, press: radioPress) }
+        else { ConnectNote(title: "Your radios", line: "Connect to the Bandpass server in Settings to see your radios.") }
+    }
 }
 struct GroupPage: View {
     let name: String
     private let app = AppModel.shared
     var body: some View {
-        GroupScreen(group: name, index: app.radio.index?.scenes ?? [], mine: app.radio.mine ?? [], air: Playing.shared.onAir, press: radioPress,
+        GroupScreen(group: name, index: app.radio.index?.scenes ?? [], mine: app.ownRadios ?? [], air: Playing.shared.onAir, press: radioPress,
                     onKind: { k in if let i = Kinds.all.firstIndex(of: k) { app.go(.kind(i, sub: nil)) } })
     }
 }
@@ -180,7 +177,7 @@ struct KindPage: View {
     var body: some View {
         if Kinds.all.indices.contains(at) {
             let kind = Kinds.all[at]
-            KindScreen(kind: kind, index: app.radio.index?.scenes ?? [], mine: app.radio.mine ?? [], air: Playing.shared.onAir, press: radioPress, onGroup: { app.go(.group(kind.group)) }, first: sub)
+            KindScreen(kind: kind, index: app.radio.index?.scenes ?? [], mine: app.ownRadios ?? [], air: Playing.shared.onAir, press: radioPress, onGroup: { app.go(.group(kind.group)) }, first: sub)
         }
     }
 }

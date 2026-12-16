@@ -11,6 +11,8 @@ object PlayRules {
     fun listen(ref: TrackRef, heard: Boolean, seconds: Int, ended: Boolean, at: Long, duration: Int? = null): dev.bandpass.data.Listen? =
         if (!heard) null else dev.bandpass.data.Listen("t${ref.trackId}", at, seconds.coerceIn(0, 86_400), if (ended) "ended" else "skipped", ref.origin.ifEmpty { null },
             album = if (ref.type == "a") "a${ref.tralbumId}" else if (ref.albumId > 0) "a${ref.albumId}" else null, duration = duration?.takeIf { it in 0..86_400 }, how = ref.how.ifEmpty { null })
+    /** Spec 037 AC-4: a guest's track is recorded nowhere unless the session is In by the time it sounds. */
+    fun records(ref: TrackRef, signedIn: Boolean) = !ref.guest || signedIn
     /** No limit when Bandcamp gives none; a play counts at its start. */
     fun mayPlay(limit: Int, plays: Int) = limit <= 0 || plays < limit
 

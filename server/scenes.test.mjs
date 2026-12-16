@@ -106,11 +106,11 @@ const KEY = "k".repeat(43);
 async function serve(t, o = {}) {
   const lines = [];
   const state = new State(new DatabaseSync(":memory:"));
-  const server = http.createServer(createApp({ archive: new Archive(new DatabaseSync(":memory:")), state, uploadKey: KEY, log: (l) => lines.push(l), dataDir: o.dataDir }));
+  const server = http.createServer(createApp({ archive: new Archive(new DatabaseSync(":memory:")), state, uploadKey: KEY, log: (l) => lines.push(l), dataDir: o.dataDir, ...(o.now ? { now: o.now } : {}) }));
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   t.after(() => new Promise((r) => { server.closeAllConnections(); server.close(r); }));
   const base = `http://127.0.0.1:${server.address().port}`;
-  const call = (method, route, body, key) => fetch(base + route, { method, headers: { ...(key ? { Authorization: `Bearer ${key}` } : {}), ...(body !== undefined ? { "Content-Type": "application/json" } : {}) }, body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body) });
+  const call = (method, route, body, key, more = {}) => fetch(base + route, { method, headers: { ...more, ...(key ? { Authorization: `Bearer ${key}` } : {}), ...(body !== undefined ? { "Content-Type": "application/json" } : {}) }, body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body) });
   return { state, lines, call };
 }
 function cutFile(dir, fanId, nodes) { fs.mkdirSync(path.join(dir, "scenes"), { recursive: true }); fs.writeFileSync(path.join(dir, "scenes", `${fanId}.json`), JSON.stringify({ v: 2, built_at: B, nodes: nodes.map((id) => ({ id, name: "x", sentence: "", level: 0, count: 1 })) })); }
@@ -184,6 +184,41 @@ test("WRITES_A_MINUTE alone refuses a fan's 61st write in a minute, counted acro
   const asks = [["/scenes/album", { keys: ["a1"] }], ["/scenes/radio", { id: 2 }], ["/like", { seeds: [["a", 1]] }], ["/taste", { keys: ["a1"] }]];
   for (let i = 0; i < 60; i++) { const [p, body] = asks[i % asks.length]; assert.notEqual((await call("POST", p, body, a)).status, 429, `write ${i}`); }
   const [p, body] = asks[60 % asks.length]; assert.equal((await call("POST", p, body, a)).status, 429);
+});
+
+// Spec 037: Radio without a login.
+test("the open routes (spec 037): the list and one radio with no token, the fan routes' own answers, and every fan route still shut", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bandpass-scenes-route-")); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const { state, call, lines } = await serve(t, { dataDir: dir }); const a = state.addFan("a", 42);
+  assert.equal((await call("GET", "/open/scenes/names")).status, 404); assert.equal((await call("POST", "/open/scenes/radio", { id: 2 })).status, 404);
+  atlasDb(fileIn(dir), { nodes: TREE, names: [[2, "Leaf Scene", "", [], []]], radio: [[2, 0, 1, 5]] });
+  likeIndex(likeIn(dir), { ents: [{ id: 1, item: 1, title: "First", band: 77, released: 1_700_000_000 }], buys: [[1, 5, 1]] });
+  const names = await call("GET", "/open/scenes/names"), mine = await call("GET", "/scenes/names", undefined, a);
+  assert.equal(names.status, 200); assert.equal(await names.text(), await mine.text()); assert.equal(names.headers.get("etag"), mine.headers.get("etag"));
+  assert.equal((await fetch(names.url, { headers: { "If-None-Match": names.headers.get("etag") } })).status, 304);
+  const radio = await call("POST", "/open/scenes/radio", { id: 2 });
+  assert.equal(radio.status, 200); assert.deepEqual(await radio.json(), await (await call("POST", "/scenes/radio", { id: 2 }, a)).json());
+  for (const id of ["2", 2.5, null, undefined, {}]) assert.equal((await call("POST", "/open/scenes/radio", { id })).status, 400, JSON.stringify(id));
+  // A part of the atlas the list leaves out is no radio: the open route does not hand out the rest of the atlas.
+  for (const id of [3, 999]) assert.equal((await call("POST", "/open/scenes/radio", { id })).status, 404, `${id}`);
+  assert.equal((await call("POST", "/scenes/radio", { id: 3 }, a)).status, 200, "the fan route as it was");
+  assert.equal((await call("POST", "/open/scenes/radio", { id: 2, pad: "x".repeat(2_000) })).status, 413, "a body from anyone is small");
+  for (const [m, p, body] of [["GET", "/me"], ["GET", "/recs"], ["GET", "/scenes"], ["GET", "/scenes/names"], ["POST", "/scenes/radio", { id: 2 }], ["POST", "/scenes/album", { keys: ["a1"] }]]) assert.equal((await call(m, p, body)).status, 401, p);
+  const own = lines.filter((l) => l.includes("/open/")); assert.ok(own.length > 5);
+  for (const l of own) assert.doesNotMatch(l, /127\.0\.0\.1|::1|fan=|Leaf Scene|First/, l);
+});
+
+test("the open routes are metered (spec 037 AC-9): 60 a minute an address, 600 for everyone, and a refused ask spends nothing of everyone's", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bandpass-scenes-route-")); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  atlasDb(fileIn(dir), { nodes: TREE, names: [[2, "Leaf Scene", "", [], []]] });
+  let clock = 1_000_000; const { call, lines } = await serve(t, { dataDir: dir, now: () => clock });
+  const ask = async (ip) => { const r = await call("GET", "/open/scenes/names", undefined, undefined, { "X-Real-IP": ip }); await r.arrayBuffer(); return r.status; };
+  for (let i = 0; i < 60; i++) assert.equal(await ask("203.0.113.1"), 200, `ask ${i}`);
+  for (let i = 0; i < 100; i++) assert.equal(await ask("203.0.113.1"), 429);
+  for (let n = 2; n <= 10; n++) for (let i = 0; i < 60; i++) assert.equal(await ask(`203.0.113.${n}`), 200, `address ${n} ask ${i}`);
+  assert.equal(await ask("203.0.113.11"), 429, "the 601st for everyone");
+  for (const l of lines) assert.doesNotMatch(l, /203\.0\.113/);
+  clock += 60_000; assert.equal(await ask("203.0.113.1"), 200, "a minute on");
 });
 
 // Spec 034: each radio's kind and subgroup, and which are catch-alls, beside the fields an older phone already reads.

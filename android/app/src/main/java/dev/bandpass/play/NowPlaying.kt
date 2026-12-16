@@ -34,6 +34,10 @@ object NowPlaying {
                 .build()
         }
 
+    /** Spec 037 AC-3: a guest's track has no heart and no playlists on the notification, the lock screen or in the car. */
+    fun buttonsFor(context: Context, ref: TrackRef?, signedIn: Boolean, heartOn: Boolean, slots: List<Slot>): List<CommandButton> =
+        if (ref != null && !PlayRules.records(ref, signedIn)) emptyList() else buttons(context, heartOn, slots)
+
     private fun heart(context: Context, on: Boolean) = CommandButton.Builder(if (on) CommandButton.ICON_HEART_FILLED else CommandButton.ICON_HEART_UNFILLED)
         .setDisplayName(context.getString(if (on) R.string.heart_remove else R.string.heart_add))
         .setSessionCommand(SessionCommand(PlaybackService.HEART, Bundle.EMPTY))

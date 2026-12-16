@@ -32,6 +32,8 @@ const LIKE_MS = 4_000;            // the server's own deadline, a second inside 
 const TASTE_KEYS_A_DAY = 200_000; // per fan (026 AC-11): a 20,000-item collection is ten asks of 2,000
 const TASTE_A_FAN = 2;            // in flight a fan: each device asks one run at a time, and the reads are on the one thread the syncs are answered on
 const SCENES_A_FAN = 2;           // in flight a fan, shared across /scenes/album and /scenes/radio (spec 031, matching /taste's)
+const OPEN_A_MINUTE = 60;         // of the routes with no token, from one address (spec 037 AC-9)
+const OPEN_FOR_ALL = 600;         // and from everyone
 const LIKE_A_FAN = 3;             // in flight a fan (027 AC-9; 020 allowed one)
 const LIKE_WALKS = 4;             // at once, whoever asks: each walk holds its own arrays (about 18 MB at 1.75 M entities)
 const DAY = 86_400_000;
@@ -131,6 +133,29 @@ const signedIn = (ctx, req) => { const ops = opsOf(ctx, req); if (!ops.valid(req
 const sameSite = (req) => { const origin = req.headers.origin; if (!origin) return; let host = null; try { host = new URL(origin).host; } catch { /* not an address */ } if (host !== req.headers.host) throw new HttpError(403, "origin"); };
 /** Who is asking, for the count of wrong passwords: the address the edge names, else the connection's. */
 const clientOf = (req) => String(req.headers["x-real-ip"] ?? req.socket.remoteAddress ?? "-").slice(0, 64);
+/** A route with no token (spec 037): counted before the atlas is read. A refused ask spends nothing of what everyone shares. */
+const openTo = ({ opens, now }, req) => {
+  const from = clientOf(req);
+  if (opens.count(from, now()) >= OPEN_A_MINUTE || opens.count("", now()) >= OPEN_FOR_ALL) throw new HttpError(429, "too many asks this minute");
+  opens.add(from, now()); opens.add("", now());
+};
+function sceneNames(atlas, note, req) {
+  if (!atlas) throw new HttpError(404, "none");
+  const out = atlas.names();
+  if (req.headers["if-none-match"] === out.etag) return new Raw(304, { ETag: out.etag });
+  note(`scenes=${out.count}`);
+  const zip = /\bgzip\b/.test(req.headers["accept-encoding"] ?? "");
+  return new Raw(200, { "Content-Type": "application/json; charset=utf-8", ETag: out.etag, Vary: "Accept-Encoding", ...(zip ? { "Content-Encoding": "gzip" } : {}) }, zip ? out.gz : out.body);
+}
+/** `open`: asked with no token, so only a radio the list names is answered, never another part of the atlas. */
+function sceneRadio(atlas, body, note, open = false) {
+  const id = body && typeof body === "object" ? body.id : undefined;
+  if (!Number.isInteger(id)) throw new HttpError(400, "id");
+  if (!atlas || (open && !atlas.lists(id))) throw new HttpError(404, "none");
+  const out = atlas.radio(id);
+  note(`albums=${out.albums.length} dropped=${out.dropped}`);
+  return out;
+}
 const opsJson = (body, headers = {}) => new Raw(200, { "Content-Type": "application/json", ...OPS_HEADERS, ...headers }, JSON.stringify(body));
 const opsStatic = (name) => ({ method: "GET", path: `/ops/${name}`, quiet: true, run: (ctx, _, __, ___, req) => { opsOf(ctx, req); const f = opsFile(name); return new Raw(200, { "Content-Type": f.type, ...OPS_HEADERS }, f.body); } });
 const OPS_ROUTES = [
@@ -178,14 +203,11 @@ export const ROUTES = [
   { method: "GET", path: "/scenes", auth: "fan", metered: true, run: (ctx, _, __, fanId, req) => fanFile(ctx, "scenes", fanId, req) },
   // Spec 032: the atlas's search index, the same for every fan; the phone searches it itself, so nothing typed is sent.
   // Made once a night, gzipped for a client that takes it; a 304 costs nothing.
-  { method: "GET", path: "/scenes/names", auth: "fan", metered: true, run: ({ atlas }, _, note, __, req) => {
-    if (!atlas) throw new HttpError(404, "none");
-    const out = atlas.names();
-    if (req.headers["if-none-match"] === out.etag) return new Raw(304, { ETag: out.etag });
-    note(`scenes=${out.count}`);
-    const zip = /\bgzip\b/.test(req.headers["accept-encoding"] ?? "");
-    return new Raw(200, { "Content-Type": "application/json; charset=utf-8", ETag: out.etag, Vary: "Accept-Encoding", ...(zip ? { "Content-Encoding": "gzip" } : {}) }, zip ? out.gz : out.body);
-  } },
+  { method: "GET", path: "/scenes/names", auth: "fan", metered: true, run: ({ atlas }, _, note, __, req) => sceneNames(atlas, note, req) },
+  // Spec 037: Radio without a login. The two answers that are the same for everyone, and nothing else, with no token: metered by address
+  // and for everyone together, and neither is logged but as the counts the fan routes log.
+  { method: "GET", path: "/open/scenes/names", run: (ctx, _, note, __, req) => { openTo(ctx, req); return sceneNames(ctx.atlas, note, req); } },
+  { method: "POST", path: "/open/scenes/radio", limit: 1024, run: (ctx, body, note, _, req) => { openTo(ctx, req); return sceneRadio(ctx.atlas, body, note, true); } },
   { method: "POST", path: "/crawl/responses", auth: "upload", limit: MAX_UPLOAD, run: ({ archive }, body, note) => {
     if (!body || !Array.isArray(body.rows)) throw new HttpError(400, "rows");
     note(`rows=${body.rows.length}`);
@@ -338,17 +360,10 @@ export const ROUTES = [
     } finally { const left = scenesAsking.get(fanId) - 1; if (left > 0) scenesAsking.set(fanId, left); else scenesAsking.delete(fanId); }
   } },
   { method: "POST", path: "/scenes/radio", auth: "fan", limit: MAX_LIKE, run: ({ atlas, scenesAsking }, body, note, fanId) => {
-    const id = body && typeof body === "object" ? body.id : undefined;
-    if (!Number.isInteger(id)) throw new HttpError(400, "id");
-    if (!atlas) throw new HttpError(404, "none");
     const mine = scenesAsking.get(fanId) ?? 0;
     if (mine >= SCENES_A_FAN) throw new HttpError(409, "two requests are already running");
     scenesAsking.set(fanId, mine + 1);
-    try {
-      const out = atlas.radio(id);
-      note(`albums=${out.albums.length} dropped=${out.dropped}`);
-      return out;
-    } finally { const left = scenesAsking.get(fanId) - 1; if (left > 0) scenesAsking.set(fanId, left); else scenesAsking.delete(fanId); }
+    try { return sceneRadio(atlas, body, note); } finally { const left = scenesAsking.get(fanId) - 1; if (left > 0) scenesAsking.set(fanId, left); else scenesAsking.delete(fanId); }
   } },
 ];
 
@@ -369,7 +384,7 @@ export function createApp({ archive, state, uploadKey, workerKey = null, crawl =
   if (typeof uploadKey !== "string" || uploadKey.length < 32) throw new Error("the upload key is missing or shorter than 32 characters");
   // No worker's key, or one that is the operator's own: nothing opens the worker's routes.
   const keys = { upload: uploadKey, worker: typeof workerKey === "string" && workerKey.length >= 32 && workerKey !== uploadKey ? workerKey : null };
-  const ctx = { archive, state, crawl, ops, dataDir, seal, take, scrub, mode, like, now, likes: new Minute(), results: new Minute(), asking: new Map(), supplied: new Map(), taste, tasted: new Map(), tasting: new Map(), atlas, scenesAsking: new Map(), picks, picked: new Map(), picking: new Map() };
+  const ctx = { archive, state, crawl, ops, dataDir, seal, take, scrub, mode, like, now, likes: new Minute(), results: new Minute(), opens: new Minute(), asking: new Map(), supplied: new Map(), taste, tasted: new Map(), tasting: new Map(), atlas, scenesAsking: new Map(), picks, picked: new Map(), picking: new Map() };
   const wrong = new Minute(); const writes = new Minute(); const reads = new Minute(); const closed = new Map();
   return async (req, res) => {
     const t0 = Date.now(); const notes = [];

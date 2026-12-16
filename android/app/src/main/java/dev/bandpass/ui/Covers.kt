@@ -63,9 +63,9 @@ internal class Cover(seed: Int, kind: Kind, private val mark: List<Part>) {
     val jitter = (chance.next() - .5) * 18
     private val hue = (kind.hue + jitter) * PI / 180
     private fun tone(l: Float, c: Double) = Color(l, (c * cos(hue)).toFloat(), (c * sin(hue)).toFloat(), 1f, ColorSpaces.Oklab).convert(ColorSpaces.Srgb)
-    val ground = tone(.2f, .04)
-    private val lineTone = tone(.78f, .1)
-    private val ink = tone(.93f, .05)
+    val ground = tone(.185f, .004)
+    private val lineTone = tone(.58f, .008)
+    private val ink = tone(.76f, .014)
 
     private fun heights(): FloatArray {
         val at = mark.flatMap { p -> p.xy.toList().chunked(2) { (x, y) -> floatArrayOf(O + x * S, O + y * S) } }
@@ -88,8 +88,8 @@ internal class Cover(seed: Int, kind: Kind, private val mark: List<Part>) {
         val canvas = Canvas(out).apply { drawColor(ground.toArgb()); scale(px / 100f, px / 100f) }
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
         // Solid tones, not see-through ones: a line is many short pieces, and their ends would show where they overlap.
-        paint.strokeWidth = .8f; paint.color = lineTone.copy(alpha = .28f).compositeOver(ground).toArgb(); canvas.drawLines(lines.a, 0, lines.n, paint)
-        paint.strokeWidth = 1f; paint.color = lineTone.copy(alpha = .62f).compositeOver(ground).toArgb(); canvas.drawLines(index.a, 0, index.n, paint)
+        paint.strokeWidth = .8f; paint.color = lineTone.copy(alpha = .24f).compositeOver(ground).toArgb(); canvas.drawLines(lines.a, 0, lines.n, paint)
+        paint.strokeWidth = 1f; paint.color = lineTone.copy(alpha = .46f).compositeOver(ground).toArgb(); canvas.drawLines(index.a, 0, index.n, paint)
         canvas.translate(O, O); canvas.scale(S, S)
         paint.color = ink.toArgb(); paint.strokeWidth = 1.8f
         for (p in mark) {

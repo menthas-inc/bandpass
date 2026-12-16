@@ -116,7 +116,7 @@ extension Bandpass {
         return Player(ports: PlayerPorts(
             resolve: { try await resolver.url($0, fresh: $1) }, served: { await resolver.served($0) }, plays: { await db.play.plays($0)?.count ?? 0 }, putPlays: { await db.play.putPlays($0) },
             heard: { await db.play.heard($0) }, listen: { await db.play.listen($0) }, dropListens: { await db.play.dropListens($0) },
-            syncNow: { await Bandpass.shared.syncNow() }, queue: { await db.play.queue() }, putQueue: { await db.play.putQueue($0) }, online: { Net.shared.online },
+            syncNow: { await Bandpass.shared.syncNow() }, queue: { await db.play.queue() }, putQueue: { await db.play.putQueue($0) }, online: { Net.shared.online }, loggedIn: { if case .in = Session.shared.current { true } else { false } },
             beginBackgroundTask: {
                 let id = UIApplication.shared.beginBackgroundTask()
                 return { UIApplication.shared.endBackgroundTask(id) }

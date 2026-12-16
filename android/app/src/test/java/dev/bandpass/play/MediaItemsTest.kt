@@ -23,6 +23,10 @@ class MediaItemsTest {
         assertEquals(onRadio, PlaybackService.refOf(PlaybackService.itemOf(onRadio)))
         assertEquals(listOf(onRadio.scene, null, null), listOf(onRadio.copy(queued = false), onRadio.copy(queued = true), onRadio.copy(scene = -1, queued = false)).map { it.radio })
         assertEquals(onRadio, SavedQueue.decode(SavedQueue("s", listOf(onRadio), 0, 0).encode())!!.items[0])
+        // Spec 037: a guest's track stays one through the player and the kept queue; an older queue has none.
+        assertEquals(true, PlaybackService.refOf(PlaybackService.itemOf(r.copy(guest = true)))!!.guest)
+        assertEquals(false, PlaybackService.refOf(PlaybackService.itemOf(r))!!.guest)
+        assertEquals(r.copy(guest = true), SavedQueue.decode(SavedQueue("s", listOf(r.copy(guest = true)), 0, 0).encode())!!.items[0])
         assertEquals(-1L, PlaybackService.refOf(PlaybackService.itemOf(r))!!.scene)
         assertEquals(-1L, SavedQueue.decode("""{"source":"s","items":[{"bandId":1,"type":"a","tralbumId":2,"trackId":3}],"index":0,"positionMs":0}""")!!.items[0].scene)
     }

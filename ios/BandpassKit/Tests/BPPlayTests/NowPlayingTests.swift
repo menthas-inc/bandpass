@@ -108,6 +108,20 @@ final class FakeSink: NowPlayingSink {
         #expect(c.slots.isEmpty && c.heart == .off && !c.heartOn)
     }
 
+    /// 037 AC-3: a guest has no heart and no playlists in the car either.
+    @Test func aGuestsTrackHasNoButtons() async {
+        let (r, c, feed, sent) = await make()
+        r.loggedIn.value = false
+        var t = ref(5); t.guest = true
+        await r.start([t])
+        feed.slots?.yield([NowPlayingSlot(id: "p1", name: "P1", holds: false)]); await settle()
+        #expect(!c.hasHeart && c.slots.isEmpty)
+        await c.pressHeart()
+        #expect(sent.all.isEmpty)
+        await r.start([ref(6)]); await settle()
+        #expect(c.hasHeart)
+    }
+
     @Test func theHeartFollowsThePlayingTrackAndAPressTogglesIt() async {
         let (r, c, _, sent) = await make()
         await r.start([ref(5), ref(6)])

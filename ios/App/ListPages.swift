@@ -145,7 +145,7 @@ struct ScenePage: View {
     @State private var picks = PicksUi()
     var body: some View {
         let r = app.radio, list = r.list?.id == id ? r.list : nil
-        let named = r.index?.scenes.first { $0.id == id }, own = r.mine?.first { $0.id == id }
+        let named = r.index?.scenes.first { $0.id == id }, own = app.ownRadios?.first { $0.id == id }
         let name = named?.name ?? own?.name ?? (list?.name.isEmpty == false ? list!.name : "Radio")
         let hit = named?.hit(own) ?? SceneHit(id: id, name: name, sentence: "", mine: own != nil, count: own?.count ?? 0)
         let playing = p.ref?.releaseKey, air = p.onAir

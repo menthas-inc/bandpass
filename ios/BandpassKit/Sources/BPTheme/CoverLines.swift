@@ -47,7 +47,7 @@ nonisolated enum Oklab {
 /// The map's three line colours for a cover's pixels (COV-01 to COV-04): each keeps its graphite lightness and takes the cover's most common hue.
 nonisolated public enum CoverLines {
     /// How coloured the lines may get (OKLCH chroma).
-    public nonisolated static let chroma: Float = 0.20
+    public nonisolated static let chroma: Float = 0.09
 
     /// `pixels`: the cover as 48 by 48 ARGB. Graphite when under a tenth of it has colour.
     public nonisolated static func lines(pixels: [UInt32]) -> [TideRGB] {

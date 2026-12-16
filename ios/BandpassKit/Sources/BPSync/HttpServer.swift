@@ -92,10 +92,12 @@ public struct HttpServer: Server {
         }
     }
 
-    public func sceneNames(token: String, tag: String) async -> Answer<Tagged<SceneIndex>> { await got(token, "/scenes/names", tag, Self.scenesBytes) { Wire.sceneNames($0) } }
+    /// Spec 037 AC-8: the two radio asks have an open address for an ask with no token.
+    private static func open(_ token: String?, _ path: String) -> String { token == nil ? "/open" + path : path }
+    public func sceneNames(token: String?, tag: String) async -> Answer<Tagged<SceneIndex>> { await got(token, Self.open(token, "/scenes/names"), tag, Self.scenesBytes) { Wire.sceneNames($0) } }
     public func sceneMine(token: String, tag: String) async -> Answer<Tagged<[MyScene]>> { await got(token, "/scenes", tag, Self.recsBytes) { Wire.sceneMine($0) } }
-    public func sceneRadio(token: String, id: Int64) async -> Answer<SceneRadio> {
-        let r = await asked(token, "/scenes/radio", "{\"id\":\(id)}")
+    public func sceneRadio(token: String?, id: Int64) async -> Answer<SceneRadio> {
+        let r = await asked(token, Self.open(token, "/scenes/radio"), "{\"id\":\(id)}")
         switch r.status {
         case 200: return r.text.flatMap { Wire.sceneRadio($0) }.map { .ok($0) } ?? .unreachable
         case 401: return .refused
@@ -105,7 +107,7 @@ public struct HttpServer: Server {
     }
 
     /// Spec 032: a read asked with the kept copy's tag (as `recs`): the copy stands on a 304, there is none on a 404.
-    private func got<T: Sendable>(_ token: String, _ path: String, _ tag: String, _ max: Int, _ read: (String) -> T?) async -> Answer<Tagged<T>> {
+    private func got<T: Sendable>(_ token: String?, _ path: String, _ tag: String, _ max: Int, _ read: (String) -> T?) async -> Answer<Tagged<T>> {
         let r = await fetch(token, "GET", path, nil, tag: tag, cap: max, timeout: Self.timeout)
         switch r.status {
         case 401: return .refused
@@ -120,7 +122,7 @@ public struct HttpServer: Server {
 
     /// An ask the person pressed for (020, 026): a POST, so every id travels in the body (020 AC-7); the same connection rules as `call`. Five seconds to connect and five between
     /// bytes: the server refuses by itself after four, so its word arrives inside them. The status (0 when there was none), and a 200's text when it is under a megabyte.
-    private func asked(_ token: String, _ path: String, _ body: String) async -> Fetched { await fetch(token, "POST", path, body, tag: "", cap: Self.recsBytes, timeout: Self.likeTimeout) }
+    private func asked(_ token: String?, _ path: String, _ body: String) async -> Fetched { await fetch(token, "POST", path, body, tag: "", cap: Self.recsBytes, timeout: Self.likeTimeout) }
 
     private func call<T: Sendable>(_ token: String, _ path: String, _ body: String?, _ read: (String) -> T?) async -> Answer<T> {
         let r = await fetch(token, body == nil ? "GET" : "POST", path, body, tag: "", cap: Self.maxBytes, timeout: Self.timeout)
@@ -135,11 +137,11 @@ public struct HttpServer: Server {
     private struct Fetched { var status = 0; var etag: String?; var text: String? }
 
     /// One request. The text is a 200's body, and nil when it passes `cap` bytes: reading stops one byte past it.
-    private func fetch(_ token: String, _ method: String, _ path: String, _ body: String?, tag: String, cap: Int, timeout: TimeInterval) async -> Fetched {
+    private func fetch(_ token: String?, _ method: String, _ path: String, _ body: String?, tag: String, cap: Int, timeout: TimeInterval) async -> Fetched {
         guard let url = URL(string: base + path) else { return Fetched() }
         var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: timeout)
         req.httpMethod = method; req.httpShouldHandleCookies = false
-        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        if let token { req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         if !tag.isEmpty { req.setValue(tag, forHTTPHeaderField: "If-None-Match") }
         if let body { req.setValue("application/json", forHTTPHeaderField: "Content-Type"); req.httpBody = Data(body.utf8) }
         do {

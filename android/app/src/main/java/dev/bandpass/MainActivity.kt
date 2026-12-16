@@ -175,6 +175,7 @@ import dev.bandpass.ui.failedLine
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
@@ -226,8 +227,8 @@ internal object Shared {
     fun due(now: Long = System.currentTimeMillis()): Boolean = (now - lastAt >= GAP_MS).also { if (it) lastAt = now }
     /** What a share is answered with, in this order; null when its link is to be looked up now. A share is never dropped
         without a word (S6 live pass 2026-11-19). The half minute is counted only for a link that would be looked up. */
-    fun answer(lapsed: Boolean, connected: Boolean, isLink: Boolean, now: Long = System.currentTimeMillis()): String? = when {
-        lapsed -> Like.LOGGED_OUT
+    fun answer(lapsed: Boolean, connected: Boolean, isLink: Boolean, now: Long = System.currentTimeMillis(), guest: Boolean = false): String? = when {
+        lapsed || guest -> Like.LOGGED_OUT
         !connected -> Like.NOT_CONNECTED
         !isLink -> Like.NOT_A_LINK
         // Another app sharing again and again would spend the person's Bandcamp calls: one shared link a half minute (security review).
@@ -307,6 +308,8 @@ private fun App() {
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val nav = rememberNavController()
+    /** Spec 037: the guest app's own navigation, in the place of the full one. */
+    val guestNav = rememberNavController()
     val route by nav.currentBackStackEntryAsState()
 
     val playlists = remember { Playlists(db) }
@@ -347,6 +350,13 @@ private fun App() {
 
     val session by Session.current.collectAsState()
     val prefs by settings.prefs.collectAsState(Prefs())
+    // Spec 037: what the app shows. Null until "ever refreshed" is read: only the background is drawn till then, so a fan never sees the guest app flash.
+    val refreshed by remember { settings.prefs.map { it.refreshedAt > 0 } }.collectAsState(null as Boolean?)
+    var listening by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(session) { if (session is Session.State.In) listening = false }
+    val mode = refreshed?.let { LoginRules.shown(session, it, listening) }
+    val guest = mode == LoginRules.Shown.Guest
+    val radioNav = if (guest) guestNav else nav
     var feedStatus by remember { mutableStateOf<Status>(Status.Ready) }
     // "Updated …" reads the last refresh that landed, the background job's included; a line said before it is out of date.
     LaunchedEffect(prefs.refreshedAt) { feedStatus = FeedModel.landed(feedStatus) }
@@ -381,7 +391,6 @@ private fun App() {
     var expanded by rememberSaveable { mutableStateOf(false) }
     var queueOpen by rememberSaveable { mutableStateOf(false) }
 
-    val login = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { feedStatus = Status.Ready }
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
     // Owned's or Wishlist's read outlives its screen, so opening an album mid-read does not cut it (Nima, 2026-12-14).
@@ -427,12 +436,16 @@ private fun App() {
 
     suspend fun refresh(pressed: Boolean) = feedRun(quiet = !pressed) { refreshFeed(context, if (pressed) Bandpass.press(context) else Bandpass.background(context)) }
     // Opening the app refreshes a feed older than five minutes (AC-7); the job follows the switch (AC-8).
-    LaunchedEffect(Unit) {
+    suspend fun opened() {
         val p = settings.prefs.first()
-        FeedSchedule.apply(context, p.background)
         if (System.currentTimeMillis() - p.refreshedAt > 5 * 60_000L) refresh(pressed = false)
+        // Someone who never logged in has no feed to read in the background (037).
+        FeedSchedule.apply(context, p.background && settings.prefs.first().refreshedAt > 0)
         dev.bandpass.work.Backfill.start(context)
     }
+    LaunchedEffect(Unit) { opened() }
+    // A login from the guest app is an opening of the full one: its feed is read now, not at the next start (037 AC-5).
+    val login = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r -> feedStatus = Status.Ready; if (r.resultCode == android.app.Activity.RESULT_OK) scope.launch { opened() } }
     // 006: every time the app comes to the front, not only when it is first drawn (the live pass: a playlist made here waited
     // for the next cold start). At most once a minute; a failure is a line on the admin screen.
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_START) { scope.launch { Bandpass.syncNow(context) } }
@@ -578,7 +591,7 @@ private fun App() {
         val notice = launch { snackbar.brief("Adding to the queue…") }
         val got = Tracks.read(db, Bandpass.press(context), type, id, bandId)
         notice.cancel()
-        val refs = (got as? Got.Ok)?.value?.let { refsOf(it, bandId) }.orEmpty().map { it.copy(queued = true, origin = origin, scene = radio.first, sceneName = radio.second) }
+        val refs = (got as? Got.Ok)?.value?.let { refsOf(it, bandId) }.orEmpty().map { it.copy(queued = true, origin = origin, scene = radio.first, sceneName = radio.second, guest = guest) }
         val c = controller
         if (refs.isEmpty() || c == null) { snackbar.brief(failedLine((got as? Got.Fail)?.failure, "Couldn't add this to the queue")); return@launch }
         if (c.mediaItemCount == 0) { play(refs, title, key); return@launch }
@@ -611,11 +624,11 @@ private fun App() {
     @Composable fun scenesFor(keys: List<String>, owner: Any = Unit) =
         dev.bandpass.ui.rememberScenes(sceneCuts, connected?.fanId, SceneHold.mine.collectAsState().value, owner, keys)
     /** 034 AC-5: what the phone keeps of Radio, read once a start and a fan: the names, and the own radios of [fan] alone. */
-    suspend fun holdScenes(fan: Long) {
+    suspend fun holdScenes(fan: Long?) {
         if (SceneHold.index.value == null) Bandpass.sceneNames(context).read()?.let { (tag, text) ->
             withContext(Dispatchers.Default) { dev.bandpass.sync.Wire.sceneNames(text) }?.let { if (SceneHold.index.value == null) { SceneHold.tag = tag; SceneHold.atlas.value = true; SceneHold.index.value = it } }
         }
-        if (SceneHold.mineOf == fan) return
+        if (fan == null || SceneHold.mineOf == fan) return
         SceneHold.mineOf = fan; SceneHold.mineAsked = false; SceneHold.mineTag = ""; SceneHold.mine.value = null
         val (head, text) = Bandpass.sceneMine(context).read() ?: return
         if (head.substringBefore(' ') == "$fan" && SceneHold.mineOf == fan && SceneHold.mine.value == null)
@@ -638,9 +651,11 @@ private fun App() {
     }
     // The fan's own scenes, once a connection (032 asked them only on Radio's open).
     val online by Net.online.collectAsState()
-    LaunchedEffect(connected?.fanId, online) {
-        holdScenes(connected?.fanId ?: return@LaunchedEffect)
-        if (online && !SceneHold.mineAsked) loadMine(Bandpass.sync(context))
+    // Spec 037: the names are held for everyone, the own radios only for a connected fan who is logged in.
+    LaunchedEffect(connected?.fanId, online, guest) {
+        val fan = connected?.fanId?.takeIf { !guest }
+        holdScenes(fan)
+        if (fan != null && online && !SceneHold.mineAsked) loadMine(Bandpass.sync(context))
     }
     // 26: the background read of release details stops at a lost connection; it goes on when the connection is back (the audit, 2026-12-14).
     LaunchedEffect(online) { if (online) dev.bandpass.work.Backfill.start(context) }
@@ -684,6 +699,8 @@ private fun App() {
     }
     /** The list as a screen draws it now. [mine]: the owned and wished keys to leave out; the screen passes them as they were when it opened. */
     @Composable fun recsView(rows: List<RecRow>, selection: RecSelection, mine: Set<String>, playingKey: String?, scenes: dev.bandpass.feed.SceneOn = dev.bandpass.feed.SceneOn()): RecView {
+        // Spec 037: a guest's list is given nothing of the fan's own: no heard, owned or followed, and a fresh selection.
+        if (guest) return remember(rows, playingKey, scenes) { Recs.view(rows, RecSelection(), RecFacts(emptySet(), emptySet(), playingKey, emptySet(), scenes)) }
         val heard by db.play().heardFlow().collectAsState(emptyList())
         val owned by db.mine().flow().collectAsState(emptyList())
         val followed by db.following().flow().collectAsState(emptyList())
@@ -701,7 +718,10 @@ private fun App() {
     // ---- Spec 032: scene radio ----
     val sceneIndex by SceneHold.index.collectAsState()
     val sceneAtlas by SceneHold.atlas.collectAsState()
-    val myScenes by SceneHold.mine.collectAsState()
+    val heldScenes by SceneHold.mine.collectAsState()
+    /** Spec 037: the fan's own radios, for a connected fan who is logged in; for no one else, whatever the process still holds. */
+    val ownRadios = connected != null && !guest
+    val myScenes = if (ownRadios) heldScenes else null
     val scenesFailed by SceneHold.failed.collectAsState()
     val scenesRefused by SceneHold.refused.collectAsState()
     val sceneQuery by SceneHold.query.collectAsState()
@@ -713,7 +733,7 @@ private fun App() {
     fun loadScenes() = scope.launch {
         val sync = Bandpass.sync(context)
         SceneHold.failed.value = false; SceneHold.refused.value = false
-        when (val r = sync.scenes { s, t -> s.sceneNames(t, SceneHold.tag) }) {
+        when (val r = sync.radio(guest) { s, t -> s.sceneNames(t, SceneHold.tag) }) {
             is Answer.Ok -> when (val v = r.value) {
                 is Tagged.Fresh -> { SceneHold.index.value = v.value; SceneHold.tag = v.tag; SceneHold.atlas.value = true; Bandpass.sceneNames(context).keep(v.tag, v.raw) }
                 Tagged.Same -> SceneHold.atlas.value = true
@@ -722,9 +742,9 @@ private fun App() {
             Answer.Unreachable -> SceneHold.failed.value = true
             Answer.Refused -> { SceneHold.refused.value = true; return@launch }
         }
-        loadMine(sync)
+        if (ownRadios) loadMine(sync)
     }
-    suspend fun sceneRadio(id: Long): SceneRadio? = when (val r = Bandpass.sync(context).scenes { s, t -> s.sceneRadio(t, id) }) {
+    suspend fun sceneRadio(id: Long): SceneRadio? = when (val r = Bandpass.sync(context).radio(guest) { s, t -> s.sceneRadio(t, id) }) {
         is Answer.Ok -> r.value
         Answer.Refused -> { SceneHold.refused.value = true; null }
         Answer.Unreachable -> null
@@ -739,8 +759,9 @@ private fun App() {
     }
     /** A play of a scene's: it is the scene on the player, and it counts (034 AC-1), unless the press only pauses what plays. */
     fun startScene(id: Long, name: String, rows: List<RecRow>, key: String) {
-        if (controller != null && Scenes.starts(key, player?.ref?.releaseKey, starting != null)) scope.launch { db.scenePlays().count(id, System.currentTimeMillis()) }
-        play(started(Recs.refs(rows, Origins.SCENE), radioStart.how, radioAsk(id)).map { it.copy(scene = id, sceneName = name) }, "Playing from $name", key)
+        // Spec 037 AC-4, AC-11: a guest's play adds no count and asks no picks: the featured track.
+        if (!guest && controller != null && Scenes.starts(key, player?.ref?.releaseKey, starting != null)) scope.launch { db.scenePlays().count(id, System.currentTimeMillis()) }
+        play(started(Recs.refs(rows, Origins.SCENE), if (guest) "featured" else radioStart.how, if (guest) null else radioAsk(id)).map { it.copy(scene = id, sceneName = name, guest = guest) }, "Playing from $name", key)
     }
     /** The track Doesn't belong was pressed on: another may be playing by the time its reason is written. */
     var misfitOf by remember { mutableStateOf<TrackRef?>(null) }
@@ -760,14 +781,14 @@ private fun App() {
             try {
                 val list = shown ?: sceneRadio(h.id)?.rows
                 if (startingScene != h.id) return@launch          // another scene was pressed since: that press plays
-                val owned = db.mine().flow().first().filter { it.owned }.mapTo(HashSet()) { it.key }
+                val owned = if (guest) emptySet() else db.mine().flow().first().filter { it.owned }.mapTo(HashSet()) { it.key }
                 val rows = list?.let { Scenes.playable(it, owned) }
                 when {
                     rows == null -> if (SceneHold.refused.value) snackbar.brief(Like.line(LikeOutcome.None.Refused)!!) else away = true
                     rows.isEmpty() -> snackbar.brief(Scenes.NOTHING)
                     else -> {
                         // Radio albums start on: a setting other than Default asks the radio's picks now and waits for them at most a second; later ones serve the next press.
-                        radioAsk(h.id)?.let { ask -> pickBook.loadWithin(scope, 1_000, connected?.fanId, ask, rows.filter { it.type == "a" }.map { it.key }) }
+                        radioAsk(h.id)?.takeIf { !guest }?.let { ask -> pickBook.loadWithin(scope, 1_000, connected?.fanId, ask, rows.filter { it.type == "a" }.map { it.key }) }
                         if (startingScene == h.id) startScene(h.id, h.name, rows, rows.first().key)
                     }
                 }
@@ -779,7 +800,7 @@ private fun App() {
     /** 034: the radio the track on the player came from, kept with the queue, and what a press on one does. */
     val airing = player?.ref?.radio
     val onAir = remember(startingScene, airing, sceneIndex, myScenes) { dev.bandpass.ui.OnAir.of(startingScene, airing, sceneIndex?.scenes.orEmpty(), myScenes.orEmpty()) }
-    val radioPress = dev.bandpass.ui.RadioPress(open = { h -> nav.navigate("scene/${h.id}") }, play = { h -> if (onAir.playing == h.id) controller?.run { if (isPlaying) pause() else play() } else playScene(h) })
+    val radioPress = dev.bandpass.ui.RadioPress(open = { h -> radioNav.navigate("scene/${h.id}") }, play = { h -> if (onAir.playing == h.id) controller?.run { if (isPlaying) pause() else play() } else playScene(h) })
     val app = context.applicationContext
     /** A thin seed's buyers (AC-24): the list the phone already holds, else its first page, one call at the press pace; never kept. */
     suspend fun buyersOf(type: String, id: Long): Got<List<Long>> =
@@ -822,7 +843,7 @@ private fun App() {
     fun startLike(id: String, seed: LikeSeed) =
         ask((Liking.list.value?.takeIf { it.id == id && it.seed == seed } ?: LikeList(seed.heading, seed, id = id)).copy(asking = Like.ASKING, line = null, retry = false)) { askLike(id, seed) }
     /** Offered only while a token is there (AC-26): with none every surface is handed null, and draws nothing. The screen opens at once, on the press's own line. */
-    val likeThis: ((LikeSeed) -> Unit)? = if (connected == null) null else { seed -> if (seed.seeds.isNotEmpty()) scope.launch { val id = links.asked(seed); startLike(id, seed); show(id) } }
+    val likeThis: ((LikeSeed) -> Unit)? = if (connected == null || guest) null else { seed -> if (seed.seeds.isNotEmpty()) scope.launch { val id = links.asked(seed); startLike(id, seed); show(id) } }
     /**
      * A shared or pasted link (AC-23): found with Bandcamp's search at the press pace, three calls at most, then asked like any seed.
      * [id]: its screen's, open at once on the lookup's own line. Once the search has named the seed, a seed with no record takes
@@ -856,13 +877,14 @@ private fun App() {
         }
         show(id)
     }
+    val guestNow by rememberUpdatedState(guest)
     // Text shared from another app: read once. Anything that is not a link is answered in one sentence that does not repeat it.
     LaunchedEffect(Unit) {
         Shared.text.collect { text ->
             if (text == null) return@collect
             Shared.text.value = null
             val link = Search.shared(text)
-            val said = Shared.answer(lapsed = Session.current.value == Session.State.Lapsed, connected = settings.sync.first() != null, isLink = link != null)
+            val said = Shared.answer(lapsed = Session.current.value == Session.State.Lapsed, connected = settings.sync.first() != null, isLink = link != null, guest = guestNow)
             if (said != null) scope.launch { snackbar.brief(said) } else likeLink(link!!)
         }
     }
@@ -872,6 +894,8 @@ private fun App() {
         Shared.opened.collect { url ->
             if (url == null) return@collect
             Shared.opened.value = null
+            // Spec 037 AC-3: a guest has no album or artist page: the sentence a share is answered with, and no navigation.
+            if (guestNow) { scope.launch { snackbar.brief(Like.LOGGED_OUT) }; return@collect }
             val got = Search.link(url)?.let { Search.lookup(Bandpass.press(app), it) }
             if (got is Got.Fail && (got.failure == Failure.Network || got.failure is Failure.Paused)) {
                 // The browser would be as offline as the app: say why, and keep the link for Retry.
@@ -885,24 +909,102 @@ private fun App() {
         }
     }
 
-    // Pages leave room under them for the mini player only while it is drawn (the condition below, where MiniPlayer is).
-    androidx.compose.runtime.CompositionLocalProvider(dev.bandpass.ui.LocalPlayerShown provides (player?.ref != null && !expanded && !queueOpen && session != Session.State.Lapsed)) {
-    Box(Modifier.fillMaxSize().tideBackground(running = !expanded && !queueOpen, lines = coverLines)) {
-        var loginOpened by rememberSaveable { mutableStateOf(false) }
-        LaunchedEffect(session) {
-            if (!loginOpened && LoginRules.openAtOnce(session == Session.State.Lapsed, settings.prefs.first().refreshedAt > 0)) {
-                loginOpened = true; login.launch(Intent(context, LoginActivity::class.java))
+    /**
+     * Spec 034, 037: Radio's pages, drawn from what Radio holds, the same in the full app and in the guest's ([n]: that host's controller).
+     * Their covers travel to the next page. A guest has no Your radios, and a radio of theirs plays as a guest's.
+     */
+    fun androidx.navigation.NavGraphBuilder.radioPages(n: androidx.navigation.NavController, shared: androidx.compose.animation.SharedTransitionScope) {
+        fun radioPage(route: String, args: List<androidx.navigation.NamedNavArgument> = emptyList(), page: @Composable (androidx.navigation.NavBackStackEntry) -> Unit) = composable(route, args) { entry ->
+            androidx.compose.runtime.CompositionLocalProvider(dev.bandpass.ui.LocalTravel provides (shared to this)) { page(entry) }
+        }
+        // Spec 032: Radio. The index and the fan's own scenes are asked once an open; search runs here, on the phone (AC-5, AC-10).
+        radioPage("radio") {
+            LaunchedEffect(Unit) { loadScenes() }
+            val heldPlays by SceneHold.plays.collectAsState()
+            // A guest has no counts: neither the phone's own record nor what a fan's visit left held.
+            val plays = if (guest) emptyList() else heldPlays
+            LaunchedEffect(Unit) { if (!guest && SceneHold.plays.value == null) SceneHold.plays.value = db.scenePlays().all().first() }
+            val index = sceneIndex?.scenes.orEmpty(); val mine = myScenes.orEmpty()
+            val hits = remember(sceneIndex, myScenes, sceneQuery) { Scenes.search(index, mine, sceneQuery) }
+            val discover by SceneHold.discover.collectAsState()
+            fun others() { scope.launch { SceneHold.discover.value = Kinds.discover(index, mine, if (guest) emptySet() else db.scenePlays().all().first().mapTo(HashSet()) { it.sceneId }) } }
+            // Once the index, the own radios (or word that they are not coming, or none to come) and the counts are here.
+            LaunchedEffect(sceneIndex, myScenes != null || scenesFailed || !ownRadios, plays != null) { if (discover.isEmpty() && index.isNotEmpty() && (myScenes != null || scenesFailed || !ownRadios) && plays != null) others() }
+            val page = remember(sceneIndex, myScenes, plays, discover) {
+                val own = mine.associateBy { it.id }; val byId = index.associateBy { it.id }
+                if (index.isEmpty()) dev.bandpass.ui.RadioPage() else dev.bandpass.ui.RadioPage(Scenes.own(index, mine), Scenes.usual(index, mine, plays.orEmpty()),
+                    discover.mapNotNull { byId[it]?.hit(own[it]) }, Kinds.GROUPS.map { it to Kinds.rows(index, mine, it, each = 0) })
+            }
+            val line = if (scenesRefused) Like.line(LikeOutcome.None.Refused) else Scenes.line(sceneAtlas, myScenes, sceneQuery, hits.size)
+            RadioScreen(
+                RadioState(sceneQuery, hits, line, scenesFailed && !scenesRefused && (sceneIndex == null || (ownRadios && myScenes == null)), enabled = sceneAtlas == true, air = onAir,
+                    nothing = sceneAtlas == true && hits.isEmpty() && Scenes.words(sceneQuery).isNotEmpty(), page = page),
+                radioPress, onBack = { n.popBackStack() }, onType = { SceneHold.query.value = it }, onRetry = { loadScenes() },
+                onYours = { n.navigate("radio/yours") }, onOthers = { others() },
+                onKind = { n.navigate("radio/kind/${Kinds.ALL.indexOf(it)}") }, onGroup = { n.navigate("radio/group/$it") },
+                onLogIn = if (guest) ({ login.launch(Intent(context, LoginActivity::class.java)) }) else null,
+            )
+        }
+        if (!guest) composable("radio/yours") {
+            if (connected == null) { LaunchedEffect(Unit) { n.popBackStack() }; return@composable }
+            androidx.compose.runtime.CompositionLocalProvider(dev.bandpass.ui.LocalTravel provides (shared to this)) {
+                dev.bandpass.ui.YourRadiosScreen(remember(sceneIndex, myScenes) { Scenes.own(sceneIndex?.scenes.orEmpty(), myScenes.orEmpty()) }, onAir, radioPress) { n.popBackStack() }
             }
         }
-        if (session == Session.State.Lapsed) {
-            LapsedScreen { login.launch(Intent(context, LoginActivity::class.java)) }
-        } else androidx.compose.runtime.CompositionLocalProvider(dev.bandpass.ui.LocalSounding provides (player?.playing == true || player?.starting == true)) { androidx.compose.animation.SharedTransitionLayout { NavHost(nav, startDestination = "home") {
-            val shared = this@SharedTransitionLayout
-            /** 034: a page of Radio's: only while connected, and its covers travel to the next one. */
-            fun radioPage(route: String, args: List<androidx.navigation.NamedNavArgument> = emptyList(), page: @Composable (androidx.navigation.NavBackStackEntry) -> Unit) = composable(route, args) { entry ->
-                if (connected == null) { LaunchedEffect(Unit) { nav.popBackStack() }; return@composable }
-                androidx.compose.runtime.CompositionLocalProvider(dev.bandpass.ui.LocalTravel provides (shared to this)) { page(entry) }
-            }
+        radioPage("radio/group/{name}") { entry ->
+            dev.bandpass.ui.GroupScreen(entry.arguments?.getString("name").orEmpty(), sceneIndex?.scenes.orEmpty(), myScenes.orEmpty(), onAir, radioPress,
+                onBack = { n.popBackStack() }, onKind = { n.navigate("radio/kind/${Kinds.ALL.indexOf(it)}") })
+        }
+        radioPage("radio/kind/{i}?sub={sub}", listOf(navArgument("sub") { type = NavType.StringType; nullable = true; defaultValue = null })) { entry ->
+            val kind = Kinds.ALL.getOrNull(entry.arguments?.getString("i")?.toIntOrNull() ?: -1) ?: return@radioPage
+            dev.bandpass.ui.KindScreen(kind, sceneIndex?.scenes.orEmpty(), myScenes.orEmpty(), onAir, radioPress, onBack = { n.popBackStack() }, onGroup = { n.navigate("radio/group/${kind.group}") }, first = entry.arguments?.getString("sub"))
+        }
+        // Spec 032 AC-7: a scene's list, For you's screen under the scene's name and sentence. Owned albums stay in (feature spec).
+        radioPage("scene/{id}") { entry ->
+            val id = entry.arguments?.getString("id")?.toLongOrNull() ?: return@radioPage
+            // Logged in and not connected, or a guest: the list and its play, and nothing that needs the fan's token or record.
+            val state = connected?.takeIf { !guest }
+            LaunchedEffect(id) { if (SceneHold.list.value?.id != id) openScene(id) }
+            val list = sceneList?.takeIf { it.id == id }
+            val named = sceneIndex?.scenes?.firstOrNull { it.id == id }
+            val name = named?.name ?: myScenes?.firstOrNull { it.id == id }?.name ?: list?.name?.ifEmpty { null } ?: "Radio"
+            val own = myScenes?.firstOrNull { it.id == id }
+            val hit = named?.hit(own) ?: SceneHit(id, name, "", own != null, own?.count ?: 0)
+            val playingKey = player?.ref?.releaseKey
+            val order by SceneHold.order.collectAsState()
+            val view = recsView(list?.let { Scenes.order(it.rows, order.first, it.released, order.second) }.orEmpty(), sceneSelection, emptySet(), playingKey)
+            // 036 decision 4: the radios' one setting; picks asked as the list is drawn, and no group in a radio's own sheet. A guest asks none.
+            dev.bandpass.ui.rememberPicks(pickBook, state?.fanId, radioAsk(id)?.takeIf { !guest }, remember(list) { list?.rows.orEmpty().filter { it.type == "a" }.map { it.key } })
+            RecList(
+                RecsState(name, if (scenesRefused) RecStanding(Like.line(LikeOutcome.None.Refused), list = false) else Scenes.standing(list, sceneListFailed, "", view.drawable),
+                    view, sceneSelection, announce = true, key = "scene/$id", choices = SceneOrder.entries.map { it.label }, chosen = order.first.ordinal),
+                // Random again is a new shuffle; the others are one order each.
+                onChoose = { i -> SceneHold.order.value = SceneOrder.entries[i] to kotlin.random.Random.nextInt() },
+                heart = { r -> if (!guest) heartOf(r.key, r.type, r.itemId, r.bandId, r.title)() },
+                onShare = { r -> share(TrackRef(r.bandId, r.type, r.itemId, r.trackId, r.title, r.artist, lead = true)) },
+                playing = playingKey, starting = starting,
+                onBack = { n.popBackStack() }, onRetry = { openScene(id) },
+                onSelect = { f -> SceneHold.selection.value = f(sceneSelection) },
+                onOpen = { r -> n.navigate("album/${r.type}/${r.itemId}/${r.bandId}?track=${r.trackId}") },
+                onPlay = { r -> startScene(id, name, view.rows.map { it.row }.dropWhile { it.key != r.key }, r.key) },
+                onQueue = { r -> addToQueue(r.type, r.itemId, r.bandId, r.title, Origins.SCENE, id to name) },
+                head = { focus -> dev.bandpass.ui.RadioHead(hit, onAir, focus, onKind = { n.navigate("radio/kind/${Kinds.ALL.indexOf(hit.place.kind)}?sub=${android.net.Uri.encode(hit.place.sub)}") }) {
+                    if (onAir.playing == id) radioPress.play(hit) else playScene(hit, list?.let { view.rows.map { e -> e.row } })
+                } },
+                onMarkHeard = { r -> scope.launch { db.play().heard(listOf(dev.bandpass.data.Heard(r.key, System.currentTimeMillis()))) } },
+                onHide = if (state == null || state.negOther) null else { r -> hide(r) },
+                onLike = likeThis?.let { ask -> { r -> ask(LikeSeed.release(r.type, r.itemId, 0, r.title, r.artist)) } },
+                guest = guest,
+            )
+        }
+    }
+
+    // Pages leave room under them for the mini player only while it is drawn (the condition below, where MiniPlayer is).
+    androidx.compose.runtime.CompositionLocalProvider(dev.bandpass.ui.LocalPlayerShown provides (player?.ref != null && !expanded && !queueOpen && mode != null && mode != LoginRules.Shown.LogInAgain)) {
+    Box(Modifier.fillMaxSize().tideBackground(running = !expanded && !queueOpen, lines = coverLines)) {
+        if (mode == null) Unit else if (mode == LoginRules.Shown.LogInAgain) {
+            LapsedScreen(onLogIn = { login.launch(Intent(context, LoginActivity::class.java)) }, onListen = { listening = true })
+        } else androidx.compose.runtime.CompositionLocalProvider(dev.bandpass.ui.LocalSounding provides (player?.playing == true || player?.starting == true)) { androidx.compose.animation.SharedTransitionLayout { if (guest) NavHost(guestNav, startDestination = "radio") { radioPages(guestNav, this@SharedTransitionLayout) } else NavHost(nav, startDestination = "home") {
             composable("home") {
                 val held by db.feed().all().collectAsState(emptyList())
                 val heard by db.play().heardFlow().collectAsState(emptyList())
@@ -952,7 +1054,7 @@ private fun App() {
                             fansLeft.isEmpty() -> "All gone through"
                             else -> "${fansLeft.size} to go"
                         }, fansLeft.filter { it.imageId > 0 }.take(3).map { dev.bandpass.ui.imageUrl(it.imageId, 9) }),
-                        radio = connected != null, radioOn = onAir.playing != null),
+                        radio = true, radioOn = onAir.playing != null),
                     onFans = { nav.navigate("fans") },
                     // Opened from here Radio starts over: its own page, and three others to discover (034 AC-2).
                     onRadio = { SceneHold.query.value = ""; SceneHold.discover.value = emptyList(); SceneHold.plays.value = null; nav.navigate("radio") },
@@ -1173,79 +1275,7 @@ private fun App() {
                     onLike = likeThis?.let { ask -> { r -> ask(LikeSeed.release(r.type, r.itemId, 0, r.title, r.artist)) } },
                 )
             }
-            // Spec 032: Radio. The index and the fan's own scenes are asked once an open; search runs here, on the phone (AC-5, AC-10).
-            radioPage("radio") {
-                LaunchedEffect(Unit) { loadScenes() }
-                val plays by SceneHold.plays.collectAsState()
-                LaunchedEffect(Unit) { if (SceneHold.plays.value == null) SceneHold.plays.value = db.scenePlays().all().first() }
-                val index = sceneIndex?.scenes.orEmpty(); val mine = myScenes.orEmpty()
-                val hits = remember(sceneIndex, myScenes, sceneQuery) { Scenes.search(index, mine, sceneQuery) }
-                val discover by SceneHold.discover.collectAsState()
-                fun others() { scope.launch { SceneHold.discover.value = Kinds.discover(index, mine, db.scenePlays().all().first().mapTo(HashSet()) { it.sceneId }) } }
-                // Once the index, the own radios (or word that they are not coming) and the counts are here.
-                LaunchedEffect(sceneIndex, myScenes != null || scenesFailed, plays != null) { if (discover.isEmpty() && index.isNotEmpty() && (myScenes != null || scenesFailed) && plays != null) others() }
-                val page = remember(sceneIndex, myScenes, plays, discover) {
-                    val own = mine.associateBy { it.id }; val byId = index.associateBy { it.id }
-                    if (index.isEmpty()) dev.bandpass.ui.RadioPage() else dev.bandpass.ui.RadioPage(Scenes.own(index, mine), Scenes.usual(index, mine, plays.orEmpty()),
-                        discover.mapNotNull { byId[it]?.hit(own[it]) }, Kinds.GROUPS.map { it to Kinds.rows(index, mine, it, each = 0) })
-                }
-                val line = if (scenesRefused) Like.line(LikeOutcome.None.Refused) else Scenes.line(sceneAtlas, myScenes, sceneQuery, hits.size)
-                RadioScreen(
-                    RadioState(sceneQuery, hits, line, scenesFailed && !scenesRefused && (sceneIndex == null || myScenes == null), enabled = sceneAtlas == true, air = onAir,
-                        nothing = sceneAtlas == true && hits.isEmpty() && Scenes.words(sceneQuery).isNotEmpty(), page = page),
-                    radioPress, onBack = { nav.popBackStack() }, onType = { SceneHold.query.value = it }, onRetry = { loadScenes() },
-                    onYours = { nav.navigate("radio/yours") }, onOthers = { others() },
-                    onKind = { nav.navigate("radio/kind/${Kinds.ALL.indexOf(it)}") }, onGroup = { nav.navigate("radio/group/$it") },
-                )
-            }
-            // Spec 034: the tree's pages, drawn from what Radio holds; they ask nothing.
-            radioPage("radio/yours") {
-                dev.bandpass.ui.YourRadiosScreen(remember(sceneIndex, myScenes) { Scenes.own(sceneIndex?.scenes.orEmpty(), myScenes.orEmpty()) }, onAir, radioPress) { nav.popBackStack() }
-            }
-            radioPage("radio/group/{name}") { entry ->
-                dev.bandpass.ui.GroupScreen(entry.arguments?.getString("name").orEmpty(), sceneIndex?.scenes.orEmpty(), myScenes.orEmpty(), onAir, radioPress,
-                    onBack = { nav.popBackStack() }, onKind = { nav.navigate("radio/kind/${Kinds.ALL.indexOf(it)}") })
-            }
-            radioPage("radio/kind/{i}?sub={sub}", listOf(navArgument("sub") { type = NavType.StringType; nullable = true; defaultValue = null })) { entry ->
-                val kind = Kinds.ALL.getOrNull(entry.arguments?.getString("i")?.toIntOrNull() ?: -1) ?: return@radioPage
-                dev.bandpass.ui.KindScreen(kind, sceneIndex?.scenes.orEmpty(), myScenes.orEmpty(), onAir, radioPress, onBack = { nav.popBackStack() }, onGroup = { nav.navigate("radio/group/${kind.group}") }, first = entry.arguments?.getString("sub"))
-            }
-            // Spec 032 AC-7: a scene's list, For you's screen under the scene's name and sentence. Owned albums stay in (feature spec).
-            radioPage("scene/{id}") { entry ->
-                val id = entry.arguments?.getString("id")?.toLongOrNull() ?: return@radioPage
-                val state = connected ?: return@radioPage
-                LaunchedEffect(id) { if (SceneHold.list.value?.id != id) openScene(id) }
-                val list = sceneList?.takeIf { it.id == id }
-                val named = sceneIndex?.scenes?.firstOrNull { it.id == id }
-                val name = named?.name ?: myScenes?.firstOrNull { it.id == id }?.name ?: list?.name?.ifEmpty { null } ?: "Radio"
-                val own = myScenes?.firstOrNull { it.id == id }
-                val hit = named?.hit(own) ?: SceneHit(id, name, "", own != null, own?.count ?: 0)
-                val playingKey = player?.ref?.releaseKey
-                val order by SceneHold.order.collectAsState()
-                val view = recsView(list?.let { Scenes.order(it.rows, order.first, it.released, order.second) }.orEmpty(), sceneSelection, emptySet(), playingKey)
-                // 036 decision 4: the radios' one setting; picks asked as the list is drawn, and no group in a radio's own sheet.
-                dev.bandpass.ui.rememberPicks(pickBook, state.fanId, radioAsk(id), remember(list) { list?.rows.orEmpty().filter { it.type == "a" }.map { it.key } })
-                RecList(
-                    RecsState(name, if (scenesRefused) RecStanding(Like.line(LikeOutcome.None.Refused), list = false) else Scenes.standing(list, sceneListFailed, "", view.drawable),
-                        view, sceneSelection, announce = true, key = "scene/$id", choices = SceneOrder.entries.map { it.label }, chosen = order.first.ordinal),
-                    // Random again is a new shuffle; the others are one order each.
-                    onChoose = { i -> SceneHold.order.value = SceneOrder.entries[i] to kotlin.random.Random.nextInt() },
-                    heart = { r -> heartOf(r.key, r.type, r.itemId, r.bandId, r.title)() },
-                    onShare = { r -> share(TrackRef(r.bandId, r.type, r.itemId, r.trackId, r.title, r.artist, lead = true)) },
-                    playing = playingKey, starting = starting,
-                    onBack = { nav.popBackStack() }, onRetry = { openScene(id) },
-                    onSelect = { f -> SceneHold.selection.value = f(sceneSelection) },
-                    onOpen = { r -> nav.navigate("album/${r.type}/${r.itemId}/${r.bandId}?track=${r.trackId}") },
-                    onPlay = { r -> startScene(id, name, view.rows.map { it.row }.dropWhile { it.key != r.key }, r.key) },
-                    onQueue = { r -> addToQueue(r.type, r.itemId, r.bandId, r.title, Origins.SCENE, id to name) },
-                    head = { focus -> dev.bandpass.ui.RadioHead(hit, onAir, focus, onKind = { nav.navigate("radio/kind/${Kinds.ALL.indexOf(hit.place.kind)}?sub=${android.net.Uri.encode(hit.place.sub)}") }) {
-                        if (onAir.playing == id) radioPress.play(hit) else playScene(hit, list?.let { view.rows.map { e -> e.row } })
-                    } },
-                    onMarkHeard = { r -> scope.launch { db.play().heard(listOf(dev.bandpass.data.Heard(r.key, System.currentTimeMillis()))) } },
-                    onHide = if (state.negOther) null else { r -> hide(r) },
-                    onLike = likeThis?.let { ask -> { r -> ask(LikeSeed.release(r.type, r.itemId, 0, r.title, r.artist)) } },
-                )
-            }
+            radioPages(nav, this@SharedTransitionLayout)
             // Spec 020 slice B: Like this. 021's list screen under the seed's own heading; drawing it asks Bandcamp for nothing.
             // Spec 027 AC-11: each list is its own screen, at its link record's id.
             composable(LIKE_ROUTE, LIKE_ARGS) { entry ->
@@ -1640,8 +1670,8 @@ private fun App() {
             }
         } } }
 
-        if (player?.ref != null && !expanded && !queueOpen && session != Session.State.Lapsed) {
-            MiniPlayer(player, heart = { WithShare(player.ref.title, { share(player.ref) }) { heartOf("t${player.ref.trackId}", "t", player.ref.trackId, player.ref.bandId, player.ref.title)() } },
+        if (player?.ref != null && !expanded && !queueOpen && mode != null && mode != LoginRules.Shown.LogInAgain) {
+            MiniPlayer(player, heart = { WithShare(player.ref.title, { share(player.ref) }) { if (!guest) heartOf("t${player.ref.trackId}", "t", player.ref.trackId, player.ref.bandId, player.ref.title)() } },
                 onExpand = { expanded = true }, onPlayPause = { togglePlay() },
                 onPrevious = { controller?.seekToPrevious() }, onNext = { controller?.seekToNext() }, onSeek = { controller?.seekTo(it) },
                 modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 8.dp))
@@ -1664,7 +1694,7 @@ private fun App() {
             val back = read?.takeIf { it.first == turnedOn }?.second
             val behind = back?.release
             Box(Modifier.fillMaxSize().tideBackground(player = true, running = !queueOpen, lines = coverLines).blockTouches()) {
-                PlayerScreen(player, heart = heartOf("t${player.ref.trackId}", "t", player.ref.trackId, player.ref.bandId, player.ref.title),
+                PlayerScreen(player, heart = if (guest) ({}) else heartOf("t${player.ref.trackId}", "t", player.ref.trackId, player.ref.bandId, player.ref.title), guest = guest,
                     onCollapse = { expanded = false }, onQueue = { queueOpen = true },
                     onPrevious = { controller?.seekToPrevious() }, onPlayPause = { togglePlay() },
                     onNext = { controller?.seekToNext() }, onSeek = { controller?.seekTo(it) },
@@ -1676,7 +1706,7 @@ private fun App() {
                     onSlot = { i -> allPlaylists.getOrNull(i)?.let { togglePlaylist(it, listOf(player.ref)) } },
                     onMorePlaylists = { adding = player.ref.title to listOf(player.ref) },
                     onLike = likeThis?.let { ask -> { ask(LikeSeed.release(player.ref.type, player.ref.tralbumId, player.ref.albumId, player.ref.title, player.ref.artist, player.ref.album)) } },
-                    onMisfit = { misfitOf = player.ref },
+                    onMisfit = if (guest) null else { { misfitOf = player.ref } },
                     back = back, onTracks = { turnedOn = player.ref; if (back?.release == null) turns++ },
                     onPreviousAlbum = { albumStep(-1) }, onNextAlbum = { albumStep(1) },
                     // As the album page's track row plays (onPlayTrack there).

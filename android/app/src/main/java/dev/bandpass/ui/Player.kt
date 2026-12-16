@@ -118,6 +118,8 @@ fun PlayerScreen(
     /** The cover turns over to its album's tracks (the person, 2026-11-19): [back] null until read, [onTracks] asks for it on a turn. */
     back: CoverBack? = null, onTracks: () -> Unit = {}, onPlayTrack: (Long) -> Unit = {},
     onPreviousAlbum: () -> Unit = {}, onNextAlbum: () -> Unit = {},
+    /** Spec 037: a guest's player: no playlists, names that are not links, a cover that does not turn. */
+    guest: Boolean = false,
 ) {
     val ref = s.ref ?: return
     val flat = animationsOff()
@@ -160,7 +162,7 @@ fun PlayerScreen(
             // As large as the screen allows: 12 dp from its edges, past the player's own margin, and never taller than the room above the controls (the person, 2026-11-03).
             val side = minOf(maxWidth + (sz("playerPad") - 12.dp) * 2, maxHeight)
             Box(Modifier.requiredSize(side).testTag("cover").graphicsLayer { rotationY = turn; cameraDistance = 12f * density }) {
-                if (turn <= 90f) Art(TrackRef.artUrl(ref.artId, 10), "card", side, Modifier.clickable(onClickLabel = "Show the tracks", role = Role.Button) { turned = true; onTracks() }
+                if (turn <= 90f) Art(TrackRef.artUrl(ref.artId, 10), "card", side, (if (guest) Modifier else Modifier.clickable(onClickLabel = "Show the tracks", role = Role.Button) { turned = true; onTracks() })
                     .semantics { contentDescription = "Cover of ${ref.album.ifEmpty { ref.title }}" })
                 else CoverTracks(back, ref.trackId, onPlayTrack, { turned = false }, Modifier.graphicsLayer { rotationY = 180f })
             }
@@ -171,11 +173,14 @@ fun PlayerScreen(
                 Text(when { ref.type == "t" && ref.albumId <= 0 -> "Single track"; ref.type == "t" -> "From the album"; ref.lead -> "${dev.bandpass.feed.Picks.leadLabel(ref.how)} · from an album"; else -> "From the album" },
                     style = t("caption"), color = Tide.textMuted, modifier = Modifier.padding(bottom = 4.dp))
                 // The title and the album open the album, the artist their page (feature spec item 12).
-                NameLink(ref.title, t("playerTitle"), Tide.text, onAlbum, Modifier.semantics { heading() }, maxLines = 2)
+                // A guest has no album or artist page to go to: the names are plain text.
+                @Composable fun name(text: String, style: androidx.compose.ui.text.TextStyle, color: androidx.compose.ui.graphics.Color, onClick: () -> Unit, modifier: Modifier, maxLines: Int = 1) =
+                    if (guest) Text(text, style = style, color = color, maxLines = maxLines, overflow = TextOverflow.Ellipsis, modifier = modifier) else NameLink(text, style, color, onClick, modifier, maxLines)
+                name(ref.title, t("playerTitle"), Tide.text, onAlbum, Modifier.semantics { heading() }, maxLines = 2)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (ref.artist.isNotEmpty()) NameLink(ref.artist, t("playerLinks"), Tide.textMuted, onArtist, Modifier.weight(1f, fill = false))
+                    if (ref.artist.isNotEmpty()) name(ref.artist, t("playerLinks"), Tide.textMuted, onArtist, Modifier.weight(1f, fill = false))
                     if (ref.artist.isNotEmpty() && ref.album.isNotEmpty() && ref.album != ref.title) Text("  ·  ", style = t("playerLinks"), color = Tide.textMuted)
-                    if (ref.album.isNotEmpty() && ref.album != ref.title) NameLink(ref.album, t("playerLinks"), Tide.textMuted, onAlbum, Modifier.weight(1f, fill = false))
+                    if (ref.album.isNotEmpty() && ref.album != ref.title) name(ref.album, t("playerLinks"), Tide.textMuted, onAlbum, Modifier.weight(1f, fill = false))
                 }
             }
             heart()
@@ -197,14 +202,14 @@ fun PlayerScreen(
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                 IconAction(R.drawable.ic_previous, "Previous", onPrevious, Modifier.size(sz("transportSide")), size = 36.dp)
                 Box(Modifier.size(sz("play")).clip(CircleShape).background(Tide.accent), contentAlignment = Alignment.Center) {
-                    PlayButton(s.playing || s.starting, s.starting && !flat, ref.title, onPlayPause, size = 32.dp)
+                    PlayButton(s.playing || s.starting, s.starting && !flat, ref.title, onPlayPause, size = 32.dp, tint = Tide.onAccent)
                     if (s.starting && flat) Text("…", color = Tide.onAccent, modifier = Modifier.semantics { contentDescription = "Starting" })
                 }
                 IconAction(R.drawable.ic_next, "Next", onNext, Modifier.size(sz("transportSide")), size = 36.dp)
             }
             IconAction(R.drawable.ic_next_album, "Next album", onNextAlbum, tint = Tide.textMuted, size = 28.dp)
         }
-        PlayerPlaylists(slots, onSlot, onMorePlaylists)
+        if (!guest) PlayerPlaylists(slots, onSlot, onMorePlaylists)
         Spacer(Modifier.height(16.dp))
     }
 }

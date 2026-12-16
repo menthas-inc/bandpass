@@ -23,6 +23,8 @@ data class TrackRef(
     val pick: Long = 0,
     /** Spec 036 AC-12: how the track was chosen, one of [Picks.WORDS]; empty for a track chosen by hand. The resolver says what was really served. */
     val how: String = "",
+    /** Spec 037: queued by someone not logged in: it writes no heard mark and no listen row, and puts nothing on the lock screen, while the session is not In. */
+    val guest: Boolean = false,
 ) {
     /** The radio that is playing while this track does: one added to the queue by hand only passes through. */
     val radio: Long? get() = scene.takeIf { it >= 0 && !queued }

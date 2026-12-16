@@ -271,6 +271,22 @@ import BPLogic
         #expect(r.listens.all.first?.origin == "local@1")
     }
 
+    /// 037 AC-4: a guest's play is written nowhere; once someone is logged in, or for a fan's own queue through a lapse, it is.
+    @Test func aGuestsPlayIsWrittenNowhereUntilSomeoneIsLoggedIn() async {
+        func play(guest: Bool, loggedIn: Bool) async -> Rig {
+            let r = Rig(); r.loggedIn.value = loggedIn
+            var t = ref(1); t.guest = guest
+            await r.start([t]); r.sounding(); r.timers.advance(4)
+            r.engine.end(); await r.idle()
+            return r
+        }
+        let guest = await play(guest: true, loggedIn: false)
+        #expect(guest.heard.count == 0 && guest.listens.count == 0 && guest.drops.count == 0 && guest.synced.value == 0)
+        let after = await play(guest: true, loggedIn: true), lapsed = await play(guest: false, loggedIn: false)
+        #expect(after.heard.count == 1 && after.listens.count == 1)
+        #expect(lapsed.heard.count == 1 && lapsed.listens.count == 1)
+    }
+
     @Test func aPlayCountsOnceTheFirstTimeATrackSounds() async {
         let r = Rig()
         r.playCounts.value = [1: 2]

@@ -17,8 +17,8 @@ import dev.bandpass.bandcamp.Summary
 import kotlinx.coroutines.launch
 
 /**
- * Bandcamp's own login page, shown once (feature spec item 2, AC-1). Bandpass never reads the form; the session lands in
- * the shared cookie store and is checked through the engine. Back cannot leave it for anything but Bandcamp's login.
+ * Bandcamp's own login page, shown on a press (feature spec item 2, AC-1). Bandpass never reads the form; the session lands in
+ * the shared cookie store and is checked through the engine. Back goes back in the page and, from its first page, closes it (spec 037 AC-5): the app is still there under it.
  */
 class LoginActivity : ComponentActivity() {
     private var checking = false
@@ -43,7 +43,7 @@ class LoginActivity : ComponentActivity() {
             override fun onReceivedSslError(view: WebView, handler: android.webkit.SslErrorHandler, error: android.net.http.SslError) = handler.cancel()
         }
         web.setDownloadListener { _, _, _, _, _ -> }
-        onBackPressedDispatcher.addCallback(this) { if (web.canGoBack()) web.goBack() }
+        onBackPressedDispatcher.addCallback(this) { if (web.canGoBack()) web.goBack() else finish() }
         setContentView(web)
         web.loadUrl("https://bandcamp.com/login")
     }

@@ -56,6 +56,23 @@ class PlayerScreenTest {
         assertTrue(compose.onAllNodesWithText("Doesn't belong").fetchSemanticsNodes().isEmpty())
     }
 
+    /** Spec 037 AC-3: the guest's player keeps Queue, Share and the transport, and loses the heart's company: playlists, the menu, the links, the turn. */
+    @Test fun aGuestsPlayerHasNoPlaylistsMenuLinksOrTurn() {
+        val said = mutableListOf<String>()
+        compose.setContent { PlayerScreen(state(), {}, {}, { said += "queue" }, {}, {}, {}, {}, {}, onArtist = { said += "artist" }, onAlbum = { said += "album" }, onShare = { said += "share" }, onTracks = { said += "turn" }, guest = true) }
+        compose.onNodeWithText("Night Swimmer").performClick()
+        compose.onNodeWithText("Tirzah").performClick()
+        compose.onNodeWithText("Colourgrade").performClick()
+        compose.onNodeWithContentDescription("Cover of Colourgrade").performClick()
+        assertEquals(emptyList<String>(), said)
+        assertTrue(compose.onAllNodesWithText("Add to playlist").fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodesWithContentDescription("More for Night Swimmer").fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithContentDescription("Queue").performClick()
+        compose.onNodeWithContentDescription("Share Night Swimmer").performClick()
+        assertEquals(listOf("queue", "share"), said)
+        compose.onNodeWithContentDescription("Position").assertIsDisplayed()
+    }
+
     // The person, 2026-11-03: the names are links (feature spec item 12: artist and album as links).
     @Test fun theTitleAndAlbumOpenTheAlbumAndTheArtistTheirPage() {
         val opened = mutableListOf<String>()

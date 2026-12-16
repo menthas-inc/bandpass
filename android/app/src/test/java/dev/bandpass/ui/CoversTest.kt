@@ -34,6 +34,15 @@ class CoversTest {
         assertTrue(android.graphics.Color.luminance(frame) > 10 * android.graphics.Color.luminance(ground))
     }
 
+    /** Spec 037: near graphite. The kind's hue is a breath in the greys, never a colour that pops out of the page. */
+    @Test fun aCoverIsNearGraphite() {
+        for (hue in Kinds.ALL) {
+            val a = Cover.of(11746, Kinds.place(hue.name, "")).draw(60)
+            val most = (0 until 3600).maxOf { i -> a.getPixel(i % 60, i / 60).let { p -> maxOf(p shr 16 and 255, p shr 8 and 255, p and 255) - minOf(p shr 16 and 255, p shr 8 and 255, p and 255) } }
+            assertTrue("${hue.name}: $most", most <= 16)
+        }
+    }
+
     /** The server's sort and the phone's tree name the same sixteen kinds, and no mark is for a subgroup that is not there. */
     @Test fun everyKindOfTheServersSortIsDrawn() {
         val sorted = Json.parseToJsonElement(File(System.getProperty("user.dir"), "../../server/scene-kinds.json").readText()).jsonObject.keys

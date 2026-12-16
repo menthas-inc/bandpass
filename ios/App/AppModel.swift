@@ -41,7 +41,9 @@ enum CollectionPart: Int { case owned, wishlist, playlists, following }
     var prefs = Prefs()
     var selection = Selection()
     var recSelection = RecSelection()
-    var connected: SyncState?
+    /// The Bandpass server's standing as kept; a guest has none of it (037), so every page reads `connected`.
+    private var standing: SyncState?
+    var connected: SyncState? { guest ? nil : standing }
     var online = true
     var session: SessionState = Session.shared.current
     var tasteScores: [String: Int] = [:]
@@ -58,6 +60,12 @@ enum CollectionPart: Int { case owned, wishlist, playlists, following }
     var feedPart = FeedPart.feed
     var collectionPart = CollectionPart.owned
     var loginOpen = false
+    /// Spec 037: whether a feed was ever read on this phone (nil until known), and Listen to radios pressed on the logged-out page.
+    private var everRefreshed: Bool?
+    private var listening = false
+    /// Nil until the phone's own state is read, and nothing is drawn: a fan never sees the guest app flash.
+    var shows: LoginRules.Shows? { everRefreshed.map { LoginRules.shows(session, everRefreshed: $0, listening: listening) } }
+    var guest: Bool { shows == .guest }
     var playerOpen = false
     var queueOpen = false
     var note: TideNote?
@@ -113,6 +121,7 @@ enum CollectionPart: Int { case owned, wishlist, playlists, following }
             // "Updated …" reads the last refresh that landed, the background job's included; a line said before it is out of date.
             if p.refreshedAt != self.prefs.refreshedAt { self.feedStatus = FeedModel.landed(self.feedStatus) }
             self.prefs = p
+            self.showing { self.everRefreshed = p.refreshedAt > 0 }
         }
         watch({ await g.settings.selection() }) { self.selection = $0 }
         watch({ await g.settings.recSelection() }) { self.recSelection = $0 }
@@ -123,8 +132,8 @@ enum CollectionPart: Int { case owned, wishlist, playlists, following }
         watch({ await g.settings.chosen() }) { self.chosenLists = $0 }
         watch({ await g.settings.radioStart() }) { self.radioStart = $0 }
         watch({ await g.settings.sync() }) { s in
-            let changed = s?.fanId != self.connected?.fanId
-            self.connected = s
+            let changed = s?.fanId != self.standing?.fanId
+            self.standing = s
             if changed { self.connectionChanged() }
         }
         watch({ Net.shared.changes() }) { up in
@@ -135,26 +144,33 @@ enum CollectionPart: Int { case owned, wishlist, playlists, following }
             if back { g.startBackfill(); self.connectionChanged() }
         }
         watch({ Session.shared.changes() }) { s in
-            self.session = s
-            guard s == .lapsed, !self.loginOpened else { return }
-            Task {
-                // Never yet read a feed: the login page at once, rather than a page that only says to open it.
-                if LoginRules.openAtOnce(lapsed: true, everRefreshed: await g.settings.prefsNow().refreshedAt > 0) { self.loginOpened = true; self.loginOpen = true }
-            }
+            self.showing { self.session = s; if s != .lapsed { self.listening = false } }
         }
+        connectionChanged()
+    }
+
+    func listen() { showing { listening = true } }
+    /// The guest app and the full one each start at their own first page; what plays goes on (037 AC-5).
+    private func showing(_ change: () -> Void) {
+        let was = guest
+        change()
+        if guest == was { return }
+        paths = [:]; tab = guest ? .radio : .home
+        radio.startOver(); radio.selection = RecSelection()
+        connectionChanged()
     }
 
     /// Once, when the first screen is drawn.
     func opened() {
         Task {
             let p = await g.settings.prefsNow()
-            FeedSchedule.apply(p.background)
             // Opening the app refreshes a feed older than five minutes (AC-7).
             if nowMs() - p.refreshedAt > 5 * 60_000 { await refresh(pressed: false) }
+            // Someone who never logged in has no feed to read in the background.
+            FeedSchedule.apply(await g.settings.prefsNow().refreshedAt > 0 && p.background)
             g.startBackfill()
         }
     }
-    @ObservationIgnored private var loginOpened = false
 
     /// Every time the app comes to the front; the sync itself keeps to once a minute.
     func cameToFront() {
@@ -309,6 +325,8 @@ enum CollectionPart: Int { case owned, wishlist, playlists, following }
     // ---- What a list of recommended albums is drawn from ----
 
     func recsView(_ rows: [RecRow], _ sel: RecSelection, mine: Set<String>, playing: String?, scenes: SceneOn = SceneOn()) -> RecView {
+        // A guest's phone may hold a fan's lists: none of them is read for a guest.
+        guest ? Recs.view(rows, sel, RecFacts(mine: [], heard: [], playing: playing, bands: [])) :
         Recs.view(rows, sel, RecFacts(mine: mine, heard: heard, playing: playing, bands: mineBands.union(followed.map(\.bandId)), scenes: scenes))
     }
 
@@ -320,7 +338,7 @@ enum CollectionPart: Int { case owned, wishlist, playlists, following }
         Task {
             let now = nowMs()
             let held = await current(g.settings.sync()) ?? nil
-            if session == .lapsed { say(Like.loggedOut) }
+            if shows != .full { say(Like.loggedOut) }
             else if held == nil { say(Like.notConnected) }
             else if link == nil { say(Like.notALink) }
             // Another app sharing again and again would spend the person's Bandcamp calls: one shared link a half minute.
@@ -331,6 +349,7 @@ enum CollectionPart: Int { case owned, wishlist, playlists, following }
     /// "Open" on a shared link: found by Bandcamp's search and opened on its page; what cannot be found opens in the browser.
     func openShared(_ text: String) {
         Task {
+            if shows != .full { say(Like.loggedOut); return }
             guard let link = Search.shared(text) else { say(Like.notALink); return }
             switch await Search.lookup(g.press, link) {
             case .ok(let hit?):

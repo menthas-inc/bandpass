@@ -89,6 +89,7 @@ private struct PlayerTop: View, Equatable {
     let onCollapse: () -> Void, onQueue: () -> Void, onPrevious: () -> Void, onNext: () -> Void, onRetry: () -> Void
     let onArtist: () -> Void, onAlbum: () -> Void, onShare: () -> Void, onLike: (() -> Void)?, onMisfit: (() -> Void)?, onTracks: () -> Void, onPlayTrack: (Int64) -> Void
     @State private var turned = false
+    @Environment(\.guest) private var guest
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     // The closures are the screen's own and do not change what is drawn.
@@ -103,9 +104,7 @@ private struct PlayerTop: View, Equatable {
         VStack(alignment: .leading, spacing: 0) {
             bar
             Flip(angle: turned ? 180 : 0,
-                 front: PageArt(TrackRef.artUrl(ref.artId, size: 10), radius: Tide.Radius.card, size: side)
-                    // Not a Button: a Button fires after a swipe that starts on it, and a swipe here is Next or Previous.
-                    .onTapGesture { turn(true) }.accessibilityElement().accessibilityAddTraits(.isButton).accessibilityAction { turn(true) }.accessibilityLabel("Cover of \(ref.album.isEmpty ? ref.title : ref.album)").accessibilityHint("Show the tracks"),
+                 front: cover,
                  back: CoverTracks(back: back, playing: ref.trackId, onPlay: onPlayTrack, onCover: { turn(false) }))
                 .frame(width: side, height: side).frame(maxWidth: .infinity)
                 .contentShape(Rectangle())
@@ -121,6 +120,16 @@ private struct PlayerTop: View, Equatable {
             if let note {
                 HStack { Text(note).tide(.secondary).foregroundStyle(Tide.textMuted).frame(maxWidth: .infinity, alignment: .leading); TextAction("Retry", action: onRetry) }.padding(.top, 8)
             }
+        }
+    }
+
+    @ViewBuilder private var cover: some View {
+        let art = PageArt(TrackRef.artUrl(ref.artId, size: 10), radius: Tide.Radius.card, size: side)
+        let name = "Cover of \(ref.album.isEmpty ? ref.title : ref.album)"
+        // An album cannot be opened by a guest, so its cover does not turn.
+        if guest { art.accessibilityElement().accessibilityLabel(name) } else {
+            // Not a Button: a Button fires after a swipe that starts on it, and a swipe here is Next or Previous.
+            art.onTapGesture { turn(true) }.accessibilityElement().accessibilityAddTraits(.isButton).accessibilityAction { turn(true) }.accessibilityLabel(name).accessibilityHint("Show the tracks")
         }
     }
 
@@ -162,9 +171,9 @@ private struct PlayerTop: View, Equatable {
                 // One line as drawn (the long one truncates); at accessibility sizes one under the other, each wrapping, so nothing is cut off.
                 ViewThatFits(in: big ? .vertical : .horizontal) {
                     HStack(spacing: 0) {
-                        if !ref.artist.isEmpty { NameLink(ref.artist, style: .playerLinks, color: Tide.textMuted, action: onArtist) }
+                        if !ref.artist.isEmpty { WrapLink(ref.artist, style: .playerLinks, color: Tide.textMuted, lines: 1, action: onArtist) }
                         if !ref.artist.isEmpty && showAlbum { Text("  ·  ").tide(.playerLinks).foregroundStyle(Tide.textMuted) }
-                        if showAlbum { NameLink(ref.album, style: .playerLinks, color: Tide.textMuted, action: onAlbum) }
+                        if showAlbum { WrapLink(ref.album, style: .playerLinks, color: Tide.textMuted, lines: 1, action: onAlbum) }
                     }
                     VStack(alignment: .leading, spacing: 0) {
                         if !ref.artist.isEmpty { WrapLink(ref.artist, style: .playerLinks, color: Tide.textMuted, lines: big ? 30 : 2, action: onArtist) }
@@ -251,6 +260,7 @@ private struct CoverTracks: View {
 private struct PlayerBottom: View, Equatable {
     let title: String, playing: Bool, starting: Bool, slots: [PlayerSlot]
     let onPrevious: () -> Void, onPlayPause: () -> Void, onNext: () -> Void, onSlot: (Int) -> Void, onMorePlaylists: () -> Void, onPreviousAlbum: () -> Void, onNextAlbum: () -> Void
+    @Environment(\.guest) private var guest
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     static func == (a: PlayerBottom, b: PlayerBottom) -> Bool { a.title == b.title && a.playing == b.playing && a.starting == b.starting && a.slots == b.slots }
@@ -275,7 +285,7 @@ private struct PlayerBottom: View, Equatable {
                 IconButton(.nextAlbum, label: "Next album", size: 28, tint: Tide.textMuted, action: onNextAlbum)
             }
             .padding(.vertical, 16)
-            playlists
+            if !guest { playlists }
         }
     }
 
@@ -446,8 +456,11 @@ extension View {
 /// A name that opens something and wraps (the theme's NameLink keeps to one line).
 private struct WrapLink: View {
     let text: String, style: TideText, color: Color, lines: Int, action: () -> Void
+    @Environment(\.guest) private var guest
     init(_ text: String, style: TideText, color: Color, lines: Int, action: @escaping () -> Void) { self.text = text; self.style = style; self.color = color; self.lines = lines; self.action = action }
     var body: some View {
-        Button(action: action) { Text(text).tide(style).foregroundStyle(color).lineLimit(lines).multilineTextAlignment(.leading).frame(minHeight: Tide.Size.minTouch, alignment: .leading).contentShape(Rectangle()) }.buttonStyle(.plain)
+        let words = Text(text).tide(style).foregroundStyle(color).lineLimit(lines).multilineTextAlignment(.leading).frame(minHeight: Tide.Size.minTouch, alignment: .leading).contentShape(Rectangle())
+        // Nothing to open for a guest: the name alone.
+        if guest { words } else { Button(action: action) { words }.buttonStyle(.plain) }
     }
 }

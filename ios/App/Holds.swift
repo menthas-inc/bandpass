@@ -52,19 +52,19 @@ extension AppModel {
     // ---- Radio ----
 
     func connectionChanged() {
-        guard let fan = connected?.fanId else { return }
+        let fan = connected?.fanId
         Task {
             await holdScenes(fan)
-            if online, !radio.mineAsked { await loadMine() }
+            if fan != nil, online, !radio.mineAsked { await loadMine() }
         }
     }
 
-    /// 034 AC-5: what the phone keeps of Radio, read once a start and a fan: the names, and the own radios of `fan` alone.
-    private func holdScenes(_ fan: Int64) async {
+    /// 034 AC-5: what the phone keeps of Radio, read once a start and a fan: the names for everyone, and the own radios of `fan` alone.
+    private func holdScenes(_ fan: Int64?) async {
         if radio.index == nil, let kept = await g.sceneNames.read(), let index = await Task.detached(operation: { Wire.sceneNames(kept.text) }).value, radio.index == nil {
             radio.tag = kept.head; radio.atlas = true; radio.index = index
         }
-        if radio.mineOf == fan { return }
+        guard let fan, radio.mineOf != fan else { return }
         radio.mineOf = fan; radio.mineAsked = false; radio.mineTag = ""; radio.mine = nil
         guard let kept = await g.sceneMine.read() else { return }
         let head = kept.head.split(separator: " ", maxSplits: 1, omittingEmptySubsequences: false)
@@ -95,9 +95,9 @@ extension AppModel {
     /// The index once an open, asked with the kept copy's tag, and the fan's own radios beside it (AC-10).
     func loadScenes() async {
         radio.failed = false; radio.refused = false
-        if radio.plays == nil { radio.plays = await current( g.db.scenePlays.all()) ?? [] }
+        if radio.plays == nil { radio.plays = guest ? [] : await current( g.db.scenePlays.all()) ?? [] }
         let tag = radio.tag
-        switch await g.sync.scenes({ s, t in await s.sceneNames(token: t, tag: tag) }) {
+        switch await g.sync.radios(guest: guest, { s, t in await s.sceneNames(token: t, tag: tag) }) {
         case .ok(let v):
             switch v {
             case .fresh(let tag, let value, let raw): radio.index = value; radio.tag = tag; radio.atlas = true; await g.sceneNames.keep(tag, raw)
@@ -107,19 +107,22 @@ extension AppModel {
         case .unreachable: radio.failed = true
         case .refused: radio.refused = true; return
         }
-        await loadMine()
+        if connected != nil { await loadMine() }
     }
 
+    /// The fan's own radios as Radio draws them: none without a connection, nil while not known yet.
+    var ownRadios: [MyScene]? { connected == nil ? [] : radio.mine }
+
     func otherRadios() {
-        let index = radio.index?.scenes ?? [], mine = radio.mine ?? []
+        let index = radio.index?.scenes ?? [], mine = ownRadios ?? [], guest = guest
         Task {
-            let played = Set((await current( g.db.scenePlays.all()) ?? []).map(\.sceneId))
+            let played = guest ? [] : Set((await current( g.db.scenePlays.all()) ?? []).map(\.sceneId))
             radio.discover = Kinds.discover(index, mine, played: played)
         }
     }
 
     func sceneRadio(_ id: Int64) async -> SceneRadio? {
-        switch await g.sync.scenes({ s, t in await s.sceneRadio(token: t, id: id) }) {
+        switch await g.sync.radios(guest: guest, { s, t in await s.sceneRadio(token: t, id: id) }) {
         case .ok(let v): return v
         case .refused: radio.refused = true; return nil
         case .unreachable: return nil

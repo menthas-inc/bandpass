@@ -16,8 +16,9 @@ extension AppModel {
         default: nil
         }
     }
-    /// Decision 6: one setting for every radio. A radio's id starts at 0.
-    func radioAsk(_ id: Int64) -> PickAsk? { radioStart.by.map { PickAsk($0, radio: id) } }
+    /// Decision 6: one setting for every radio; a guest has the default (037 AC-11). A radio's id starts at 0.
+    var radiosStart: RadioStart { guest ? .default : radioStart }
+    func radioAsk(_ id: Int64) -> PickAsk? { radiosStart.by.map { PickAsk($0, radio: id) } }
 
     /// The lead refs of a list given their start, from the picks held now: with none yet, the featured track.
     func started(_ refs: [TrackRef], how: String, ask: PickAsk?) -> [TrackRef] {

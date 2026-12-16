@@ -24,7 +24,7 @@ import kotlin.math.pow
 import kotlin.math.sin
 
 /** How coloured the map's lines may get (OKLCH chroma); chosen on design/android/tide/contour-tint-examples.html. */
-internal const val COVER_CHROMA = 0.20f
+internal const val COVER_CHROMA = 0.09f
 
 /**
  * The map's three line colours for a cover's pixels (README, Background): each keeps its graphite lightness and takes the

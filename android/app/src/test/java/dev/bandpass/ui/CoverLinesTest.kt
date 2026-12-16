@@ -36,7 +36,7 @@ class CoverLinesTest {
             assertEquals("line $i keeps graphite's lightness", graphite[0], got[0], 0.01f)
             assertTrue("line $i within 20° of the cover's hue", apart(hue(got), hue(lab(orange))) < 20)
             val chroma = hypot(got[1], got[2])
-            assertTrue("line $i is coloured, at most the cap: $chroma", chroma > 0.05f && chroma <= 0.201f)
+            assertTrue("line $i is coloured, at most the cap: $chroma", chroma > 0.05f && chroma <= 0.091f)
         }
         assertTrue("the middle line is the cover's hue", apart(hue(lab(lines[1])), hue(lab(orange))) < 3)
     }

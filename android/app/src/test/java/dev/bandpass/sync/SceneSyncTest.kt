@@ -115,12 +115,12 @@ class SceneSyncTest {
 
     // ---- the sync's standing ----
     private class FakeServer : Server {
-        var answer: Answer<Tagged<SceneIndex>> = Answer.Unreachable; val asked = ArrayList<String>()
+        var answer: Answer<Tagged<SceneIndex>> = Answer.Unreachable; val asked = ArrayList<String?>()
         override suspend fun me(token: String): Answer<Long> = Answer.Ok(1L)
         override suspend fun heard(token: String, since: Long, add: List<Heard>, now: Long): Answer<HeardPage> = Answer.Ok(HeardPage(since, emptyList(), false))
         override suspend fun playlists(token: String, since: Long, lists: List<Playlist>, tracks: List<PlaylistTrack>): Answer<PlaylistPage> = error("no playlists here")
         override suspend fun listens(token: String, rows: List<Listen>): Answer<Long> = error("no plays here")
-        override suspend fun sceneNames(token: String, tag: String): Answer<Tagged<SceneIndex>> { asked += token; return answer }
+        override suspend fun sceneNames(token: String?, tag: String): Answer<Tagged<SceneIndex>> { asked += token; return answer }
     }
     private class Memory : SyncStore, HeardPort {
         var token: String? = null; var state: SyncState? = null
@@ -146,9 +146,35 @@ class SceneSyncTest {
         m.state = m.state!!.copy(error = SyncState.OTHER)
         assertEquals(Answer.Refused, HeardSync(s, m, m).scenes(ask)); assertEquals(before, s.asked.size)
         m.state = m.state!!.copy(error = null)
-        val gone = object : Server by s { override suspend fun sceneNames(token: String, tag: String): Answer<Tagged<SceneIndex>> { m.clear(); return Answer.Ok(Tagged.Same) } }
+        val gone = object : Server by s { override suspend fun sceneNames(token: String?, tag: String): Answer<Tagged<SceneIndex>> { m.clear(); return Answer.Ok(Tagged.Same) } }
         assertEquals(Answer.Refused, HeardSync(gone, m, m).scenes(ask))                                   // an answer after a disconnect is dropped
         assertEquals(Answer.Refused, HeardSync(null, m, m).scenes(ask))                                   // a build with no server
+    }
+
+    /** Spec 037 AC-7, AC-8: no token asks the open routes and sends no Authorization; a token asks today's routes. */
+    @Test fun noTokenAsksTheOpenRoutesWithNoAuthorization() = runTest {
+        var mode = Triple(200, names, "\"1796000000\"" as String?)
+        val (server, seen) = serve { mode }
+        assertEquals(Answer.Ok(Tagged.Fresh("\"1796000000\"", index, names)), server.sceneNames(null, ""))
+        assertEquals("GET", seen[0].method); assertEquals("/open/scenes/names", seen[0].path); assertNull(seen[0].auth)
+        mode = Triple(304, "", null); assertEquals(Answer.Ok(Tagged.Same), server.sceneNames(null, "\"1796000000\"")); assertEquals("\"1796000000\"", seen[1].tag); assertNull(seen[1].auth)
+        mode = Triple(200, """{"built_at":1,"id":2,"name":"Leaf","dropped":0,"albums":[{"key":"a1","title":"First","band":7,"track":9}]}""", null)
+        assertEquals(Answer.Ok(SceneRadio(2, "Leaf", listOf(RecRow(1, 1, 7, "First", "", 0, 9, "", false)))), server.sceneRadio(null, 2))
+        assertEquals("POST", seen[2].method); assertEquals("/open/scenes/radio", seen[2].path); assertEquals("""{"id":2}""", seen[2].body); assertNull(seen[2].auth)
+        mode = Triple(429, """{"error":"slow down"}""", null); assertEquals(Answer.Unreachable, server.sceneRadio(null, 2)); assertEquals(Answer.Unreachable, server.sceneNames(null, ""))
+        mode = Triple(200, names, null); server.sceneNames(token, ""); assertEquals("/scenes/names", seen.last().path); assertEquals("Bearer $token", seen.last().auth)
+    }
+
+    /** Spec 037 AC-7: the fan's routes for a connected fan, the open ones for a guest and for someone with no token. */
+    @Test fun radioAsksWithTheFansTokenOnlyWhenConnectedAndNotAGuest() = runTest {
+        val s = FakeServer(); val m = Memory(); val a = HeardSync(s, m, m)
+        val ask: suspend (Server, String?) -> Answer<Tagged<SceneIndex>> = { srv, t -> srv.sceneNames(t, "") }
+        s.answer = Answer.Ok(Tagged.Same)
+        assertEquals(Answer.Ok(Tagged.Same), a.radio(false, ask)); assertEquals(listOf<String?>(null), s.asked)      // no token: open
+        a.connect(token)
+        assertEquals(Answer.Ok(Tagged.Same), a.radio(false, ask)); assertEquals(listOf<String?>(null, token), s.asked)
+        assertEquals(Answer.Ok(Tagged.Same), a.radio(true, ask)); assertEquals(listOf<String?>(null, token, null), s.asked)   // a lapsed fan's token, unused while a guest
+        assertEquals(Answer.Unreachable, HeardSync(null, m, m).radio(true, ask))                                       // a build with no server
     }
 
     @Test fun aScenePlaySaysSoInACodeThePlaysTake() {

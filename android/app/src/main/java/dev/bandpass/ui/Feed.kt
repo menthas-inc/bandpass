@@ -227,7 +227,7 @@ private fun FeedRowView(e: FeedEntry.Row, heart: @Composable (FeedEntry.Row) -> 
 /** The row of frame 05, for the feed and for a list of recommendations. [actions]: what a screen reader is offered by name on the row, beside its own press. */
 @Composable
 internal fun ListRow(
-    r: RowView, heart: @Composable () -> Unit, isPlaying: Boolean, isStarting: Boolean, onOpen: () -> Unit, onPlay: () -> Unit, onShare: () -> Unit, onMarkHeard: () -> Unit,
+    r: RowView, heart: @Composable () -> Unit, isPlaying: Boolean, isStarting: Boolean, onOpen: () -> Unit, onPlay: () -> Unit, onShare: () -> Unit, onMarkHeard: (() -> Unit)?,
     actions: List<androidx.compose.ui.semantics.CustomAccessibilityAction> = emptyList(),
     /** Spec 020 AC-22: More like this, the row's third control; null with no token. The long press offers Share. */
     onLike: (() -> Unit)? = null,
@@ -236,7 +236,8 @@ internal fun ListRow(
         .then(if (actions.isEmpty()) Modifier else Modifier.semantics { customActions = actions }).padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Box {
             Art(TrackRef.artUrl(r.artId, 16), "artRow", sz("artRow"))
-            HeardMark(r.heard, r.title, onMarkHeard, Modifier.align(Alignment.TopStart))
+            // Spec 037: no heard record for a guest.
+            if (onMarkHeard != null) HeardMark(r.heard, r.title, onMarkHeard, Modifier.align(Alignment.TopStart))
         }
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
             Text(r.title, style = t("rowTitle"), color = if (isPlaying) Tide.accent else Tide.text, maxLines = 1, overflow = TextOverflow.Ellipsis)

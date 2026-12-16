@@ -76,7 +76,7 @@ struct TideTokensTests {
     @Test func everyIconIsDrawable() throws {
         let dir = Repo.root.appendingPathComponent("design/android/tide/icons")
         let files = try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0.hasSuffix(".svg") }.map { String($0.dropLast(4)) }
-        #expect(files.count == 35)
+        #expect(files.count == 36)
         for f in files { #expect(TideIcon.Name(rawValue: f) != nil, "missing icon \(f)") }
         for n in ["gear", "share", "home", "feed", "collection", "person"] { #expect(TideIcon.Name(rawValue: n) != nil, Comment(rawValue: n)) }
         for n in TideIcon.Name.allCases { #expect(!(TideIcon.data[n] ?? []).isEmpty, "\(n)") }

@@ -17,10 +17,12 @@ public struct RadioPress {
 public struct RadioScreen: View {
     let s: RadioState, press: RadioPress, away: Bool
     let onType: (String) -> Void, onRetry: () -> Void, onYours: () -> Void, onOthers: () -> Void, onKind: (Kind) -> Void, onGroup: (String) -> Void
+    /// Spec 037: with nobody logged in Radio is the app's first page, so it carries the name and Log in.
+    let onLogIn: (() -> Void)?
 
     public init(s: RadioState, press: RadioPress, onType: @escaping (String) -> Void, onRetry: @escaping () -> Void, onYours: @escaping () -> Void = {}, onOthers: @escaping () -> Void = {},
-                onKind: @escaping (Kind) -> Void = { _ in }, onGroup: @escaping (String) -> Void = { _ in }, away: Bool = false) {
-        self.s = s; self.press = press; self.onType = onType; self.onRetry = onRetry; self.onYours = onYours; self.onOthers = onOthers; self.onKind = onKind; self.onGroup = onGroup; self.away = away
+                onKind: @escaping (Kind) -> Void = { _ in }, onGroup: @escaping (String) -> Void = { _ in }, onLogIn: (() -> Void)? = nil, away: Bool = false) {
+        self.s = s; self.press = press; self.onType = onType; self.onRetry = onRetry; self.onYours = onYours; self.onOthers = onOthers; self.onKind = onKind; self.onGroup = onGroup; self.onLogIn = onLogIn; self.away = away
     }
 
     public var body: some View {
@@ -28,6 +30,7 @@ public struct RadioScreen: View {
         let p = s.page
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
+                if let onLogIn { GuestBar(onLogIn: onLogIn).padding(.bottom, 10) }
                 PageTitle("Radio")
                 PillField(Binding(get: { s.text }, set: { onType($0) }), hint: "Find a radio", enabled: s.enabled).padding(.top, 14)
                 if s.failed { BPTheme.StatusLine(away ? "No connection" : (p.groups.isEmpty ? Scenes.away : Scenes.ownAway), onRetry: onRetry) }
@@ -62,6 +65,25 @@ public struct RadioScreen: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .pageChrome("Radio", root: true).screenBackground()
+    }
+}
+
+/// The guest's bar: the brand, and Log in where Settings is in the full app.
+private struct GuestBar: View {
+    let onLogIn: () -> Void
+    var body: some View {
+        HStack(spacing: 10) {
+            BrandMark(size: 28)
+            Text("Bandpass").font(tf(size: 22, weight: 500, relativeTo: .title2)).lineLimit(1).minimumScaleFactor(0.7)
+            Spacer(minLength: 8)
+            Button(action: onLogIn) {
+                HStack(spacing: 7) { TideIcon(.person, size: 22); Text("Log in").font(tf(size: 16, weight: 500, relativeTo: .body)).lineLimit(1).fixedSize() }
+                    .foregroundStyle(Tide.accent).padding(.leading, 12).padding(.trailing, 16).frame(minHeight: Tide.Size.minTouch)
+                    .background(Tide.accentTint, in: Capsule()).contentShape(Capsule())
+            }
+            .buttonStyle(TidePress2())
+        }
+        .padding(.horizontal, pad)
     }
 }
 

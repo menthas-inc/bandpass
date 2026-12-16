@@ -21,6 +21,8 @@ extension EnvironmentValues {
     @Entry public var hearts = HeartUi()
     /// Sound is playing or about to (Android's LocalSounding): a playing row says Pause only while this is true.
     @Entry public var sounding = false
+    /// Spec 037: nobody is logged in, so a heart, a heard mark and whatever else a guest cannot do are not drawn (AC-3).
+    @Entry public var guest = false
     /// The map's frame, set once at the root.
     @Entry public var tideFrames: TideFrames? = nil
 }
@@ -28,8 +30,9 @@ extension EnvironmentValues {
 public struct ItemHeart: View {
     let item: HeartItem, name: String, size: CGFloat
     @Environment(\.hearts) private var hearts
+    @Environment(\.guest) private var guest
     public init(_ item: HeartItem, name: String, size: CGFloat = 24) { self.item = item; self.name = name; self.size = size }
-    public var body: some View { HeartButton(hearts.state(item.key), itemName: name, size: size) { hearts.press(item, name) } }
+    public var body: some View { if !guest { HeartButton(hearts.state(item.key), itemName: name, size: size) { hearts.press(item, name) } } }
 }
 
 extension View {

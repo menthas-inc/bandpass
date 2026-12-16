@@ -17,15 +17,15 @@ public enum Tide {
     public static let baseTop = hex(0x070912), baseMid = hex(0x05060C), baseBottom = hex(0x040509)
     public static let baseAngle = 170.0
     /// The background map's ground and the three colour channels its contours are drawn in.
-    public static let mapBase = hex(0x08090C)
-    public nonisolated static let mapBaseRGB = TideRGB(hex: 0x08090C)
+    public static let mapBase = hex(0x0A0B0D)
+    public nonisolated static let mapBaseRGB = TideRGB(hex: 0x0A0B0D)
     public nonisolated static let mapLines = [TideRGB(hex: 0x697387), TideRGB(hex: 0x4B5569), TideRGB(hex: 0x7D8C9B)]
-    public static let text = hex(0xECEAF2), textMuted = hex(0x9EA3BA), textDisabled = hex(0x5F6480)
+    public static let text = hex(0xD5D5DA), textMuted = hex(0x989BA4), textDisabled = hex(0x60636D)
     public static let accent = hex(0xF2B9A5), onAccent = hex(0x2A1714)
     public static let accentTint = hex(0xF2B9A5, 0.12)
-    public static let surface1 = hex(0xECEAF2, 0.06), surface2 = hex(0xECEAF2, 0.09), surfaceSelected = hex(0xECEAF2, 0.16), outline = hex(0xECEAF2, 0.16)
-    public static let sheetTop = hex(0x1D2338), sheetBottom = hex(0x121729), sheetFlat = hex(0x151A2C)
-    public static let miniPlayer = hex(0x2A2C44)
+    public static let surface1 = hex(0xD5D5DA, 0.05), surface2 = hex(0xD5D5DA, 0.08), surfaceSelected = hex(0xD5D5DA, 0.14), outline = hex(0xD5D5DA, 0.12)
+    public static let sheetTop = hex(0x1B1E25), sheetBottom = hex(0x13151B), sheetFlat = hex(0x171920)
+    public static let miniPlayer = hex(0x272A31)
     public static let scrim = hex(0x050812, 0.60)
     /// The playing row's wash, a step stronger than accentTint (Android Tide.playingRow).
     public static let playingRow = hex(0xF2B9A5, 0.20)

@@ -11,7 +11,7 @@ extension Gallery {
         func s(_ v: some View) -> () -> AnyView { { AnyView(Stage(v)) } }
         return [
             "Home": s(HomeDemo(.full)), "HomeBare": s(HomeDemo(.bare)), "HomeOff": s(HomeDemo(.off)),
-            "Radio": s(RadioDemo(.full)), "RadioPlaying": s(RadioDemo(.playing)), "RadioFailed": s(RadioDemo(.failed)), "RadioAway": s(RadioDemo(.away)),
+            "Radio": s(RadioDemo(.full)), "RadioPlaying": s(RadioDemo(.playing)), "RadioFailed": s(RadioDemo(.failed)), "RadioAway": s(RadioDemo(.away)), "RadioGuest": s(RadioDemo(.guest)), "PlayerGuest": s(PlayerDemo(.guest)),
             "RadioBare": s(RadioDemo(.bare)), "RadioNothing": s(RadioDemo(.typed("zzzz"))), "RadioTyped": s(RadioDemo(.typed("slow"))), "RadioDisabled": s(RadioDemo(.disabled)),
             "YourRadios": s(NavigationStack { YourRadiosScreen(own: Fx.mine.map { Fx.index[Int($0.id)].hit($0) }, air: OnAir(), press: RadioPress(open: { _ in }, play: { _ in })) }),
             "Group": s(NavigationStack { GroupScreen(group: "Dance", index: Fx.index, mine: Fx.mine, air: Fx.air, press: Fx.press, onKind: { _ in }) }),
@@ -29,7 +29,7 @@ extension Gallery {
             "Queue": s(QueueDemo(many: false)), "QueueLong": s(QueueDemo(many: true)),
             "Misfit": s(MisfitDemo()),
             "Admin": s(AdminDemo(.plain)), "AdminPaused": s(AdminDemo(.paused)), "AdminSync": s(AdminDemo(.connected)), "AdminAsking": s(AdminDemo(.asking)), "AdminNoServer": s(AdminDemo(.noServer)),
-            "Lapsed": s(LapsedScreen(onLogIn: {})), "Login": s(LoginFrame(onClose: {}) { ZStack { Color.white; Text("Bandcamp's login page").foregroundStyle(.black) } }),
+            "Lapsed": s(LapsedScreen(onLogIn: {}, onListen: {})), "Login": s(LoginFrame(onClose: {}) { ZStack { Color.white; Text("Bandcamp's login page").foregroundStyle(.black) } }),
         ]
     }
 }
@@ -137,7 +137,7 @@ struct HomeDemo: View {
 }
 
 struct RadioDemo: View {
-    enum Kind: Equatable { case full, playing, failed, away, bare, disabled, typed(String) }
+    enum Kind: Equatable { case full, playing, failed, away, bare, guest, disabled, typed(String) }
     let kind: Kind
     @State private var text: String
     @State private var last = ""
@@ -146,11 +146,11 @@ struct RadioDemo: View {
         let air = kind == .playing ? Fx.air : OnAir()
         let hits = Scenes.search(Fx.index, Fx.mine, text)
         let typed = !Scenes.words(text).isEmpty
-        let page = kind == .bare || kind == .failed ? RadioPage(groups: []) : Fx.page(air: air)
+        let page = kind == .bare || kind == .failed ? RadioPage(groups: []) : { var p = Fx.page(air: air); if kind == .guest { p.own = []; p.usual = [] }; return p }()
         let state = RadioState(text: text, hits: hits, line: kind == .bare ? "Loading radios" : nil, failed: kind == .failed || kind == .away, enabled: kind != .disabled, air: air, nothing: typed && hits.isEmpty, page: page)
         NavigationStack {
             RadioScreen(s: state, press: RadioPress(open: { last = "open \($0.id)" }, play: { last = "play \($0.id)" }), onType: { text = $0 }, onRetry: { last = "retry" },
-                        onYours: { last = "yours" }, onOthers: { last = "others" }, onKind: { last = "kind \($0.name)" }, onGroup: { last = "group \($0)" }, away: kind == .away)
+                        onYours: { last = "yours" }, onOthers: { last = "others" }, onKind: { last = "kind \($0.name)" }, onGroup: { last = "group \($0)" }, onLogIn: kind == .guest ? { last = "logIn" } : nil, away: kind == .away)
         }
         .environment(\.sounding, kind == .playing).probe(last)
     }
@@ -230,7 +230,7 @@ struct AlbumDemo: View {
 }
 
 struct PlayerDemo: View {
-    enum Kind { case plain, ticking, starting, note, long, noSlots, misfit, paused, fit }
+    enum Kind { case plain, ticking, starting, note, long, noSlots, misfit, paused, fit, guest }
     let kind: Kind
     @State private var pos: Int64 = 83_000
     @State private var last = ""
@@ -245,12 +245,12 @@ struct PlayerDemo: View {
         ZStack {
             PlayerScreen(s: s, onCollapse: { last = "collapse" }, onQueue: { last = "queue" }, onPrevious: { last = "previous" }, onPlayPause: { playing.toggle(); last = "playPause" }, onNext: { last = "next" },
                          onSeek: { pos = $0; last = "seek" }, onRetry: { last = "retry" }, slots: kind == .noSlots ? [] : Fx.slots, onSlot: { last = "slot \($0)" }, onMorePlaylists: { last = "morePlaylists" },
-                         onArtist: { last = "artist" }, onAlbum: { last = "album" }, onShare: { last = "share" }, onLike: { last = "like" }, onMisfit: { last = "misfit" },
+                         onArtist: { last = "artist" }, onAlbum: { last = "album" }, onShare: { last = "share" }, onLike: kind == .guest ? nil : { last = "like" }, onMisfit: kind == .guest ? nil : { last = "misfit" },
                          back: CoverBack(release: Fx.release(), buyers: Buyers(fanIds: Array(0..<312), complete: true)), onTracks: { last = "tracks" }, onPlayTrack: { last = "playTrack \($0)" },
                          onPreviousAlbum: { last = "previousAlbum" }, onNextAlbum: { last = "nextAlbum" })
             if kind == .misfit { MisfitDialog(ref: ref, onSend: { last = "send \($0 ?? "-")" }, onDismiss: { last = "dismiss" }) }
         }
-        .environment(\.sounding, playing)
+        .environment(\.sounding, playing).environment(\.guest, kind == .guest)
         .task(id: kind == .ticking) { guard kind == .ticking else { return }; while !Task.isCancelled { try? await Task.sleep(for: .milliseconds(500)); pos += 500 } }
         .overlay(alignment: .topTrailing) { if kind == .ticking { RenderCounts() } }
         .probe(last)

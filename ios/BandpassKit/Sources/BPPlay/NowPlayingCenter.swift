@@ -119,6 +119,9 @@ public final class SystemNowPlaying: NowPlayingSink {
     public private(set) var slots: [NowPlayingSlot] = []
     public var heartOn: Bool { if case .on = heart { true } else if case .pending(on: true) = heart { true } else { false } }
 
+    /// The playing track can be hearted: there is one, and it is not a guest's (037 AC-3).
+    public private(set) var hasHeart = false
+
     @ObservationIgnored private let player: Player
     @ObservationIgnored private let hearts: Hearts
     @ObservationIgnored private let call: Call
@@ -141,7 +144,8 @@ public final class SystemNowPlaying: NowPlayingSink {
         followed = ref
         heartTask?.cancel(); slotTask?.cancel()
         heart = .off; slots = []
-        guard let ref else { return }
+        hasHeart = ref.map(player.kept) ?? false
+        guard let ref, hasHeart else { return }
         let key = "t\(ref.trackId)", hearts = hearts, stream = slotStream(ref)
         // A late answer for the track before must not draw over the new one.
         heartTask = Task { [weak self] in for await s in hearts.state(key) { guard let self, self.followed?.trackId == ref.trackId else { return }; self.heart = s } }
@@ -150,7 +154,7 @@ public final class SystemNowPlaying: NowPlayingSink {
 
     /// The heart is the playing track's.
     public func pressHeart() async {
-        guard let ref = followed else { return }
+        guard let ref = followed, hasHeart else { return }
         _ = await hearts.toggle(call, HeartItem(key: "t\(ref.trackId)", type: "t", id: ref.trackId, bandId: ref.bandId))
     }
 

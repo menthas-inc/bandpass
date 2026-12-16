@@ -58,6 +58,13 @@ class RecsScreenTest {
         }
         return seen
     }
+    private fun showGuest(s: RecsState, seen: Seen = Seen()): Seen {
+        compose.setContent {
+            RecList(s, heart = {}, playing = null, starting = null, onBack = { seen.back++ }, onRetry = {}, onSelect = {},
+                onOpen = { seen.opened = it }, onPlay = { seen.played = it }, onQueue = { seen.queued = it }, onMarkHeard = { seen.heard = it }, onHide = null, guest = true)
+        }
+        return seen
+    }
     private val actions = SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions)
     private fun rowNode(title: String) = compose.onNode(actions and hasAnyDescendant(hasText(title)), useUnmergedTree = true)
     private fun labels(title: String) = rowNode(title).fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions).orEmpty().map { it.label }
@@ -81,6 +88,26 @@ class RecsScreenTest {
         assertEquals(listOf("Add to the queue", "Mark as heard", "Not for me"), labels("Album 1"))   // the one that takes the row away comes last
         rowNode("Album 1").fetchSemanticsNode().config[SemanticsActions.CustomActions].first { it.label == "Not for me" }.action()
         assertEquals(listOf(rows[0]), seen.hid)
+    }
+
+    /** Spec 037 AC-3: no heard mark, no Mark as heard, no filters, no Not for me; a press on a row plays it, there being no album page; the order stays. */
+    @Test fun aGuestsListHasOnlyWhatAGuestCanDo() {
+        val seen = showGuest(state().copy(choices = listOf("Most supporters", "Newest")))
+        assertEquals(0, compose.onAllNodesWithContentDescription("Mark Album 3 as heard").fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithContentDescription("Album 1, heard", substring = true).fetchSemanticsNodes().size)
+        for (chip in listOf("Unheard only", "New to me", "New releases")) assertEquals(chip, 0, compose.onAllNodesWithText(chip).fetchSemanticsNodes().size)
+        assertEquals(listOf("Add to the queue"), labels("Album 1"))
+        compose.onNodeWithText("Album 2").performClick()
+        assertEquals(null, seen.opened); assertEquals(rows[1], seen.played)
+        compose.onNodeWithContentDescription("Order").performClick()
+        compose.onNodeWithText("Newest").assertIsDisplayed()
+        for (name in listOf("Unheard only", "New to me", "New releases only", "Filters")) assertEquals(name, 0, compose.onAllNodesWithText(name).fetchSemanticsNodes().size)
+    }
+
+    @Test fun aGuestsListWithNoOrderHasNoFiltersButton() {
+        showGuest(state())
+        assertEquals(0, compose.onAllNodesWithContentDescription("Order").fetchSemanticsNodes().size)
+        compose.onNodeWithText("3 of 3 albums").assertIsDisplayed()
     }
 
     @Test fun aSecondSourcesListHasNoNotForMe() {

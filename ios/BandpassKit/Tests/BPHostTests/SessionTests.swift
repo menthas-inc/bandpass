@@ -7,11 +7,14 @@ import BPModel
 @Suite struct LoginRulesTests {
     private func d(_ url: String) -> LoginRules.Go { LoginRules.decide(URL(string: url)!) }
 
-    @Test func aFirstOpenGoesStraightToTheLoginPage() {
-        // Feature spec item 2: the login page itself on first open, "again" only once a session has lapsed (live pass, 2026-10-31).
-        #expect(LoginRules.openAtOnce(lapsed: true, everRefreshed: false) == true)
-        #expect(LoginRules.openAtOnce(lapsed: true, everRefreshed: true) == false)
-        #expect(LoginRules.openAtOnce(lapsed: false, everRefreshed: false) == false)
+    @Test func whatTheAppShows() {
+        // Spec 037: the impl-spec's table, row by row.
+        func shows(_ s: SessionState, _ ever: Bool, _ listening: Bool = false) -> LoginRules.Shows { LoginRules.shows(s, everRefreshed: ever, listening: listening) }
+        #expect(shows(.in(fanId: 1), false) == .full && shows(.in(fanId: 1), true) == .full && shows(.in(fanId: 1), true, true) == .full)
+        #expect(shows(.unknown, true) == .full)
+        #expect(shows(.unknown, false) == .guest && shows(.lapsed, false) == .guest)
+        #expect(shows(.lapsed, true) == .logInAgain)
+        #expect(shows(.lapsed, true, true) == .guest)
     }
 
     @Test func bandcampStaysIn() {

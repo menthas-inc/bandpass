@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -102,11 +103,13 @@ fun RecList(
     onChoose: (Int) -> Unit = {},
     /** Spec 034: what stands in the heading's place, for a list with more to say than its name; it puts the modifier it is handed on its name. */
     head: (@Composable (Modifier) -> Unit)? = null,
+    /** Spec 037: a guest's list: no heard mark, no filters, a press on a row plays it. */
+    guest: Boolean = false,
 ) {
     var sheet by rememberSaveable { mutableStateOf(false) }
     val list = rememberListPosition("recs:${s.key}", ready = s.view.rows.isNotEmpty())
     BackHandler(sheet) { sheet = false }
-    if (sheet) { RecSheet(s, onSelect, onOrder, onTasteRetry, onChoose) { sheet = false }; return }
+    if (sheet) { RecSheet(s, onSelect, onOrder, onTasteRetry, onChoose, guest) { sheet = false }; return }
     val sel = s.selection
     val live = if (s.announce) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier
     // Outside the list: an item scrolled back into view would take focus again. Keyed on the screen, so each list's heading takes it on arrival, and not again when the answer's words replace the phone's (027 AC-11).
@@ -117,9 +120,9 @@ fun RecList(
             Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconAction(R.drawable.ic_back, "Back", onBack)
                 Spacer(Modifier.weight(1f))
-                if (s.standing.list) Box(contentAlignment = Alignment.Center) {
+                if (s.standing.list && (!guest || s.choices != null)) Box(contentAlignment = Alignment.Center) {
                     Box(Modifier.size(sz("controlVisual")).clip(CircleShape).background(Tide.surface1))
-                    IconAction(R.drawable.ic_filters, "Filters", { sheet = true }, size = 20.dp)
+                    IconAction(R.drawable.ic_filters, if (guest) "Order" else "Filters", { sheet = true }, size = 20.dp)
                 }
             }
             val arrive = if (s.announce) Modifier.focusRequester(focus).focusable() else Modifier
@@ -139,11 +142,12 @@ fun RecList(
         }
         item {
             val c = s.view.counts
-            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!guest) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip("Unheard only", c.unheard, sel.unheardOnly) { onSelect { it.copy(unheardOnly = !it.unheardOnly) } }
                 Chip("New to me", c.newToMe, sel.newToMe) { onSelect { it.copy(newToMe = !it.newToMe) } }
                 Chip("New releases", c.newOnly, sel.newOnly) { onSelect { it.copy(newOnly = !it.newOnly) } }
             }
+            else Spacer(Modifier.height(16.dp))
             // A list that lands with no note is announced by this line (020 AC-25).
             Text("${s.view.shown} of ${s.view.total} albums", style = t("caption"), color = Tide.textMuted, modifier = pad.then(if (s.standing.note == null) live else Modifier))
             TasteLine(s.taste, onTasteRetry)
@@ -154,14 +158,14 @@ fun RecList(
             RecEmpty.Filtered -> item { Placeholder("Nothing left under these filters", "Clear filters") { onSelect { RecSelection() } } }
             null -> Unit
         }
-        items(s.view.rows, key = { it.row.key }) { e -> RecRowView(e, heart, playing == e.row.key, starting == e.row.key, onOpen, onPlay, onQueue, onShare, onMarkHeard, onHide, onLike) }
+        items(s.view.rows, key = { it.row.key }) { e -> RecRowView(e, heart, playing == e.row.key, starting == e.row.key, onOpen, onPlay, onQueue, onShare, onMarkHeard, onHide, onLike, guest) }
     }
 }
 
 @Composable
 private fun RecRowView(
     e: RecEntry, heart: @Composable (RecRow) -> Unit, isPlaying: Boolean, isStarting: Boolean,
-    onOpen: (RecRow) -> Unit, onPlay: (RecRow) -> Unit, onQueue: (RecRow) -> Unit, onShare: (RecRow) -> Unit, onMarkHeard: (RecRow) -> Unit, onHide: (suspend (RecRow) -> Boolean)?, onLike: ((RecRow) -> Unit)? = null,
+    onOpen: (RecRow) -> Unit, onPlay: (RecRow) -> Unit, onQueue: (RecRow) -> Unit, onShare: (RecRow) -> Unit, onMarkHeard: (RecRow) -> Unit, onHide: (suspend (RecRow) -> Boolean)?, onLike: ((RecRow) -> Unit)? = null, guest: Boolean = false,
 ) {
     val r = e.row
     val scope = rememberCoroutineScope()
@@ -169,11 +173,11 @@ private fun RecRowView(
     // Not for me comes last (UX review); it teaches the lists and the row stays (the person, 2026-12-13).
     val actions = listOfNotNull(
         CustomAccessibilityAction("Add to the queue") { onQueue(r); true },
-        if (e.heard) null else CustomAccessibilityAction("Mark as heard") { onMarkHeard(r); true },
+        if (e.heard || guest) null else CustomAccessibilityAction("Mark as heard") { onMarkHeard(r); true },
         onHide?.let { hide -> CustomAccessibilityAction("Not for me") { scope.launch { hide(r) }; true } },
     )
     val row = @Composable {
-        ListRow(RowView(r.key, r.title, r.artist, r.artId, r.reason, heard = e.heard), { heart(r) }, isPlaying, isStarting, { onOpen(r) }, { onPlay(r) }, { onShare(r) }, { onMarkHeard(r) }, actions, onLike?.let { { it(r) } })
+        ListRow(RowView(r.key, r.title, r.artist, r.artId, r.reason, heard = e.heard), { heart(r) }, isPlaying, isStarting, { if (guest) onPlay(r) else onOpen(r) }, { onPlay(r) }, { onShare(r) }, if (guest) null else { { onMarkHeard(r) } }, actions, onLike?.let { { it(r) } })
     }
     if (onHide == null) { row(); return }
     // To the left only, and past half the row. A drag from the screen's edge is the system's back and never reaches here.
@@ -196,14 +200,14 @@ private fun RecRowView(
 
 /** The sheet (frame 06, less the order, the range and Who bought): the three filters with what each alone keeps. */
 @Composable
-private fun RecSheet(s: RecsState, onSelect: ((RecSelection) -> RecSelection) -> Unit, onOrder: (Boolean) -> Unit, onTasteRetry: () -> Unit, onChoose: (Int) -> Unit, onClose: () -> Unit) {
+private fun RecSheet(s: RecsState, onSelect: ((RecSelection) -> RecSelection) -> Unit, onOrder: (Boolean) -> Unit, onTasteRetry: () -> Unit, onChoose: (Int) -> Unit, guest: Boolean, onClose: () -> Unit) {
     val sel = s.selection
     val c = s.view.counts
     Column(Modifier.fillMaxSize().background(Tide.sheetFlat).statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconAction(R.drawable.ic_close, "Close", onClose)
-            Text(if (s.order == null && s.choices == null && s.start == null) "Filter" else "Sort and filter", style = t("sheetTitle"), modifier = Modifier.weight(1f).semantics { heading() })
-            SmallAction("Reset", "Reset the filters") { onSelect { RecSelection() }; s.scenes?.none() }
+            Text(if (guest) "Order" else if (s.order == null && s.choices == null && s.start == null) "Filter" else "Sort and filter", style = t("sheetTitle"), modifier = Modifier.weight(1f).semantics { heading() })
+            if (!guest) SmallAction("Reset", "Reset the filters") { onSelect { RecSelection() }; s.scenes?.none() }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             // Spec 026 AC-9: a Like this list's order; For you has none (AC-5). The list's own order has one way, Your taste two.
@@ -214,14 +218,16 @@ private fun RecSheet(s: RecsState, onSelect: ((RecSelection) -> RecSelection) ->
                 TasteLine(s.taste, onTasteRetry)
             }
             s.choices?.let { c ->
-                SheetHead("Order")
+                if (!guest) SheetHead("Order")
                 c.forEachIndexed { i, label -> OrderRow(label, i == s.chosen, false, label) { onChoose(i) } }
             }
             s.start?.let { StartGroup(it) }
-            SheetHead("Filters")
-            SwitchRow("Unheard only", c.unheard, sel.unheardOnly) { onSelect { it.copy(unheardOnly = !it.unheardOnly) } }
-            SwitchRow("New to me", c.newToMe, sel.newToMe) { onSelect { it.copy(newToMe = !it.newToMe) } }
-            SwitchRow("New releases only", c.newOnly, sel.newOnly) { onSelect { it.copy(newOnly = !it.newOnly) } }
+            if (!guest) {
+                SheetHead("Filters")
+                SwitchRow("Unheard only", c.unheard, sel.unheardOnly) { onSelect { it.copy(unheardOnly = !it.unheardOnly) } }
+                SwitchRow("New to me", c.newToMe, sel.newToMe) { onSelect { it.copy(newToMe = !it.newToMe) } }
+                SwitchRow("New releases only", c.newOnly, sel.newOnly) { onSelect { it.copy(newOnly = !it.newOnly) } }
+            }
             s.scenes?.let { SceneSection(it) }
         }
     }

@@ -71,7 +71,8 @@ import UIKit
 
     private func startQueue(_ refs: [TrackRef], _ source: String, _ key: String) {
         if refs.isEmpty { starting = nil; say("Nothing here can play"); return }
-        player.play(refs, source: source)
+        let guest = AppModel.shared.guest
+        player.play(refs.map { var t = $0; t.guest = guest; return t }, source: source)
         starting = key
     }
     /// The current release's row pauses and resumes it rather than starting it again.
@@ -124,7 +125,7 @@ import UIKit
             let got = await Tracks.read(g.releases, type, id, bandId)
             var why: Failure?, refs: [TrackRef] = []
             switch got {
-            case .ok(let rel): refs = Tracks.refsOf(rel, bandId: bandId).map { var t = $0; t.queued = true; t.origin = origin; t.scene = scene; t.sceneName = sceneName; return t }
+            case .ok(let rel): refs = Tracks.refsOf(rel, bandId: bandId).map { var t = $0; t.queued = true; t.origin = origin; t.scene = scene; t.sceneName = sceneName; t.guest = AppModel.shared.guest; return t }
             case .fail(let f): why = f
             }
             if refs.isEmpty { say(line(why, "Couldn't add this to the queue")); return }
@@ -138,13 +139,13 @@ import UIKit
 
     // ---- Radio ----
 
-    var onAir: OnAir { let r = AppModel.shared.radio; return .of(starting: r.starting, playing: ref?.radio, index: r.index?.scenes ?? [], mine: r.mine ?? []) }
+    var onAir: OnAir { let r = AppModel.shared.radio; return .of(starting: r.starting, playing: ref?.radio, index: r.index?.scenes ?? [], mine: AppModel.shared.ownRadios ?? []) }
 
     func startScene(_ id: Int64, _ name: String, _ rows: [RecRow], _ key: String) {
-        if Scenes.starts(key, ref?.releaseKey, starting != nil) { let db = g.db; Task { await db.scenePlays.count(id, wallClockMs()) } }
-        // Decision 6: the radios' one setting, from the picks held now.
+        // Decision 6: the radios' one setting, from the picks held now. A guest's start counts nowhere (037 AC-4).
         let app = AppModel.shared
-        play(app.started(Recs.refs(rows, origin: Origins.scene), how: app.radioStart.how, ask: app.radioAsk(id)).map { var t = $0; t.scene = id; t.sceneName = name; return t }, "Playing from \(name)", key)
+        if !app.guest, Scenes.starts(key, ref?.releaseKey, starting != nil) { let db = g.db; Task { await db.scenePlays.count(id, wallClockMs()) } }
+        play(app.started(Recs.refs(rows, origin: Origins.scene), how: app.radiosStart.how, ask: app.radioAsk(id)).map { var t = $0; t.scene = id; t.sceneName = name; return t }, "Playing from \(name)", key)
     }
     /// Play on a radio: its rows shuffled; owned stay, played after the rest. `shown`: the rows its open list draws, played as filtered. The ring is the last press's alone.
     func playScene(_ h: SceneHit, shown: [RecRow]? = nil) {
@@ -164,7 +165,7 @@ import UIKit
             if let ask = app.radioAsk(h.id) { _ = await g.picks.loadWithin(ms: 1_000, fan: app.connected?.fanId, ask: ask, keys: rows.filter { $0.type == "a" }.map(\.key)) }
             guard app.radio.starting == h.id else { return }
             app.radio.starting = nil
-            let list = Scenes.playable(rows, owned: app.owned)
+            let list = Scenes.playable(rows, owned: app.guest ? [] : app.owned)
             if let first = list.first { startScene(h.id, h.name, list, first.key) } else { say(Scenes.nothing) }
         }
     }

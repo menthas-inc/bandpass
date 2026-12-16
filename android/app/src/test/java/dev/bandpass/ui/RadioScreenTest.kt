@@ -11,6 +11,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
@@ -64,6 +65,27 @@ class RadioScreenTest {
         compose.onNodeWithContentDescription("All 5 in Dance").performClick()
         compose.onNodeWithText("House").performClick()
         assertEquals(listOf("yours", "play 2", "others", "open 5", "Dance", "House"), events)
+    }
+
+    /** Spec 037: the guest's Radio: the mark and Log in where Back was, and none of the fan's own. */
+    @Test fun aGuestsRadioHasTheMarkAndLogInInPlaceOfBack() {
+        compose.setContent {
+            RadioScreen(RadioState("", emptyList(), null, failed = false, enabled = true, page = RadioPage(discover = listOf(index[4].hit(null)), groups = Kinds.GROUPS.map { it to Kinds.rows(index, emptyList(), it) })),
+                press, onBack = {}, onType = {}, onRetry = {}, onLogIn = { events += "login" })
+        }
+        compose.onNodeWithText("Bandpass").assertIsDisplayed()
+        compose.onNode(hasText("Log in") and hasClickAction()).assertHeightIsAtLeast(48.dp).performClick()
+        assertEquals(listOf("login"), events)
+        for (gone in listOf("Back", "Settings")) assertEquals(gone, 0, compose.onAllNodesWithContentDescription(gone).fetchSemanticsNodes().size)
+        for (gone in listOf("Your radios", "Your usual")) assertEquals(gone, 0, compose.onAllNodesWithText(gone).fetchSemanticsNodes().size)
+        compose.onNodeWithText("Discover something new").assertIsDisplayed()
+        compose.onNodeWithText("Radio").assertIsDisplayed()
+    }
+
+    @Test fun aKindOfAGuestHasNoYoursChip() {
+        compose.setContent { KindScreen(house, index, emptyList(), OnAir(), press, onBack = {}, onGroup = {}) }
+        compose.onNodeWithText("Deep house").assertIsDisplayed()
+        assertEquals(0, compose.onAllNodesWithText(Kinds.YOURS).fetchSemanticsNodes().size)
     }
 
     @Test fun aSearchTakesThePagesPlaceAndSaysWhichAreYours() {

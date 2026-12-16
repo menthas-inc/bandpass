@@ -126,6 +126,14 @@ public actor HeardSync {
         return await store.state()?.fanId == state.fanId ? r : .refused
     }
 
+    /// Spec 037: the radios and one radio's albums: the fan's own asks while connected, the open ones for a `guest` or with no connection (AC-7).
+    public func radios<T: Sendable>(guest: Bool, _ ask: @Sendable (any Server, String?) async -> Answer<T>) async -> Answer<T> {
+        guard let s = server else { return .unreachable }
+        let state = await store.state()
+        if guest || state == nil { return await ask(s, nil) }
+        return await scenes { s, t in await ask(s, t) }
+    }
+
     /// A 401 on a press: the sync goes quiet and the standing says so.
     private func refuse() async {
         await lock.lock(); defer { lock.unlock() }

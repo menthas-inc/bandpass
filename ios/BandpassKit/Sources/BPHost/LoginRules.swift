@@ -18,6 +18,13 @@ public enum LoginRules {
     /// A Bandcamp page that is not the login page: the session is worth checking.
     public static func mayBeDone(_ url: URL) -> Bool { url.scheme == "https" && url.host == "bandcamp.com" && !url.path.hasPrefix("/login") }
 
-    /// Feature spec item 2: a first open shows Bandcamp's login page itself; a lapse later shows "Log in to Bandcamp again".
-    public static func openAtOnce(lapsed: Bool, everRefreshed: Bool) -> Bool { lapsed && !everRefreshed }
+    /// Spec 037: what the app draws. `guest` is Radio and the player alone.
+    public enum Shows: Sendable, Equatable { case full, guest, logInAgain }
+    public static func shows(_ s: SessionState, everRefreshed: Bool, listening: Bool) -> Shows {
+        switch s {
+        case .in: .full
+        case .unknown: everRefreshed ? .full : .guest
+        case .lapsed: everRefreshed && !listening ? .logInAgain : .guest
+        }
+    }
 }

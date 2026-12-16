@@ -19,6 +19,16 @@ object LoginRules {
     /** A Bandcamp page that is not the login page: the session is worth checking. */
     fun mayBeDone(url: Uri) = url.scheme == "https" && url.host == "bandcamp.com" && !(url.path ?: "").startsWith("/login")
 
-    /** Feature spec item 2: a first open shows Bandcamp's login page itself; a lapse later shows "Log in to Bandcamp again". */
-    fun openAtOnce(lapsed: Boolean, everRefreshed: Boolean) = lapsed && !everRefreshed
+    enum class Shown { Full, Guest, LogInAgain }
+
+    /**
+     * Spec 037: what the app shows. Someone never refreshed has no account on this phone: the guest app, at once. A lapse after a
+     * refresh asks to log in again, unless the person pressed Listen to radios ([listening]), until a login or the next cold start.
+     */
+    fun shown(session: Session.State, everRefreshed: Boolean, listening: Boolean): Shown = when {
+        session is Session.State.In -> Shown.Full
+        !everRefreshed -> Shown.Guest
+        session == Session.State.Lapsed -> if (listening) Shown.Guest else Shown.LogInAgain
+        else -> Shown.Full
+    }
 }

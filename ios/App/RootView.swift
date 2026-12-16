@@ -23,15 +23,21 @@ struct RootView: View {
             // Bandcamp's page, the app's only client of it: in the window so it stays awake, under everything and out of reach.
             EngineHost().allowsHitTesting(false).accessibilityHidden(true)
             TideBackground(lines: lines, running: !app.playerOpen, into: frames)
-            if app.session == .lapsed { LapsedScreen(onLogIn: { app.loginOpen = true }) } else { tabs }
+            switch app.shows {
+            case nil: Color.clear
+            case .full?: tabs
+            // Spec 037: Radio and the player alone, with no tab bar.
+            case .guest?: stack(.radio) { RadioRoot() }
+            case .logInAgain?: LapsedScreen(onLogIn: { app.loginOpen = true }, onListen: { app.listen() })
+            }
         }
-        .environment(\.tideFrames, frames).environment(\.hearts, hearts).environment(\.sounding, p.sounding)
+        .environment(\.tideFrames, frames).environment(\.hearts, hearts).environment(\.sounding, p.sounding).environment(\.guest, app.guest)
         .tideTheme()
         .tideNote(app.playerOpen || (app.adding != nil) ? .constant(nil) : $app.note, inset: p.ref == nil ? 60 : 176)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in typing = false }
         .fullScreenCover(isPresented: $app.playerOpen) {
-            PlayerPage(zoom: zoom, lines: lines).environment(\.hearts, hearts).environment(\.sounding, p.sounding).tideTheme()
+            PlayerPage(zoom: zoom, lines: lines).environment(\.guest, app.guest).environment(\.hearts, hearts).environment(\.sounding, p.sounding).tideTheme()
         }
         .sheet(item: Binding(get: { app.playerOpen ? nil : app.adding }, set: { app.adding = $0 })) { AddSheet(adding: $0) }
         .fullScreenCover(isPresented: $app.loginOpen) { LoginPage() }
@@ -57,7 +63,7 @@ struct RootView: View {
         TabView(selection: $app.tab) {
             Tab(value: AppTab.home) { stack(.home) { HomePage() } } label: { label("Home", .home) }
             Tab(value: AppTab.feed) { stack(.feed) { FeedRoot() } } label: { label("Feed", .feed) }
-            Tab(value: AppTab.radio) { stack(.radio) { RadioOnly { RadioRoot() } } } label: { label("Radio", .radio) }
+            Tab(value: AppTab.radio) { stack(.radio) { RadioRoot() } } label: { label("Radio", .radio) }
             Tab(value: AppTab.collection) { stack(.collection) { CollectionRoot() } } label: { label("Collection", .collection) }
             Tab(value: AppTab.search, role: .search) { stack(.search) { SearchPage() } }
         }
@@ -91,10 +97,10 @@ struct RootView: View {
         case .history: HistoryPage()
         case .fans: FansPage()
         case .settings: SettingsPage()
-        case .scene(let id): RadioOnly { ScenePage(id: id) }
-        case .yours: RadioOnly { YoursPage() }
-        case .group(let name): RadioOnly { GroupPage(name: name) }
-        case .kind(let i, let sub): RadioOnly { KindPage(at: i, sub: sub) }
+        case .scene(let id): ScenePage(id: id)
+        case .yours: YoursPage()
+        case .group(let name): GroupPage(name: name)
+        case .kind(let i, let sub): KindPage(at: i, sub: sub)
         }
     }
 }
@@ -135,7 +141,7 @@ struct PlayerPage: View {
                     onSlot: { i in if top.indices.contains(i) { app.toggle(top[i], [ref]) } }, onMorePlaylists: { app.adding = .init(what: ref.title, refs: [ref]) },
                     onArtist: { app.leavePlayer(to: .band(ref.bandId)) }, onAlbum: { app.leavePlayer(to: .album(type: ref.type, id: ref.tralbumId, band: ref.bandId, track: ref.trackId)) },
                     onShare: { app.share(ref) }, onLike: app.likeThis.map { ask in { ask(.release(type: ref.type, id: ref.tralbumId, albumId: ref.albumId, title: ref.title, artist: ref.artist, album: ref.album)) } },
-                    onMisfit: ref.radio == nil ? nil : { misfitOf = ref }, back: mine, onTracks: { turned = Turn(ref: ref, n: mine?.release == nil ? (turned?.n ?? 0) + 1 : turned?.n ?? 0) },
+                    onMisfit: ref.radio == nil || app.guest ? nil : { misfitOf = ref }, back: mine, onTracks: { turned = Turn(ref: ref, n: mine?.release == nil ? (turned?.n ?? 0) + 1 : turned?.n ?? 0) },
                     onPlayTrack: { tid in if let rel = mine?.release { p.playInQueue(Array(Tracks.refsOf(rel, bandId: ref.bandId).drop { $0.trackId != tid }), "Playing \(rel.title)", "track\(tid)") } },
                     onPreviousAlbum: { p.player.albumStep(-1) }, onNextAlbum: { p.player.albumStep(1) }, namespace: zoom)
             }

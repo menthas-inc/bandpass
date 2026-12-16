@@ -20,16 +20,18 @@ public struct PlayerPorts {
     public var now: @Sendable () -> Int64
     /// Whether the phone has a connection (the words of a wait differ).
     public var online: @Sendable () -> Bool
+    /// Someone is logged in: a guest's track is recorded only then (037 AC-4).
+    public var loggedIn: @Sendable () -> Bool
     /// UIApplication.beginBackgroundTask behind a closure; answers the end.
     public var beginBackgroundTask: () -> (() -> Void)
     public var session: any AudioSessionPort
     public init(resolve: @escaping @Sendable (TrackRef, Bool) async throws -> String, served: @escaping @Sendable (TrackRef) async -> (Picks.Served, String)? = { _ in nil }, plays: @escaping @Sendable (Int64) async -> Int, putPlays: @escaping @Sendable (Plays) async -> Void,
                 heard: @escaping @Sendable ([Heard]) async -> Void, listen: @escaping @Sendable (Listen) async -> Void, dropListens: @escaping @Sendable (Int64) async -> Void,
                 syncNow: @escaping @Sendable () async -> Void, queue: @escaping @Sendable () async -> QueueRow?, putQueue: @escaping @Sendable (QueueRow) async -> Void,
-                now: @escaping @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) }, online: @escaping @Sendable () -> Bool = { true },
+                now: @escaping @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) }, online: @escaping @Sendable () -> Bool = { true }, loggedIn: @escaping @Sendable () -> Bool = { true },
                 beginBackgroundTask: @escaping () -> (() -> Void) = { {} }, session: any AudioSessionPort) {
         self.resolve = resolve; self.served = served; self.plays = plays; self.putPlays = putPlays; self.heard = heard; self.listen = listen; self.dropListens = dropListens; self.syncNow = syncNow
-        self.queue = queue; self.putQueue = putQueue; self.now = now; self.online = online; self.beginBackgroundTask = beginBackgroundTask; self.session = session
+        self.queue = queue; self.putQueue = putQueue; self.now = now; self.online = online; self.loggedIn = loggedIn; self.beginBackgroundTask = beginBackgroundTask; self.session = session
     }
 }
 
@@ -580,6 +582,9 @@ public struct PlayerPorts {
         if wantsToPlay || playing { ensureTicker() }
     }
 
+    /// 037 AC-4: what a guest queued is written nowhere while nobody is logged in; a fan's own queue is, a lapse in the middle included.
+    func kept(_ ref: TrackRef) -> Bool { !ref.guest || ports.loggedIn() }
+
     /// Heard at three seconds of sound, the same count the play is logged with: a seek is not a listen.
     private func second() {
         guard let ref = current else { return }
@@ -588,7 +593,7 @@ public struct PlayerPorts {
         if held.dropFirst().contains(where: { fresh($0) == nil }) { settleState() }
         guard playing else { return }
         playedS += 1
-        guard heardFor != ref.trackId, PlayRules.heard(Int64(playedS) * 1_000) else { return }
+        guard kept(ref), heardFor != ref.trackId, PlayRules.heard(Int64(playedS) * 1_000) else { return }
         heardFor = ref.trackId
         let at = ports.now(), keys = PlayRules.heardKeys(ref), heard = ports.heard, sync = ports.syncNow
         write { await heard(keys.map { Heard(key: $0, at: at) }); await sync() }
@@ -597,7 +602,7 @@ public struct PlayerPorts {
     /// The play of the current track, written once when it is over. Ids and numbers only.
     private func logListen(ended: Bool) {
         guard let ref = current else { return }
-        guard let row = PlayRules.listen(ref, heard: heardFor == ref.trackId, seconds: playedS, ended: ended, at: ports.now(), duration: durationS) else { return }
+        guard kept(ref), let row = PlayRules.listen(ref, heard: heardFor == ref.trackId, seconds: playedS, ended: ended, at: ports.now(), duration: durationS) else { return }
         heardFor = -1; playedS = 0; durationS = nil
         let listen = ports.listen, drop = ports.dropListens, sync = ports.syncNow
         write { await listen(row); await drop(row.at - Self.listensKeptMs); await sync() }

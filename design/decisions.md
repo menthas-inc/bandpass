@@ -13,6 +13,20 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-12-16 · Phones: Radio without a login
+**Surface:** Both phone apps (Radio, a radio, the player and mini player, the logged-out page)
+**Was:** With no login a first open was Bandcamp's login page, and a lapsed one could only log in again.
+**Is:** Radio and the player alone, with no tab bar or Home. The mark and "Bandpass" stand over the title, with Log in, an icon and the words in a pill, where Settings is in the full app. No hearts, listened marks, playlists, ••• menu or filters; a press on an album's row plays it, and the player's names and cover open nothing. "Log in to Bandcamp again" has Listen to radios under its button.
+**Why:** The person, 2026-12-16: "without logging in you can still listen to the radios", and "put login as button with icon+text where settings was so it's more clear".
+**Design system impact:** One new Tide icon, `person`.
+
+### 2026-12-16 · Phones: neutral greys and quieter radio covers
+**Surface:** Both phone apps (all text, sheets and cards; every radio's cover; the moving background)
+**Was:** Near-white text with a blue cast on blue-black surfaces; each radio cover in its kind's own strong colour; the background took the playing cover's full colour.
+**Is:** Softer, neutral text and surfaces. Radio covers are near graphite with a trace of the kind's hue, and the icon tells the kind. The background keeps the cover's hue at under half the colour. The accent, the listened mark, the logo and the app icon are unchanged. Android's large Play and Pause are dark on the accent, as on the iPhone; the softer text was too faint there.
+**Why:** The person, 2026-12-16: "the contrast is a bit too high, specially with the radio icons … not dead but a bit more minimal/cool/mellow". A violet accent was looked at the same day, picked, and put aside: "let me sit with the orange a bit more".
+**Design system impact:** Tide's grey tokens changed in `design/android/tide/tokens.json`; the cover tones in `design/android/radio/covers.mjs`. None to the extension's kit.
+
 ### 2026-12-16 · iPhone: long-press menus have their icons and their names
 **Surface:** iPhone app (every long-press menu, a label's releases, Radio's names, the search field)
 **Was:** The menus in Search, an album, the mini player and the player drew no icon, and VoiceOver was given no name for any menu item with one. A label's release had no Share. A radio's name stopped at two lines. Search typed a capital first.
