@@ -42,7 +42,8 @@ see all chill radios, or all dance music").
   the person's own words: never in a log, gone when the fan is deleted. A report changes nothing that plays. A track
   queued by hand from a radio has it too.
 - AC-8 While a radio is on the player, every level over it shows a small wave: Home's Radio, Your radios when it is one of
-  the person's own, Dance or Listening, its kind, its subgroup's chip and section. It moves while there is sound, and
+  the person's own, Dance or Listening, its kind, its subgroup's chip and section; and so does the radio itself, on its
+  cover wherever that is drawn. It moves while there is sound, and
   stands still paused or with the phone's animations off. A track queued by hand from a radio does not light it.
 
 ## How it is built

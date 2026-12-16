@@ -2,6 +2,7 @@ package dev.bandpass.ui
 
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -150,7 +151,7 @@ class RadioScreenTest {
     @Test fun thePlayingRadioShowsOnEveryLevelOverIt() {
         val air = OnAir.of(null, 5, index, mine)
         assertEquals(OnAir(null, 5, Place(house, "Lo-fi & leftfield"), own = false), air)
-        var page by androidx.compose.runtime.mutableStateOf(0)
+        var page by mutableStateOf(0)
         compose.setContent { when (page) {
             0 -> RadioScreen(RadioState("", emptyList(), null, failed = false, enabled = true, air = air, page = RadioPage(hits.take(1), groups = Kinds.GROUPS.map { it to Kinds.rows(index, mine, it) })), press, {}, {}, {})
             1 -> GroupScreen("Dance", index, mine, OnAir.of(null, 5, index, mine), press, onBack = {}, onKind = {})
@@ -165,6 +166,18 @@ class RadioScreenTest {
         compose.onNode(hasText("Lo-fi & leftfield 1") and playing).assertExists()
         compose.onNode(hasContentDescription("All 1 in Lo-fi & leftfield") and playing).assertExists()
         assertEquals(0, compose.onAllNodes(hasText("Deep house", substring = true) and playing).fetchSemanticsNodes().size)
+    }
+
+    /** AC-8: the radio itself says it too, in a list and with its own list open, and no other does. */
+    @Test fun thePlayingRadioShowsItsOwnWave() {
+        var head by mutableStateOf(false); var on by mutableStateOf(2L)
+        compose.setContent { if (head) RadioHead(hits.first { it.id == 2L }, OnAir(playing = on), androidx.compose.ui.Modifier, {}) {} else RadioScreen(RadioState("hou", hits, null, failed = false, enabled = true, air = OnAir(playing = on)), press, {}, {}, {}) }
+        compose.onNode(hasText("Groove house", substring = true) and playing).assertExists()
+        assertEquals(1, compose.onAllNodes(playing).fetchSemanticsNodes().size)
+        head = true
+        compose.onNode(hasText("Groove house") and playing).assertExists()
+        on = 1; compose.waitForIdle()
+        assertEquals(0, compose.onAllNodes(playing).fetchSemanticsNodes().size)
     }
 
     /** One of the fan's own lights Your radios as well; a catch-all has no place in the tree, and nothing playing lights nothing. */

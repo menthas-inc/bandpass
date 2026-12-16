@@ -16,7 +16,7 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 ### 2026-12-15 · Phone: a wave on every level over the radio that plays, and Doesn't belong
 **Surface:** Android app (Home's Radio tile, Radio and its pages, the full player's ••• menu)
 **Was:** Only the playing radio's own tile or row said so; from Home or a kind it had to be looked for. A track that did not fit its radio could not be reported.
-**Is:** Three small bars in the accent beside the name on every level over it (Home's Radio, Your radios, Dance or Listening, the subgroup's chip and section), and on the kind's cover in a dark circle with the kind's name in the accent. They move while there is sound; paused, or with animations off, they stand still. The ••• menu of a track playing from a radio has Doesn't belong, which asks for an optional reason before it is sent.
+**Is:** Three small bars in the accent beside the name on every level over it (Home's Radio, Your radios, Dance or Listening, the subgroup's chip and section), and on the kind's cover in a dark circle with the kind's name in the accent. The radio itself has them on its cover, wherever that is drawn. They move while there is sound; paused, or with animations off, they stand still. The ••• menu of a track playing from a radio has Doesn't belong, which asks for an optional reason before it is sent.
 **Why:** The person, 2026-12-15: "add a playing sign wave or animate the icon of the parents all the way up", and "I'm finding tracks that clearly don't belong". The covers stay still: each is drawn once and kept as a picture.
 **Design system impact:** One new mark on the phone, the wave (`Wave`, ui/Common.kt): what plays is in here.
 

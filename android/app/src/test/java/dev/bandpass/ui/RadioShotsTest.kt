@@ -135,7 +135,7 @@ class RadioShotsTest {
                 o["art"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0, o["lead"]?.jsonPrimitive?.content?.toLongOrNull() ?: 1, "", false) }
         val view = RecView(rows.map { RecEntry(it, false) }, rows.size, rows.size, RecCounts(rows.size, 0, 0))
         shootCovers("8-scene-list") { RecList(RecsState(e.name, RecStanding(null, list = true), view, RecSelection(), key = "scene/$id"), heart = {}, playing = null, starting = null,
-            onBack = {}, onRetry = {}, onSelect = {}, onOpen = {}, onPlay = {}, onQueue = {}, onMarkHeard = {}, onHide = null, head = { RadioHead(e.hit(MyScene(id, e.name, 27)), OnAir(), it, {}, {}) }) }
+            onBack = {}, onRetry = {}, onSelect = {}, onOpen = {}, onPlay = {}, onQueue = {}, onMarkHeard = {}, onHide = null, head = { RadioHead(e.hit(MyScene(id, e.name, 27)), OnAir(playing = id), it, {}, {}) }) }
     }
 
     @Test fun sceneOrderSheet() { ready()

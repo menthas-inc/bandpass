@@ -256,10 +256,10 @@ private fun LazyListScope.found(text: String, hits: List<SceneHit>, nothing: Boo
 internal fun RadioHead(h: SceneHit, air: OnAir, focus: Modifier, onKind: () -> Unit, onPlay: () -> Unit) = Column {
     val on = air.playing == h.id; val pause = on && LocalSounding.current
     Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        RadioCover(h.id, h.place, "card", Modifier.width(116.dp), large = true)
+        Box(contentAlignment = Alignment.BottomEnd) { RadioCover(h.id, h.place, "card", Modifier.width(116.dp), large = true); if (on) WaveOnCover(Modifier.padding(5.dp)) }
         Column(Modifier.padding(start = 16.dp)) {
             NameLink("${h.place.kind.name} · ${h.place.sub}", t("secondary"), Tide.textMuted, onKind, maxLines = 2)
-            Text(h.name, style = t("sheetTitle"), modifier = Modifier.padding(top = 4.dp).semantics { heading() }.then(focus))
+            Text(h.name, style = t("sheetTitle"), modifier = Modifier.padding(top = 4.dp).semantics { heading(); if (on) stateDescription = "Playing" }.then(focus))
             if (h.mine) Text(ofYours(h), style = t("time"), color = Tide.textMuted, modifier = Modifier.padding(top = 6.dp))
         }
     }
@@ -355,6 +355,7 @@ private fun RadioTile(h: SceneHit, line: String, air: OnAir, press: RadioPress, 
             Text(h.name, style = t("body"), color = if (on) Tide.accent else Tide.text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
             Text(line, style = t("time"), color = Tide.textMuted, modifier = Modifier.padding(top = 3.dp))
         }
+        if (on) WaveOnCover(Modifier.align(Alignment.TopStart).padding(5.dp))
         // In the cover's corner; the cover is as tall as it is wide.
         Box(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.BottomEnd) { PlayDot(h, air, press, Modifier.padding(4.dp), if (large) 44.dp else 40.dp) }
     }
@@ -364,9 +365,9 @@ private fun RadioTile(h: SceneHit, line: String, air: OnAir, press: RadioPress, 
 private fun RadioRow(h: SceneHit, air: OnAir, press: RadioPress, travels: Boolean = true) {
     val on = air.playing == h.id
     Row(Modifier.fillMaxWidth().playingRow(on).defaultMinSize(minHeight = sz("row")).clickable(role = Role.Button, onClickLabel = "open ${h.name}") { press.open(h) }.padding(start = 20.dp, end = 12.dp, top = 8.dp, bottom = 8.dp)
-        .semantics(mergeDescendants = true) { if (h.mine) contentDescription = listOf(h.name, h.sentence, "your radio", ofYours(h)).filter { it.isNotEmpty() }.joinToString(", ") },
+        .semantics(mergeDescendants = true) { if (on) stateDescription = "Playing"; if (h.mine) contentDescription = listOf(h.name, h.sentence, "your radio", ofYours(h)).filter { it.isNotEmpty() }.joinToString(", ") },
         verticalAlignment = Alignment.CenterVertically) {
-        RadioCover(h.id, h.place, "artRow", Modifier.width(68.dp), travels = travels)
+        Box(contentAlignment = Alignment.BottomEnd) { RadioCover(h.id, h.place, "artRow", Modifier.width(68.dp), travels = travels); if (on) WaveOnCover() }
         Column(Modifier.weight(1f).padding(start = 14.dp, end = 4.dp)) {
             Text(h.name, style = t("rowTitle"), color = if (on) Tide.accent else Tide.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (h.sentence.isNotEmpty()) Text(h.sentence, style = t("caption"), color = Tide.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
@@ -376,12 +377,17 @@ private fun RadioRow(h: SceneHit, air: OnAir, press: RadioPress, travels: Boolea
     }
 }
 
+/** The wave on a cover, in a dark circle so it reads on every hue. */
+@Composable
+private fun WaveOnCover(modifier: Modifier = Modifier) =
+    Box(modifier.padding(5.dp).size(26.dp).clip(CircleShape).background(Tide.mapBase), contentAlignment = Alignment.Center) { Wave() }
+
 @Composable
 private fun KindTile(kind: Kind, modifier: Modifier, on: Boolean, onClick: () -> Unit) =
     Column(modifier.clickable(role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) { if (on) stateDescription = "Playing" }) {
         Box(contentAlignment = Alignment.BottomEnd) {
             KindCover(kind, "artRow", Modifier.fillMaxWidth())
-            if (on) Box(Modifier.padding(5.dp).size(26.dp).clip(CircleShape).background(Tide.mapBase), contentAlignment = Alignment.Center) { Wave() }
+            if (on) WaveOnCover()
         }
         Text(kind.name, style = t("caption"), color = if (on) Tide.accent else Tide.text, modifier = Modifier.padding(top = 6.dp))
     }
