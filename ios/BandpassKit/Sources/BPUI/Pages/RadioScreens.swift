@@ -19,6 +19,7 @@ public struct RadioScreen: View {
     let onType: (String) -> Void, onRetry: () -> Void, onYours: () -> Void, onOthers: () -> Void, onKind: (Kind) -> Void, onGroup: (String) -> Void
     /// Spec 037: with nobody logged in Radio is the app's first page, so it carries the name and Log in.
     let onLogIn: (() -> Void)?
+    @Environment(\.pageWidth) private var width
 
     public init(s: RadioState, press: RadioPress, onType: @escaping (String) -> Void, onRetry: @escaping () -> Void, onYours: @escaping () -> Void = {}, onOthers: @escaping () -> Void = {},
                 onKind: @escaping (Kind) -> Void = { _ in }, onGroup: @escaping (String) -> Void = { _ in }, onLogIn: (() -> Void)? = nil, away: Bool = false) {
@@ -55,7 +56,7 @@ public struct RadioScreen: View {
                     }
                     ForEach(p.groups, id: \.0) { name, kinds in
                         HeadAll(name, count: kinds.reduce(0) { $0 + $1.count }, on: s.air.place?.kind.group == name) { onGroup(name) }.padding(.top, 16)
-                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: 4), alignment: .leading, spacing: 14) {
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: columns(4, width)), alignment: .leading, spacing: 14) {
                             ForEach(kinds, id: \.kind.name) { k in KindTile(kind: k.kind, on: s.air.within(k.kind)) { onKind(k.kind) } }
                         }
                         .padding(.horizontal, pad).padding(.top, 4)
@@ -87,15 +88,16 @@ private struct GuestBar: View {
     }
 }
 
-/// The fan's own radios, two a row, most of their albums first.
+/// The fan's own radios, two a row on a phone, most of their albums first.
 public struct YourRadiosScreen: View {
     let own: [SceneHit], air: OnAir, press: RadioPress
+    @Environment(\.pageWidth) private var width
     public init(own: [SceneHit], air: OnAir, press: RadioPress) { self.own = own; self.air = air; self.press = press }
     public var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 PageTitle("Your radios", line: "\(own.count) from your collection, most of yours first").padding(.bottom, 16)
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .top), count: 2), spacing: 22) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .top), count: columns(2, width)), spacing: 22) {
                     ForEach(own, id: \.id) { h in RadioTile(h: h, line: ofYours(h), air: air, press: press, large: true) }
                 }
                 .padding(.horizontal, pad)

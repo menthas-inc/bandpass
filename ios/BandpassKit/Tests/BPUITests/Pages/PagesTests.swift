@@ -36,3 +36,18 @@ import Testing
     #expect(radios(1) == "1 radio")
     #expect(radios(1204) == "1,204 radios")
 }
+
+/// A Mac window: the grids gain columns instead of growing their tiles; no iPhone (440 points at most) changes.
+@Test func gridsFollowTheWindow() {
+    for phone in [2, 4] { for width in [375.0, 402, 440] { #expect(columns(phone, width) == phone) } }
+    #expect(columns(2, 669) == 3)
+    #expect(columns(4, 669) == 6)
+    #expect(columns(2, 1320) == 6)
+}
+
+@Test func homeTilesShareARowWhenTheyFit() {
+    for tiles in 2...4 { for width in [375.0, 402, 440] { #expect(homeRow(tiles, width) == 2) } }
+    #expect(homeRow(3, 669) == 3)   // not connected: Feed no longer takes a row of its own
+    #expect(homeRow(4, 669) == 2)   // four would be too narrow for their names
+    #expect(homeRow(4, 900) == 4)
+}

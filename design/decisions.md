@@ -13,6 +13,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-12-16 · iPhone app on a Mac: larger text, and grids that follow the window
+**Surface:** The iPhone app running in a window on a Mac (Home, Radio, Your radios, Owned, an artist's releases). Nothing changes on an iPhone.
+**Was:** The phone's layout stretched: Feed's tile filled the window with no For you beside it, covers stood two across at any width, and macOS draws the app at 77 %, so text was small.
+**Is:** On a Mac only, text is two Dynamic Type sizes up. The grids add columns as the window widens, so a tile keeps about its phone size, and Home's tiles share one row when each gets 180 points.
+**Why:** The person, 2026-12-16: "font size seems too small, element proportions are weird", and "make sure iOS/iPhone remain the same".
+**Design system impact:** none.
+
 ### 2026-12-16 · Phones: Radio without a login
 **Surface:** Both phone apps (Radio, a radio, the player and mini player, the logged-out page)
 **Was:** With no login a first open was Bandcamp's login page, and a lapsed one could only log in again.

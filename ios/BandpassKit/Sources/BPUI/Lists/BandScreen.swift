@@ -3,8 +3,6 @@ import BPModel
 import BPTheme
 import SwiftUI
 
-private let twoAcross = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
-
 /// An artist (a two-across grid of releases) or a label (a list), decided by the data (BAND).
 public struct BandScreen: View {
     let s: BandState
@@ -21,6 +19,7 @@ public struct BandScreen: View {
     /// A label's roster with their photos, by band id: the designs draw them, the page held does not carry them, so a name alone is what is drawn without.
     let rosterArt: [Int64: Int64]
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.pageWidth) private var width
 
     public init(s: BandState, playing: String?, starting: String?, onPlayAll: @escaping () -> Void, onSelect: @escaping (@escaping (ListSelection) -> ListSelection) -> Void,
                 onStop: @escaping () -> Void, onReadNext: @escaping () -> Void, onRetry: @escaping () -> Void,
@@ -99,7 +98,7 @@ public struct BandScreen: View {
                            onOpen: { onOpen(r) }, onPlay: { onPlay(r) }, onArtist: { onReleaseArtist(r) }, onLike: onLikeRelease.map { f in { f(r) } }, onShare: onShare.map { f in { f(r) } })
             }
         } else {
-            LazyVGrid(columns: twoAcross, spacing: 0) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: columns(2, width)), spacing: 0) {
                 ForEach(s.rows, id: \.key) { i in
                     let r = i.release
                     ArtCell(title: r.title, artId: r.artId, isPlaying: playing == i.key, isStarting: starting == i.key, enabled: true, onOpen: { onOpen(r) }, onPlay: { onPlay(r) },

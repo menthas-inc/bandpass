@@ -3,11 +3,8 @@ import BPModel
 import BPTheme
 import SwiftUI
 
-/// What a list page keeps under its controls, in one place (the count, the reading, the status): shared by Owned, Wishlist, an artist and a fan.
-private let twoAcross = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
-
 /// Owned and Wishlist (OWNED, WISH): two of the Collection tab's four pages, so the title is the tab's and `header` its segmented control.
-/// Owned is a two-across grid of covers, Wishlist a list of rows.
+/// Owned is a grid of covers, two across on a phone, Wishlist a list of rows.
 public struct CollectionScreen: View {
     let s: CollectionState
     let playing: String?, starting: String?
@@ -20,6 +17,7 @@ public struct CollectionScreen: View {
     let onShare: ((CollectionRow) -> Void)?
     let onTasteRetry: () -> Void
     let header: AnyView?
+    @Environment(\.pageWidth) private var width
 
     public init(s: CollectionState, playing: String?, starting: String?, onSelect: @escaping (@escaping (ListSelection) -> ListSelection) -> Void,
                 onStop: @escaping () -> Void, onReadNext: @escaping () -> Void, onRetry: @escaping () -> Void,
@@ -63,7 +61,7 @@ public struct CollectionScreen: View {
                     }
                 }
                 if owned {
-                    LazyVGrid(columns: twoAcross, spacing: 0) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: columns(2, width)), spacing: 0) {
                         ForEach(s.rows, id: \.key) { r in
                             ArtCell(title: r.title, artId: r.artId, isPlaying: playing == r.key, isStarting: starting == r.key, enabled: true, onOpen: { onOpen(r) }, onPlay: { onPlay(r) },
                                     onLike: onLike.map { f in { f(r) } }) {

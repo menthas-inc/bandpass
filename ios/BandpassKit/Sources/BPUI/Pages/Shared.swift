@@ -8,7 +8,18 @@ let pad = Tide.Size.screenPad
 extension EnvironmentValues {
     /// The gallery draws covers from a seed instead of asking the network: given, it answers the image for an address.
     @Entry var artStub: ArtStub? = nil
+    /// The window's width, which the grids follow. The app's root sets it on a Mac only; on an iPhone it stays this.
+    @Entry public var pageWidth: CGFloat = 402
 }
+
+/// The widest iPhone, in points: up to here every page is the phone's.
+private let phoneWidth: CGFloat = 440
+
+/// How many columns a grid has when a phone has `phone` of them: more in a wider window, so a tile keeps about its size.
+func columns(_ phone: Int, _ width: CGFloat) -> Int { max(phone, Int(width * CGFloat(phone) / phoneWidth)) }
+
+/// How many of Home's tiles stand in a row: all of them in a window that gives each 180, else the phone's two.
+func homeRow(_ tiles: Int, _ width: CGFloat) -> Int { width > phoneWidth && width >= CGFloat(tiles) * 180 ? tiles : 2 }
 
 struct ArtStub: Equatable {
     let id = UUID(), image: @Sendable (String?) -> CGImage?

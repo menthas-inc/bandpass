@@ -8,6 +8,7 @@ public struct HomeScreen: View {
     let s: HomeState
     let onFeed: () -> Void, onPlayFeed: () -> Void, onAdmin: () -> Void, onSearch: (() -> Void)?
     let onForYou: () -> Void, onPlayForYou: () -> Void, onRecent: () -> Void, onHistory: () -> Void, onFans: () -> Void, onRadio: () -> Void
+    @Environment(\.pageWidth) private var width
 
     public init(s: HomeState, onFeed: @escaping () -> Void, onPlayFeed: @escaping () -> Void, onAdmin: @escaping () -> Void, onSearch: (() -> Void)? = nil,
                 onForYou: @escaping () -> Void = {}, onPlayForYou: @escaping () -> Void = {}, onRecent: @escaping () -> Void = {}, onHistory: @escaping () -> Void = {},
@@ -17,25 +18,17 @@ public struct HomeScreen: View {
     }
 
     public var body: some View {
-        let unheard = s.unheard == 1 ? "1 unheard" : "\(num(s.unheard)) unheard"
         ScrollView {
             VStack(spacing: 8) {
                 header
                 if let w = s.week { WeekCard(w: w) }
-                HStack(alignment: .top, spacing: 8) {
-                    // The age is the feed page's to show; VoiceOver still hears it.
-                    ListTile(name: "Feed", spoken: "Feed, \(unheard), \(s.feedAge)", lines: [unheard], covers: s.covers, play: "the feed", onOpen: onFeed, onPlay: onPlayFeed)
-                    if let f = s.forYou {
-                        let lines = [f.count, f.note].compactMap { $0 }
-                        ListTile(name: "For you", spoken: "For you" + lines.map { ", \($0)" }.joined(), lines: lines, covers: f.covers, play: f.canPlay ? "For you" : nil, onOpen: onForYou, onPlay: onPlayForYou)
-                    }
+                let tiles = 2 + (s.forYou == nil ? 0 : 1) + (s.fans == nil ? 0 : 1)
+                if homeRow(tiles, width) > 2 {
+                    HStack(alignment: .top, spacing: 8) { lists; if s.fans != nil { fans }; radio }.fixedSize(horizontal: false, vertical: true)
+                } else {
+                    HStack(alignment: .top, spacing: 8) { lists }.fixedSize(horizontal: false, vertical: true)
+                    HStack(alignment: .top, spacing: 8) { fans; radio }.fixedSize(horizontal: false, vertical: true)
                 }
-                .fixedSize(horizontal: false, vertical: true)
-                HStack(alignment: .top, spacing: 8) {
-                    if let f = s.fans { ListTile(name: "Fans to follow", spoken: "Fans to follow, \(f.line)", lines: [f.line], covers: f.covers, play: nil, onOpen: onFans, onPlay: {}) } else { Color.clear.frame(maxWidth: .infinity) }
-                    RadioTile(live: s.radio, on: s.radio && s.radioOn, action: onRadio)
-                }
-                .fixedSize(horizontal: false, vertical: true)
                 TideGroup {
                     TideCell("History", divider: s.recent > 0, action: onHistory) { Text(num(s.heardTotal)).tide(.time).foregroundStyle(Tide.textMuted) }
                     if s.recent > 0 { TideCell("Recent lists", divider: false, action: onRecent) { Text(num(s.recent)).tide(.time).foregroundStyle(Tide.textMuted) } }
@@ -48,6 +41,20 @@ public struct HomeScreen: View {
         .barHidden().clockFade()
         .screenBackground()
     }
+
+    @ViewBuilder private var lists: some View {
+        let unheard = s.unheard == 1 ? "1 unheard" : "\(num(s.unheard)) unheard"
+        // The age is the feed page's to show; VoiceOver still hears it.
+        ListTile(name: "Feed", spoken: "Feed, \(unheard), \(s.feedAge)", lines: [unheard], covers: s.covers, play: "the feed", onOpen: onFeed, onPlay: onPlayFeed)
+        if let f = s.forYou {
+            let lines = [f.count, f.note].compactMap { $0 }
+            ListTile(name: "For you", spoken: "For you" + lines.map { ", \($0)" }.joined(), lines: lines, covers: f.covers, play: f.canPlay ? "For you" : nil, onOpen: onForYou, onPlay: onPlayForYou)
+        }
+    }
+    @ViewBuilder private var fans: some View {
+        if let f = s.fans { ListTile(name: "Fans to follow", spoken: "Fans to follow, \(f.line)", lines: [f.line], covers: f.covers, play: nil, onOpen: onFans, onPlay: {}) } else { Color.clear.frame(maxWidth: .infinity) }
+    }
+    private var radio: some View { RadioTile(live: s.radio, on: s.radio && s.radioOn, action: onRadio) }
 
     private var header: some View {
         HStack(spacing: 10) {

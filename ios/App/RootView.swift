@@ -17,6 +17,7 @@ struct RootView: View {
     @Environment(\.scenePhase) private var phase
     @State private var typing = false
     @State private var mini: CGFloat = 0
+    @State private var width: CGFloat = 402
 
     var body: some View {
         ZStack {
@@ -31,7 +32,8 @@ struct RootView: View {
             case .logInAgain?: LapsedScreen(onLogIn: { app.loginOpen = true }, onListen: { app.listen() })
             }
         }
-        .environment(\.tideFrames, frames).environment(\.hearts, hearts).environment(\.sounding, p.sounding).environment(\.guest, app.guest)
+        .environment(\.tideFrames, frames).environment(\.hearts, hearts).environment(\.sounding, p.sounding).environment(\.guest, app.guest).environment(\.pageWidth, width)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if onMac { width = $0 } }
         .tideTheme()
         .tideNote(app.playerOpen || (app.adding != nil) ? .constant(nil) : $app.note, inset: p.ref == nil ? 60 : 176)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing = true }
@@ -41,7 +43,7 @@ struct RootView: View {
         }
         .sheet(item: Binding(get: { app.playerOpen ? nil : app.adding }, set: { app.adding = $0 })) { AddSheet(adding: $0) }
         .fullScreenCover(isPresented: $app.loginOpen) { LoginPage() }
-        .onAppear { app.opened() }
+        .onAppear { fullSizeTextOnMac(); app.opened() }
         .onChange(of: phase, initial: true) { _, now in
             if now == .active { app.cameToFront(); p.player.appMoved(toBackground: false) } else if now == .background { p.player.appMoved(toBackground: true) }
         }
@@ -55,6 +57,15 @@ struct RootView: View {
             let found = await offMain { UIImage(data: d)?.cgImage.map { CoverLines.lines(image: $0) } }
             if let found, !Task.isCancelled { lines = found }
         }
+    }
+
+    /// The Mac's own sizes hang on this alone: on an iPhone the width stays the phone's and the text the person's.
+    private let onMac = ProcessInfo.processInfo.isiOSAppOnMac
+
+    /// macOS draws an iPhone app at 77 %, so there the text is two sizes up. On the scene, which the sheets and the player take it from too.
+    private func fullSizeTextOnMac() {
+        guard onMac else { return }
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes { scene.traitOverrides.preferredContentSizeCategory = .extraExtraLarge }
     }
 
     private var hearts: HeartUi { HeartUi(state: { p.heart($0) }, press: { item, _ in p.press(item) }) }
