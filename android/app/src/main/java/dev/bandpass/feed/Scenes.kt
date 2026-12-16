@@ -3,15 +3,18 @@ package dev.bandpass.feed
 import dev.bandpass.data.RecRow
 import kotlin.random.Random
 
-/** Spec 032: one named scene of the atlas, as GET /scenes/names gives it. [tier] 1: one label, one artist or a catch-all. */
-data class SceneEntry(val id: Long, val name: String, val sentence: String, val aliases: List<String>, val tier: Int, val size: Long) {
+/** Spec 032: one named scene of the atlas, as GET /scenes/names gives it. [tier] 1: one label, one artist or a catch-all.
+ *  Spec 034: [place], where the server's sort puts it; [mixed], a catch-all. */
+data class SceneEntry(val id: Long, val name: String, val sentence: String, val aliases: List<String>, val tier: Int, val size: Long,
+    val place: Place = Kinds.place("", ""), val mixed: Boolean = false) {
+    fun hit(own: MyScene?) = SceneHit(id, name, sentence, own != null, own?.count ?: 0, place)
     internal val named = Scenes.words("$name ${aliases.joinToString(" ")}")
     internal val told = Scenes.words(sentence)
 }
 data class SceneIndex(val builtAt: Long, val scenes: List<SceneEntry>)
 /** One of the fan's own scenes, the night's cut (GET /scenes v2): [count] of their albums sit there. */
 data class MyScene(val id: Long, val name: String, val count: Int)
-data class SceneHit(val id: Long, val name: String, val sentence: String, val mine: Boolean, val count: Int = 0)
+data class SceneHit(val id: Long, val name: String, val sentence: String, val mine: Boolean, val count: Int = 0, val place: Place = Kinds.place("", ""))
 /** A scene's radio list in the server's order, most bought first. */
 /** [released]: a row's release date by its key, where the server had one (the phone sorts by it). */
 data class SceneRadio(val id: Long, val name: String, val rows: List<RecRow>, val released: Map<String, Long> = emptyMap())
@@ -35,21 +38,37 @@ object Scenes {
         val q = words(query)
         val byId = index.associateBy { it.id }
         fun matches(of: List<String>) = q.all { w -> of.any { it.startsWith(w) } }
-        val own = mine.filter { m -> q.isEmpty() || matches(byId[m.id]?.let { it.named + it.told + words(m.name) } ?: words(m.name)) }
-            .map { SceneHit(it.id, it.name, byId[it.id]?.sentence.orEmpty(), true, it.count) }
+        val own = own(index, mine.filter { m -> q.isEmpty() || matches(byId[m.id]?.let { it.named + it.told + words(m.name) } ?: words(m.name)) })
         if (q.isEmpty()) return own.take(MAX)
         val ownIds = mine.mapTo(HashSet()) { it.id }
         val others = index.filter { it.id !in ownIds }.mapNotNull { e -> when { matches(e.named) -> e to 0; matches(e.named + e.told) -> e to 1; else -> null } }
             .sortedWith(compareBy({ it.second }, { it.first.tier }, { -it.first.size }, { it.first.id }))
-            .map { (e) -> SceneHit(e.id, e.name, e.sentence, false) }
+            .map { (e) -> e.hit(null) }
         return (own + others).take(MAX)
     }
 
-    const val LOADING = "Finding scenes…"
-    const val NOT_YET = "Scenes are being built. They arrive after the next night."
-    const val NONE_OWN = "Your own scenes arrive after the night that reads your purchases. Search finds every scene."
-    const val AWAY = "Couldn't load scenes"
-    const val NOTHING = "Nothing in this scene to play."
+    /** Spec 034 AC-1: whether a press on [key] starts a play, which counts, or only pauses or resumes the release already [playing]. [waiting]: a press still waits for its sound. */
+    fun starts(key: String, playing: String?, waiting: Boolean): Boolean = key != playing || waiting
+
+    /** Spec 034 AC-1: the radios started most, most first, with how often. One the atlas no longer has is left out. */
+    fun usual(index: List<SceneEntry>, mine: List<MyScene>, plays: List<dev.bandpass.data.ScenePlay>, most: Int = 12): List<Pair<SceneHit, Int>> {
+        val byId = index.associateBy { it.id }; val own = mine.associateBy { it.id }
+        return plays.sortedWith(compareBy({ -it.plays }, { -it.lastAt })).mapNotNull { p -> byId[p.sceneId]?.let { it.hit(own[it.id]) to p.plays } }.take(most)
+    }
+
+    /** Every one of the fan's own, in the night's order: most of their albums first. */
+    fun own(index: List<SceneEntry>, mine: List<MyScene>): List<SceneHit> {
+        val byId = index.associateBy { it.id }
+        return mine.map { byId[it.id]?.hit(it)?.copy(name = it.name) ?: SceneHit(it.id, it.name, "", true, it.count) }
+    }
+
+    /** The names are here and the fan's own radios are not. */
+    const val OWN_AWAY = "Your own radios couldn't load"
+    const val LOADING = "Finding radios…"
+    const val NOT_YET = "Radios are being built. They arrive after the next night."
+    const val NONE_OWN = "Your own radios arrive after the night that reads your purchases."
+    const val AWAY = "Couldn't load radios"
+    const val NOTHING = "Nothing in this radio to play."
 
     /** AC-9: the Radio screen's one line. [atlas]: false when the server has none, null while asked; [mine] null while asked.
      *  Nothing matching is the list's own placeholder, not this line. */

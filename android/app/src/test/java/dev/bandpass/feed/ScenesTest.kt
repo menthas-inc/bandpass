@@ -50,6 +50,9 @@ class ScenesTest {
         assertEquals(179L, Scenes.search(many, emptyList(), "ambient").first().id)
     }
 
+    /** 034: the fan's own are never cut, however many. */
+    @Test fun everyOwnRadioIsListed() = assertEquals(80, Scenes.own(index, List(80) { MyScene(200L + it, "Mine $it", 1) }).size)
+
     private fun row(i: Int, band: Long = 7) = RecRow(i, i.toLong(), band, "T$i", "A", 0, 1_000L + i, "", false)
 
     @Test fun playIsTheSceneShuffledWithNothingThatCannotPlay() {

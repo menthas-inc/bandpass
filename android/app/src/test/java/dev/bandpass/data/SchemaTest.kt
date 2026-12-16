@@ -138,6 +138,15 @@ class SchemaTest {
                 assertTrue(c.moveToFirst()); assertEquals(1, c.getInt(0)); assertEquals(42L, c.getLong(1)); assertTrue(c.isNull(2)); assertEquals(0, c.getInt(3))
             }
         }
-        assertEquals(12, Db.VERSION)
+    }
+
+    /** 034: v12's plays come through whole and no radio has a count yet (the phone's real data is at v12). */
+    @Test fun v12RowsSurviveIntoV13() {
+        helper.createDatabase("t", 12).use { it.execSQL("INSERT INTO heard (`key`, at) VALUES ('a1', 5)") }
+        helper.runMigrationsAndValidate("t", 13, true).use { db ->
+            db.query("SELECT at FROM heard WHERE `key` = 'a1'").use { c -> assertTrue(c.moveToFirst()); assertEquals(5L, c.getLong(0)) }
+            db.query("SELECT COUNT(*) FROM scene_play").use { c -> assertTrue(c.moveToFirst()); assertEquals(0, c.getInt(0)) }
+        }
+        assertEquals(13, Db.VERSION)
     }
 }

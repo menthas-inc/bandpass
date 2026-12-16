@@ -185,3 +185,26 @@ test("WRITES_A_MINUTE alone refuses a fan's 61st write in a minute, counted acro
   for (let i = 0; i < 60; i++) { const [p, body] = asks[i % asks.length]; assert.notEqual((await call("POST", p, body, a)).status, 429, `write ${i}`); }
   const [p, body] = asks[60 % asks.length]; assert.equal((await call("POST", p, body, a)).status, 429);
 });
+
+// Spec 034: each radio's kind and subgroup, and which are catch-alls, beside the fields an older phone already reads.
+test("GET /scenes/names (spec 034): a sorted scene carries its kind and subgroup, one whose name is not the sorted one's carries none, a catch-all says so; the tag follows the sort", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bandpass-scenes-route-")); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const { state, call } = await serve(t, { dataDir: dir }); const a = state.addFan("a", 42);
+  atlasDb(fileIn(dir), { nodes: TREE, names: [[10, "Dub House", "", [], []], [11, "Renamed Since", "", [], ["catchall"]], [2, "Nobody Sorted", "", [], ["blob"]]] });
+  const kinds = { "House/Deep house": { 10: "Dub House" }, "Chill/Lo-fi": { 11: "An Older Name" } };
+  const of = (k) => new Atlas(fileIn(dir), likeIn(dir), k).names(), rows = (n) => new Map(JSON.parse(n.body).scenes.map((s) => [s.id, s]));
+  const got = rows(of(kinds));
+  assert.deepEqual(got.get(10), { id: 10, name: "Dub House", sentence: "", aliases: [], tier: 0, size: 100, kind: "House", sub: "Deep house" });
+  assert.deepEqual(got.get(11), { id: 11, name: "Renamed Since", sentence: "", aliases: [], tier: 1, size: 50, mixed: true }, "a name that is not the sorted one's is another scene under an old id");
+  assert.equal(got.get(2).mixed, undefined); assert.equal(got.get(2).kind, undefined);
+  assert.equal(of(kinds).etag, of(kinds).etag); assert.notEqual(of(kinds).etag, of({}).etag, "a phone holding the copy from before the sort changed takes the new one");
+  assert.equal((await call("GET", "/scenes/names", undefined, a)).status, 200);
+});
+
+test("scene-kinds.json (spec 034): every scene once, in one of the sixteen kinds", () => {
+  const kinds = JSON.parse(fs.readFileSync(new URL("./scene-kinds.json", import.meta.url)));
+  const ids = Object.values(kinds).flatMap((o) => Object.keys(o));
+  assert.equal(new Set(ids).size, ids.length); assert.equal(ids.length, 1324);
+  assert.equal(new Set(Object.keys(kinds).map((k) => k.split("/")[0])).size, 16);
+  for (const k of Object.keys(kinds)) assert.equal(k.split("/").length, 2, k);
+});

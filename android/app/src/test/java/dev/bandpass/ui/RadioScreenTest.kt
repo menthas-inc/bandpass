@@ -11,9 +11,17 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.unit.dp
-import dev.bandpass.feed.SceneHit
+import dev.bandpass.feed.Kinds
+import dev.bandpass.feed.MyScene
+import dev.bandpass.feed.Place
+import dev.bandpass.feed.SceneEntry
 import dev.bandpass.feed.Scenes
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -23,51 +31,118 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Spec 032 AC-2, AC-5, AC-7, AC-9: the Radio screen. */
+/** Spec 032 AC-5, AC-9 and spec 034: Radio and the pages of its tree. */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h914dp")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class RadioScreenTest {
     @get:Rule val compose = createComposeRule()
-    private val hits = listOf(SceneHit(3, "Detroit techno", "Machine grooves", true, 40), SceneHit(2, "Groove house", "", false))
+    private val house = Kinds.ALL.first { it.name == "House" }
+    private fun e(id: Long, name: String, sub: String, size: Long) = SceneEntry(id, name, if (id == 3L) "Machine grooves" else "", emptyList(), 0, size, Place(house, sub))
+    private val index = listOf(e(3, "Detroit deep", "Deep house", 9), e(2, "Groove house", "Deep house", 8), e(4, "Third house", "Deep house", 7), e(6, "Fourth house", "Deep house", 6), e(5, "Dusty house", "Lo-fi & leftfield", 5))
+    private val mine = listOf(MyScene(3, "Detroit deep", 40))
+    private val hits = Scenes.search(index, mine, "").plus(index[1].hit(null))
+    private val events = ArrayList<String>()
+    private val press = RadioPress({ events += "open ${it.id}" }, { events += "play ${it.id}" })
 
-    private fun show(s: RadioState, events: MutableList<String>) = compose.setContent {
-        RadioScreen(s, onBack = {}, onType = { events += "type $it" }, onRetry = { events += "retry" }, onOpen = { events += "open ${it.id}" }, onPlay = { events += "play ${it.id}" })
+    private fun show(s: RadioState) = compose.setContent {
+        RadioScreen(s, press, onBack = {}, onType = { events += "type $it" }, onRetry = { events += "retry" }, onYours = { events += "yours" }, onOthers = { events += "others" }, onKind = { events += it.name }, onGroup = { events += it })
     }
 
-    @Test fun ownScenesSayTheirCountAndEveryRowOpensAndPlays() {
-        val events = ArrayList<String>()
-        show(RadioState("", hits, null, failed = false, enabled = true), events)
-        compose.onNode(hasContentDescription("Detroit techno, Machine grooves, your scene, 40 of your albums") and hasClickAction()).assertHeightIsAtLeast(48.dp).performClick()
-        compose.onNodeWithText("Groove house").performClick()
-        compose.onNodeWithContentDescription("Play Detroit techno").performClick()
+    @Test fun thePageHoldsTheFansOwnTheUsualThreeToDiscoverAndTheTree() {
+        show(RadioState("", emptyList(), null, failed = false, enabled = true,
+            page = RadioPage(hits.take(1), listOf(index[1].hit(null) to 41), listOf(index[4].hit(null)), Kinds.GROUPS.map { it to Kinds.rows(index, mine, it) })))
+        compose.onNodeWithText("Your radios").performClick()
+        compose.onNodeWithText("41 plays").assertIsDisplayed()
         compose.onNodeWithContentDescription("Play Groove house").assertHeightIsAtLeast(48.dp).performClick()
-        compose.onNode(hasSetTextAction()).performTextInput("detr")
-        assertEquals(listOf("open 3", "open 2", "play 3", "play 2", "type detr"), events)
+        compose.onNodeWithContentDescription("Show others").assertHeightIsAtLeast(48.dp).performClick()
+        compose.onNodeWithText("Dusty house").performClick()
+        compose.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasText("Discover something new"))).performScrollToNode(hasContentDescription("All 5 in Dance"))
+        compose.onNodeWithContentDescription("All 5 in Dance").performClick()
+        compose.onNodeWithText("House").performClick()
+        assertEquals(listOf("yours", "play 2", "others", "open 5", "Dance", "House"), events)
+    }
+
+    @Test fun aSearchTakesThePagesPlaceAndSaysWhichAreYours() {
+        show(RadioState("hou", hits, null, failed = false, enabled = true, page = RadioPage(hits.take(1))))
+        assertEquals(0, compose.onAllNodesWithText("1 from your collection").fetchSemanticsNodes().size)
+        compose.onNode(hasContentDescription("Detroit deep, Machine grooves, your radio, 40 of your albums") and hasClickAction()).assertHeightIsAtLeast(48.dp).performClick()
+        compose.onNodeWithText("Groove house").performClick()
+        compose.onNodeWithContentDescription("Play Groove house").performClick()
+        compose.onNode(hasSetTextAction()).performTextReplacement("detr")
+        assertEquals(listOf("open 3", "open 2", "play 2", "type detr"), events)
     }
 
     @Test fun eachStateSaysItsLine() {
-        val events = ArrayList<String>()
-        show(RadioState("", emptyList(), Scenes.LOADING, failed = true, enabled = false), events)
-        // The audit, 2026-12-14: a failed ask is said once; "Finding scenes…" is not drawn under it.
+        show(RadioState("", emptyList(), Scenes.LOADING, failed = true, enabled = false))
+        // The audit, 2026-12-14: a failed ask is said once; "Finding radios…" is not drawn under it.
         compose.onNodeWithText(Scenes.AWAY).assertIsDisplayed()
         assertEquals(0, compose.onAllNodesWithText(Scenes.LOADING).fetchSemanticsNodes().size)
-        compose.onNodeWithContentDescription("Search scenes").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Find a radio").assertIsNotEnabled()
         compose.onNodeWithText("Retry").performClick()
         assertEquals(listOf("retry"), events)
     }
 
     @Test fun nothingMatchingOffersToClearTheSearch() {
-        val events = ArrayList<String>()
-        show(RadioState("dub techn", emptyList(), null, failed = false, enabled = true, nothing = true), events)
-        compose.onNodeWithText("No scene matches “dub techn”").assertIsDisplayed()
+        show(RadioState("dub techn", emptyList(), null, failed = false, enabled = true, nothing = true))
+        compose.onNodeWithText("No radio matches “dub techn”").assertIsDisplayed()
         compose.onNodeWithText("Clear the search").performClick()
         assertEquals(listOf("type "), events)
     }
 
-    @Test fun theSceneThatPlaysSaysPause() {
-        show(RadioState("", hits, null, failed = false, enabled = true, playing = 2, sounding = true), ArrayList())
+    @Test fun theRadioThatPlaysSaysPause() {
+        show(RadioState("hou", hits, null, failed = false, enabled = true, air = OnAir(playing = 2)))
         compose.onNodeWithContentDescription("Pause Groove house").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Play Detroit techno").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Play Detroit deep").assertIsDisplayed()
+    }
+
+    /** AC-6: a subgroup's count narrows the page; Back widens it, and leaves only from the whole. */
+    @Test fun aKindNarrowsToASubgroupAndBackWidensIt() {
+        lateinit var back: androidx.activity.OnBackPressedDispatcher
+        compose.setContent {
+            back = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
+            KindScreen(house, index, mine, OnAir(), press, onBack = { events += "back" }, onGroup = { events += "group" })
+        }
+        compose.onNodeWithText("40 of your albums").assertIsDisplayed()
+        assertEquals(0, compose.onAllNodesWithText("Fourth house").fetchSemanticsNodes().size)      // two a subgroup
+        compose.onNodeWithContentDescription("All 4 in Deep house").performClick()
+        compose.onNodeWithText("Fourth house").assertIsDisplayed()
+        assertEquals(0, compose.onAllNodesWithText("Dusty house").fetchSemanticsNodes().size)
+        compose.runOnIdle { back.onBackPressed() }
+        compose.onNodeWithText("Dusty house").assertIsDisplayed()
+        assertEquals(0, compose.onAllNodesWithText("Fourth house").fetchSemanticsNodes().size)
+        compose.onNodeWithText("Dance").performClick(); compose.onNodeWithContentDescription("Back").performClick()
+        assertEquals(listOf("group", "back"), events)
+    }
+
+    /** Opened from a radio, the page stands at its subgroup, and Back goes back to the radio. */
+    @Test fun aKindOpenedAtASubgroupIsLeftByBack() {
+        lateinit var back: androidx.activity.OnBackPressedDispatcher
+        compose.setContent {
+            back = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
+            KindScreen(house, index, mine, OnAir(), press, onBack = {}, onGroup = {}, first = "Deep house")
+        }
+        compose.onNodeWithText("Fourth house").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(false, back.hasEnabledCallbacks()) }
+        compose.onNodeWithText("All 5").performClick()
+        compose.onNodeWithText("Dusty house").assertIsDisplayed()
+    }
+
+    @Test fun aKindIsSearchedOnItsOwn() {
+        compose.setContent { KindScreen(house, index + SceneEntry(9, "Deep dub", "", emptyList(), 0, 1, Kinds.place("Techno & electro", "Dub techno")), mine, OnAir(), press, onBack = { events += "back" }, onGroup = {}) }
+        compose.onNodeWithContentDescription("Find in House").performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("deep")
+        compose.onNodeWithText("Detroit deep").assertIsDisplayed()
+        assertEquals(0, compose.onAllNodesWithText("Deep dub").fetchSemanticsNodes().size)
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Lo-fi & leftfield").assertIsDisplayed()
+        assertEquals(emptyList<String>(), events)
+    }
+
+    @Test fun anOpenRadioPlaysAndLeadsBackToItsKind() {
+        compose.setContent { RadioHead(hits[0], OnAir(), androidx.compose.ui.Modifier, { events += "kind" }) { events += "play" } }
+        compose.onNodeWithText("House · Deep house").performClick()
+        compose.onNodeWithText("Play this radio").assertHeightIsAtLeast(48.dp).performClick()
+        assertEquals(listOf("kind", "play"), events)
     }
 }

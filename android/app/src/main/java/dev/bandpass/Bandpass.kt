@@ -25,6 +25,8 @@ object Bandpass {
     @Volatile private var taste: dev.bandpass.feed.TasteScores? = null
     @Volatile private var sceneCuts: dev.bandpass.feed.TasteScores? = null
     @Volatile private var fanPicks: dev.bandpass.data.FanPicks? = null
+    @Volatile private var sceneNames: dev.bandpass.data.KeptAnswer? = null
+    @Volatile private var sceneMine: dev.bandpass.data.KeptAnswer? = null
 
     fun db(context: Context) = Db.get(context)
     fun settings(context: Context) = Settings(context.applicationContext)
@@ -44,6 +46,10 @@ object Bandpass {
     fun fanPicks(context: Context): dev.bandpass.data.FanPicks = fanPicks ?: synchronized(this) {
         fanPicks ?: dev.bandpass.data.FanPicks(java.io.File(context.applicationContext.filesDir, "fans.json")).also { fanPicks = it }
     }
+
+    /** 034: Radio's names and the fan's own radios as the server last sent them. */
+    fun sceneNames(context: Context) = sceneNames ?: synchronized(this) { sceneNames ?: dev.bandpass.data.KeptAnswer(java.io.File(context.applicationContext.filesDir, "scene-names.txt")).also { sceneNames = it } }
+    fun sceneMine(context: Context) = sceneMine ?: synchronized(this) { sceneMine ?: dev.bandpass.data.KeptAnswer(java.io.File(context.applicationContext.filesDir, "scene-mine.txt")).also { sceneMine = it } }
 
     fun hearts(context: Context): Hearts = hearts ?: synchronized(this) {
         hearts ?: Hearts(db(context)) { call -> dev.bandpass.session.Who.fanId(call) }.also { hearts = it }

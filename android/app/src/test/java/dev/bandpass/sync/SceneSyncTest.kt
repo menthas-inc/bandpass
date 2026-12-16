@@ -37,6 +37,14 @@ class SceneSyncTest {
             assertNull(bad.take(40), Wire.sceneNames(bad))
     }
 
+    /** Spec 034: where the server's sort puts a radio; a server before the sort, or a kind this app does not know, is Experimental. */
+    @Test fun aRadioKeepsItsPlaceInTheTree() {
+        fun one(more: String) = Wire.sceneNames("""{"built_at":1,"scenes":[{"id":10,"name":"N","sentence":"","aliases":[],"tier":0,"size":1$more}]}""")!!.scenes.single()
+        val e = one(""","kind":"House","sub":"Deep house","mixed":true""")
+        assertEquals(listOf("House", "Deep house", true), listOf(e.place.kind.name, e.place.sub, e.mixed))
+        for (other in listOf("", ""","kind":"Polka","sub":"X"""", ""","kind":7,"sub":[],"mixed":"true"""")) one(other).let { assertEquals(other, listOf("Experimental", "Leftfield", false), listOf(it.place.kind.name, it.place.sub, it.mixed)) }
+    }
+
     @Test fun theFansOwnScenesAreTheNightsVersionTwoFile() {
         assertEquals(listOf(MyScene(3, "Detroit techno", 40), MyScene(0, "Everything", 2)),
             Wire.sceneMine("""{"v":2,"built_at":1,"nodes":[{"id":3,"name":"Detroit techno","sentence":"","level":2,"count":40},{"id":0,"name":"Everything","sentence":"","level":0,"count":2},{"id":-1,"name":"x","count":1},{"id":5,"name":"","count":1}]}"""))
@@ -83,7 +91,7 @@ class SceneSyncTest {
     @Test fun theIndexIsAskedWithTheKeptTagAndNothingTypedIsSent() = runTest {
         var mode = Triple(200, names, "\"1796000000\"" as String?)
         val (server, seen) = serve { mode }
-        assertEquals(Answer.Ok(Tagged.Fresh("\"1796000000\"", index)), server.sceneNames(token, ""))
+        assertEquals(Answer.Ok(Tagged.Fresh("\"1796000000\"", index, names)), server.sceneNames(token, ""))
         assertEquals("GET", seen[0].method); assertEquals("/scenes/names", seen[0].path); assertEquals("Bearer $token", seen[0].auth); assertNull(seen[0].tag)
         mode = Triple(304, "", null)
         assertEquals(Answer.Ok(Tagged.Same), server.sceneNames(token, "\"1796000000\"")); assertEquals("\"1796000000\"", seen[1].tag)
@@ -92,9 +100,9 @@ class SceneSyncTest {
         }
         mode = Triple(200, "nonsense", null); assertEquals(Answer.Unreachable, server.sceneNames(token, ""))
         // A tag that could not be sent back in a header is kept as none (the security review: it would throw on the next ask).
-        mode = Triple(200, names, "\"bad tag\u00e9\""); assertEquals(Answer.Ok(Tagged.Fresh("", index)), server.sceneNames(token, ""))
+        mode = Triple(200, names, "\"bad tag\u00e9\""); assertEquals(Answer.Ok(Tagged.Fresh("", index, names)), server.sceneNames(token, ""))
         mode = Triple(200, """{"v":2,"built_at":1,"nodes":[{"id":3,"name":"Detroit techno","count":40}]}""", null)
-        assertEquals(Answer.Ok(Tagged.Fresh("", listOf(MyScene(3, "Detroit techno", 40)))), server.sceneMine(token, "")); assertEquals("/scenes", seen.last().path)
+        assertEquals(Answer.Ok(Tagged.Fresh("", listOf(MyScene(3, "Detroit techno", 40)), mode.second)), server.sceneMine(token, "")); assertEquals("/scenes", seen.last().path)
         mode = Triple(304, "", null); assertEquals(Answer.Ok(Tagged.Same), server.sceneMine(token, "\"7-1\"")); assertEquals("\"7-1\"", seen.last().tag)
         mode = Triple(404, """{"error":"no list yet"}""", null); assertEquals(Answer.Ok(Tagged.None), server.sceneMine(token, ""))
         mode = Triple(200, """{"built_at":1,"id":2,"name":"Leaf","dropped":0,"albums":[{"key":"a1","title":"First","band":7,"track":9}]}""", null)

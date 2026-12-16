@@ -98,6 +98,8 @@ fun RecList(
     onShare: (RecRow) -> Unit = {},
     /** One of [RecsState.choices] pressed, by its place. */
     onChoose: (Int) -> Unit = {},
+    /** Spec 034: what stands in the heading's place, for a list with more to say than its name; it puts the modifier it is handed on its name. */
+    head: (@Composable (Modifier) -> Unit)? = null,
 ) {
     var sheet by rememberSaveable { mutableStateOf(false) }
     val list = rememberListPosition("recs:${s.key}", ready = s.view.rows.isNotEmpty())
@@ -118,7 +120,8 @@ fun RecList(
                     IconAction(R.drawable.ic_filters, "Filters", { sheet = true }, size = 20.dp)
                 }
             }
-            Text(s.heading, style = t("screenTitle"), modifier = pad.semantics { heading() }.then(if (s.announce) Modifier.focusRequester(focus).focusable() else Modifier))
+            val arrive = if (s.announce) Modifier.focusRequester(focus).focusable() else Modifier
+            if (head != null) head(arrive) else Text(s.heading, style = t("screenTitle"), modifier = pad.semantics { heading() }.then(arrive))
             // Over a list: its note, and Retry beside it when the list is a kept one and asking again can help (020 AC-26).
             if (s.standing.list) s.standing.note?.let { note ->
                 Row(pad.padding(top = 4.dp).then(live), verticalAlignment = Alignment.CenterVertically) {

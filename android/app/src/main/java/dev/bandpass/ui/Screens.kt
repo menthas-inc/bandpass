@@ -268,7 +268,7 @@ private fun ListTile(name: String, spoken: String, lines: List<String>, covers: 
 @Composable
 private fun RadioTile(modifier: Modifier, live: Boolean, onClick: () -> Unit) {
     // Spec 032 AC-1: connected, it opens Radio; not connected, it says so and has nothing to press.
-    val line = if (live) "play a scene" else "not connected"
+    val line = if (live) "play a radio" else "not connected"
     val tint = if (live) Tide.accent else Tide.textDisabled
     val ink = if (live) Tide.accent else Tide.mapLines[2]
     Column(modifier.fillMaxHeight().clip(rad("row")).background(Tide.surface1)

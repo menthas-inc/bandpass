@@ -336,7 +336,9 @@ object Wire {
             val x = e as? JsonObject ?: return@mapNotNull null
             val aliases = (x["aliases"] as? JsonArray)?.map { said(it) ?: return@mapNotNull null } ?: return@mapNotNull null
             SceneEntry(number(x["id"])?.takeIf { it > 0 } ?: return@mapNotNull null, said(x["name"])?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null,
-                said(x["sentence"]) ?: return@mapNotNull null, aliases, whole(x["tier"])?.takeIf { it <= 1 }?.toInt() ?: return@mapNotNull null, whole(x["size"]) ?: return@mapNotNull null)
+                said(x["sentence"]) ?: return@mapNotNull null, aliases, whole(x["tier"])?.takeIf { it <= 1 }?.toInt() ?: return@mapNotNull null, whole(x["size"]) ?: return@mapNotNull null,
+                // Spec 034: none from a server before the sort, and none on a scene it has not sorted.
+                dev.bandpass.feed.Kinds.place(said(x["kind"]).orEmpty(), said(x["sub"]).orEmpty()), bool(x["mixed"]) == true)
         }.distinctBy { it.id })
     }.getOrNull()
 
@@ -393,7 +395,8 @@ data class FanPick(val fanId: Long, val username: String, val name: String, val 
 /** What the server said about the list: a new one with its tag, the one the phone holds, or none for this fan. */
 /** Spec 032: a read asked with the kept copy's tag. */
 sealed interface Tagged<out T> {
-    data class Fresh<T>(val tag: String, val value: T) : Tagged<T>
+    /** [raw]: the answer as it came, for a copy on the phone (spec 034). */
+    data class Fresh<T>(val tag: String, val value: T, val raw: String = "") : Tagged<T>
     data object Same : Tagged<Nothing>
     data object None : Tagged<Nothing>
 }
@@ -563,7 +566,8 @@ class HttpServer(private val base: String) : Server {
                     404 -> Answer.Ok(Tagged.None)
                     200 -> {
                         val bytes = c.inputStream.use { it.readNBytes(max + 1) }
-                        (if (bytes.size <= max) read(String(bytes)) else null)?.let { Answer.Ok(Tagged.Fresh(tag(c.getHeaderField("ETag")), it)) } ?: Answer.Unreachable
+                        val raw = if (bytes.size <= max) String(bytes) else null
+                        raw?.let(read)?.let { Answer.Ok(Tagged.Fresh(tag(c.getHeaderField("ETag")), it, raw)) } ?: Answer.Unreachable
                     }
                     else -> Answer.Unreachable
                 }

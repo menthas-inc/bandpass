@@ -49,12 +49,16 @@ class RadioShotsTest {
 
     private fun names(): JsonObject = Json.parseToJsonElement(File(sets, "atlas-ee592b54f0f0.names.json").readText()).jsonObject
     private fun review(): JsonObject = Json.parseToJsonElement(File(sets, "both-b50-1000-linkage-c20-s100-share30.json").readText()).jsonObject
+    /** The server's own sort, as GET /scenes/names sends it: id to kind, subgroup. */
+    private val sorted by lazy { Json.parseToJsonElement(File(System.getProperty("user.dir"), "../../server/scene-kinds.json").readText()).jsonObject
+        .flatMap { (k, of) -> of.jsonObject.keys.map { it.toLong() to dev.bandpass.feed.Kinds.place(k.substringBefore('/'), k.substringAfter('/')) } }.toMap() }
     private fun index() = names().mapNotNull { (id, v) ->
         val o = v.jsonObject; val name = o["name"]?.jsonPrimitive?.content ?: return@mapNotNull null
         val flags = o["flags"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty()
         if ("not-a-scene" in flags) return@mapNotNull null
         SceneEntry(id.toLong(), name, o["sentence"]?.jsonPrimitive?.content.orEmpty(), o["aliases"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty(),
-            if ("blob" in flags || "catchall" in flags) 1 else 0, o["albums"]?.jsonPrimitive?.int?.toLong() ?: 0)
+            if ("blob" in flags || "catchall" in flags) 1 else 0, o["albums"]?.jsonPrimitive?.int?.toLong() ?: 0,
+            sorted[id.toLong()] ?: dev.bandpass.feed.Kinds.place("", ""), mixed = "catchall" in flags)
     }
     private fun mine(index: List<SceneEntry>): List<MyScene> {
         val byId = index.associateBy { it.id }
@@ -86,21 +90,41 @@ class RadioShotsTest {
             forYou = ForYouCard(null, "41 unheard", listOf(null, null, null), true), fans = FansCard("12 to go"), radio = true), onFeed = {}, onPlayFeed = {}, onAdmin = {}) }
     }
 
-    @Test fun radioYourScenes() { ready()
+    private val press = RadioPress({}, {})
+    private fun page(idx: List<SceneEntry>, mine: List<MyScene>): RadioPage {
+        val plays = mine.take(5).mapIndexed { i, m -> dev.bandpass.data.ScenePlay(m.id, 41 - i * 8, 1) }
+        val new = dev.bandpass.feed.Kinds.discover(idx, mine, emptySet(), kotlin.random.Random(4))
+        return RadioPage(Scenes.search(idx, mine, ""), Scenes.usual(idx, mine, plays), new.map { id -> idx.first { it.id == id }.hit(null) }, dev.bandpass.feed.Kinds.GROUPS.map { it to dev.bandpass.feed.Kinds.rows(idx, mine, it) })
+    }
+    /** Covers are drawn off the main thread: wait for them before the picture. */
+    private fun settle() { repeat(40) { Thread.sleep(50); compose.waitForIdle() } }
+    private fun shootCovers(name: String, content: @Composable () -> Unit) { shown.value = content
+        if (!set) { set = true; compose.setContent { TideTheme { Box(Modifier.fillMaxSize().background(Tide.baseMid)) { shown.value?.invoke() } } } }
+        settle(); shoot(name, content) }
+
+    /** 034: the whole landing in one tall picture, then each page of the tree. */
+    @Test @Config(qualifiers = "w411dp-h1650dp-xxhdpi") fun radioPage() { ready()
+        val idx = index(); val mine = mine(idx); val p = page(idx, mine)
+        shootCovers("2-radio") { RadioScreen(RadioState("", emptyList(), null, failed = false, enabled = true, air = OnAir(playing = mine[0].id), page = p), press, {}, {}, {}) }
+    }
+    @Test @Config(qualifiers = "w411dp-h1180dp-xxhdpi") fun radioTree() { ready()
         val idx = index(); val mine = mine(idx)
-        shoot("2-radio-your-scenes") { RadioScreen(RadioState("", Scenes.search(idx, mine, ""), null, failed = false, enabled = true, playing = mine[1].id, sounding = true), {}, {}, {}, {}, {}) }
+        shootCovers("2-your-radios") { YourRadiosScreen(Scenes.search(idx, mine, ""), OnAir(playing = mine[1].id), press) {} }
+        val house = dev.bandpass.feed.Kinds.ALL.first()
+        shootCovers("2-house") { KindScreen(house, idx, mine, OnAir(), press, {}, {}) }
+        shootCovers("2-dance") { GroupScreen("Dance", idx, mine, OnAir(), press, {}, {}) }
     }
 
     @Test fun radioSearch() { ready()
         val idx = index(); val mine = mine(idx)
         for ((file, q) in listOf("3-radio-detroit-house-groove" to "detroit house groove", "4-radio-groo-detr-hou" to "groo detr hou", "5-radio-dub-techno" to "dub techno"))
-            shoot(file) { RadioScreen(RadioState(q, Scenes.search(idx, mine, q), Scenes.line(true, mine, q, 1), failed = false, enabled = true), {}, {}, {}, {}, {}) }
+            shootCovers(file) { RadioScreen(RadioState(q, Scenes.search(idx, mine, q), Scenes.line(true, mine, q, 1), failed = false, enabled = true), press, {}, {}, {}) }
     }
 
     @Test fun radioStates() { ready()
-        shoot("6-radio-no-atlas-yet") { RadioScreen(RadioState("", emptyList(), Scenes.line(false, null, "", 0), failed = false, enabled = false), {}, {}, {}, {}, {}) }
+        shoot("6-radio-no-atlas-yet") { RadioScreen(RadioState("", emptyList(), Scenes.line(false, null, "", 0), failed = false, enabled = false), press, {}, {}, {}) }
         val idx = index(); val mine = mine(idx)
-        shoot("7-radio-nothing-matches") { RadioScreen(RadioState("zydeco polka", Scenes.search(idx, mine, "zydeco polka"), null, failed = false, enabled = true, nothing = true), {}, {}, {}, {}, {}) }
+        shoot("7-radio-nothing-matches") { RadioScreen(RadioState("zydeco polka", Scenes.search(idx, mine, "zydeco polka"), null, failed = false, enabled = true, nothing = true), press, {}, {}, {}) }
     }
 
     @Test fun sceneList() { ready()
@@ -110,8 +134,8 @@ class RadioShotsTest {
             RecRow(i + 1, o["key"]!!.jsonPrimitive.content.drop(1).toLong(), 1, o["title"]!!.jsonPrimitive.content, o["artist"]!!.jsonPrimitive.content,
                 o["art"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0, o["lead"]?.jsonPrimitive?.content?.toLongOrNull() ?: 1, "", false) }
         val view = RecView(rows.map { RecEntry(it, false) }, rows.size, rows.size, RecCounts(rows.size, 0, 0))
-        shoot("8-scene-list") { RecList(RecsState(e.name, RecStanding(e.sentence, list = true), view, RecSelection(), key = "scene/$id"), heart = {}, playing = null, starting = null,
-            onBack = {}, onRetry = {}, onSelect = {}, onOpen = {}, onPlay = {}, onQueue = {}, onMarkHeard = {}, onHide = null) }
+        shootCovers("8-scene-list") { RecList(RecsState(e.name, RecStanding(null, list = true), view, RecSelection(), key = "scene/$id"), heart = {}, playing = null, starting = null,
+            onBack = {}, onRetry = {}, onSelect = {}, onOpen = {}, onPlay = {}, onQueue = {}, onMarkHeard = {}, onHide = null, head = { RadioHead(e.hit(MyScene(id, e.name, 27)), OnAir(), it, {}, {}) }) }
     }
 
     @Test fun sceneOrderSheet() { ready()

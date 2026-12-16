@@ -180,6 +180,10 @@ data class Negative(val kind: String, val id: String, val mine: Boolean, val see
 @Entity(tableName = "like_link")
 data class LikeLink(@PrimaryKey val id: String, val seeds: String, val kind: String, val bandId: Long, val title: String, val artist: String, val at: Long)
 
+/** Spec 034 AC-1: how often a radio was started on this phone, and when last. It stays on the phone. */
+@Entity(tableName = "scene_play")
+data class ScenePlay(@PrimaryKey val sceneId: Long, val plays: Int, val lastAt: Long)
+
 @Entity(tableName = "pacing")
 data class PacingRow(@PrimaryKey val id: Int = 0, val hourKey: Long, val hourCount: Int, val dayKey: Long, val dayCount: Int, val pausedUntil: Long,
     @ColumnInfo(defaultValue = "0") val limited: Boolean = false)
@@ -367,6 +371,12 @@ interface LikeLinkDao {
 }
 
 @Dao
+interface ScenePlayDao {
+    @Query("SELECT * FROM scene_play ORDER BY plays DESC, lastAt DESC") fun all(): Flow<List<ScenePlay>>
+    @Query("INSERT INTO scene_play (sceneId, plays, lastAt) VALUES (:id, 1, :at) ON CONFLICT (sceneId) DO UPDATE SET plays = plays + 1, lastAt = :at") suspend fun count(id: Long, at: Long)
+}
+
+@Dao
 interface PacingDao {
     @Query("SELECT * FROM pacing WHERE id = 0") suspend fun get(): PacingRow?
     @Query("SELECT * FROM pacing WHERE id = 0") fun flow(): Flow<PacingRow?>
@@ -388,11 +398,11 @@ class ReadListsAgain : androidx.room.migration.AutoMigrationSpec {
     entities = [
         FeedItem::class, FeedStory::class, FeedRun::class, ReleaseRow::class, BuyersRow::class, Heard::class, Plays::class, QueueRow::class, Mine::class, PacingRow::class,
         Fan::class, CollectionRow::class, CollectionRead::class, FollowedBandRow::class, BandRow::class,
-        Playlist::class, PlaylistTrack::class, Listen::class, RecRow::class, Negative::class, QueuedAction::class, LikeLink::class,
+        Playlist::class, PlaylistTrack::class, Listen::class, RecRow::class, Negative::class, QueuedAction::class, LikeLink::class, ScenePlay::class,
     ],
     version = Db.VERSION,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4, spec = ReadListsAgain::class), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9), AutoMigration(from = 9, to = 10, spec = ReadAllListsAgain::class), AutoMigration(from = 10, to = 11), AutoMigration(from = 11, to = 12)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4, spec = ReadListsAgain::class), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9), AutoMigration(from = 9, to = 10, spec = ReadAllListsAgain::class), AutoMigration(from = 10, to = 11), AutoMigration(from = 11, to = 12), AutoMigration(from = 12, to = 13)],
 )
 abstract class Db : RoomDatabase() {
     abstract fun feed(): FeedDao
@@ -406,9 +416,10 @@ abstract class Db : RoomDatabase() {
     abstract fun recs(): RecDao
     abstract fun negatives(): NegativeDao
     abstract fun likes(): LikeLinkDao
+    abstract fun scenePlays(): ScenePlayDao
 
     companion object {
-        const val VERSION = 12
+        const val VERSION = 13
         @Volatile private var instance: Db? = null
         fun get(context: Context): Db = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, Db::class.java, "bandpass.db").build().also { instance = it }

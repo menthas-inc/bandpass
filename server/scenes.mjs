@@ -4,11 +4,14 @@
 // `radio(node, rank, album, buyers)`. Title/artist/art/track for a radio list are not in the atlas: they are read live from
 // <data>/like/index.db's own `ent` table, through a second small read-only handle opened here (not a change to like.mjs),
 // reopened on its own inode swap the same way server/taste.mjs's `Night` reopens on the vectors file's.
+import crypto from "node:crypto";
 import fs from "node:fs";
 import zlib from "node:zlib";
 import { DatabaseSync } from "node:sqlite";
 import { Refused } from "./wire.mjs";
 
+// Spec 034: "kind/subgroup" -> { scene id: the name it was sorted under }, read by hand (design/android/radio/README.md).
+const KINDS = JSON.parse(fs.readFileSync(new URL("./scene-kinds.json", import.meta.url)));
 const SLICE = 250;           // keys read between two looks at the deadline and the socket
 
 const turn = () => new Promise((resolve) => setImmediate(resolve));
@@ -57,7 +60,7 @@ class AtlasNight {
       this.index = [];
       for (const [id, nm] of names) {
         if (nm.flags.includes("not-a-scene")) continue;
-        this.index.push({ id, name: nm.name, sentence: nm.sentence, aliases: nm.aliases, tier: nm.flags.includes("blob") || nm.flags.includes("catchall") ? 1 : 0, size: node.get(id)?.size ?? 0 });
+        this.index.push({ id, name: nm.name, sentence: nm.sentence, aliases: nm.aliases, tier: nm.flags.includes("blob") || nm.flags.includes("catchall") ? 1 : 0, size: node.get(id)?.size ?? 0, mixed: nm.flags.includes("catchall") });
       }
     } catch (e) { this.db.close(); throw e; }
   }
@@ -102,7 +105,11 @@ class Ents {
 }
 
 export class Atlas {
-  constructor(file, likeFile) { this.file = file; this.night = null; this.bad = null; this.ents = new Ents(likeFile); }
+  constructor(file, likeFile, kinds = KINDS) {
+    this.file = file; this.night = null; this.bad = null; this.ents = new Ents(likeFile);
+    this.kindsTag = crypto.createHash("sha256").update(JSON.stringify(kinds)).digest("hex").slice(0, 8);
+    this.kindOf = new Map(Object.entries(kinds).flatMap(([k, of]) => { const [kind, sub] = k.split("/"); return Object.entries(of).map(([id, name]) => [Number(id), { kind, sub, name }]); }));
+  }
   /** The file as it is now: opened again when a night has replaced it. An ask under way keeps the one it began with. */
   open() {
     let ino; try { ino = fs.statSync(this.file).ino; } catch { throw new Refused(404, "none"); }
@@ -140,12 +147,14 @@ export class Atlas {
   }
 
   /** Spec 032: the search index whole, for a client that searches on its own (nothing typed leaves it), made once a file:
-   *  its body, gzipped body, count, and a tag naming the file itself (its inode), so a night written again is never a 304. */
+   *  its body, gzipped body, count, and a tag naming the file itself (its inode) and the sort, so a night written again is never a 304.
+   *  Spec 034: `kind` and `sub` where the scene is sorted under the name it has now (a rebuilt atlas gives an old id to another scene), `mixed` on a catch-all. */
   names() {
     const n = this.open();
     if (!n.namesOut) {
-      const body = Buffer.from(JSON.stringify({ built_at: n.builtAt, scenes: n.index.map((e) => ({ id: e.id, name: e.name, sentence: e.sentence, aliases: e.aliases, tier: e.tier, size: e.size })) }));
-      n.namesOut = { body, gz: zlib.gzipSync(body), count: n.index.length, etag: `"${n.builtAt}-${n.ino}"` };
+      const sorted = (e) => { const k = this.kindOf.get(e.id); return k?.name === e.name ? { kind: k.kind, sub: k.sub } : {}; };
+      const body = Buffer.from(JSON.stringify({ built_at: n.builtAt, scenes: n.index.map((e) => ({ id: e.id, name: e.name, sentence: e.sentence, aliases: e.aliases, tier: e.tier, size: e.size, ...sorted(e), ...(e.mixed ? { mixed: true } : {}) })) }));
+      n.namesOut = { body, gz: zlib.gzipSync(body), count: n.index.length, etag: `"${n.builtAt}-${n.ino}-${this.kindsTag}"` };
     }
     return n.namesOut;
   }
