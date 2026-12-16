@@ -30,6 +30,10 @@ The development loop, reloading rules and fixtures are in [local-dev.md](local-d
 
 `android/` plays For you, Like this and playlists on the phone, and shares the heard record with the browser through the server. Bandcamp's session stays in the app's own web view. Build it with Android Studio's JDK and your own keystore (`keystore.properties`, git-ignored); the server it talks to is set at build time as `bandpass.server` in `android/local.properties`. The commands are in [android/README.md](../android/README.md).
 
+## The iPhone app
+
+`ios/` is the same app for the iPhone, in SwiftUI, and has run in the Simulator only so far. Open `ios/Bandpass.xcodeproj` in Xcode 26 or newer. The server it talks to is `SYNC_HOST` in `ios/Config/Local.xcconfig` (git-ignored; the host without `https://`), beside `DEVELOPMENT_TEAM` for a real phone. The package's tests run with `swift test` in `ios/BandpassKit`.
+
 ## The server
 
 `server/` is one Node 22 process with no dependencies (`node:http`, `node:sqlite`). It keeps each fan's heard record, playlists, plays and Not for me, receives the crawl's answers, and serves the lists the night jobs build. It never calls Bandcamp.
@@ -73,7 +77,7 @@ A token is printed once and stored only as a hash. Run these in a shell on the c
 ### Point the apps at it
 
 - **Extension:** create `.env.local` at the repo root (git-ignored) with `WXT_BANDPASS_SERVER=https://your-server`, restart `pnpm dev`, and reload the extension. In its options page, paste the fan's token under Sync. Only the development build ever names a server.
-- **Android:** build with `bandpass.server` set (above), then paste the same token in the app.
+- **Android and iPhone:** build with the server set (above), then paste the same token in the app. Without a token the phones still have Radio.
 
 ## The ML pipeline
 
