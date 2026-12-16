@@ -13,4 +13,4 @@ Test first each (QUAL-3).
 - [ ] **T9** Still to see on the phone: S4 in airplane mode, a large font size, TalkBack, and one cover's drawing time
 - [x] **T10** Doesn't belong, with a reason (AC-7): the server's table, route and read (`server/state.test.mjs`, `main.test.mjs`, `admin.test.mjs`), v13 to v14 (`SchemaTest`), sent until taken (`PlaylistSyncTest`), the menu row (`PlayerScreenTest`)
 - [x] **T11** The wave on every level over the playing radio (AC-8: `RadioScreenTest`, `ScreensTest`)
-- [ ] **T12** The server deployed, then the app on the Pixel, and both seen there
+- [x] **T12** The server deployed 2026-12-15 21:49 EST from b79c3951, then the app on the Pixel, and both seen there (`docs/usability/034-radio-browse.md`, Runs)

@@ -52,3 +52,9 @@ Found and fixed:
 - A section's name did nothing; only the count and arrow beside it pressed. The whole row presses now.
 - Opened from a radio's path, a kind was narrowed to a chip that stood past the edge of the screen. The chip that is on
   is brought on screen.
+
+**2026-12-15, later, Pixel 9, over adb.** S5 and S6 pass, no crash, and the kept data came through the database upgrade.
+UK jazz new wave played: the wave was on Home's Radio, Listening, Jazz & soul, and UK & new jazz's chip and section; the
+bars changed height between frames while it played and held still paused. One report was sent with the reason "test,
+ignore" (it stays on the server: skip it when the atlas is built), and the phone said it was synced after. Not read back
+on the server.
