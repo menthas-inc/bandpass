@@ -15,6 +15,8 @@ public struct BandScreen: View {
     let onOpen: (BandRelease) -> Void, onPlay: (BandRelease) -> Void, onArtist: (RosterBand) -> Void, onReleaseArtist: (BandRelease) -> Void
     /// Spec 020 AC-22: Like this for the artist or label, beside Play all, and for a release on its long press; nil with no token.
     let onLike: (() -> Void)?, onLikeRelease: ((BandRelease) -> Void)?
+    /// Share, on a label row's long press.
+    let onShare: ((BandRelease) -> Void)?
     let onTasteRetry: () -> Void
     /// A label's roster with their photos, by band id: the designs draw them, the page held does not carry them, so a name alone is what is drawn without.
     let rosterArt: [Int64: Int64]
@@ -23,11 +25,11 @@ public struct BandScreen: View {
     public init(s: BandState, playing: String?, starting: String?, onPlayAll: @escaping () -> Void, onSelect: @escaping (@escaping (ListSelection) -> ListSelection) -> Void,
                 onStop: @escaping () -> Void, onReadNext: @escaping () -> Void, onRetry: @escaping () -> Void,
                 onOpen: @escaping (BandRelease) -> Void, onPlay: @escaping (BandRelease) -> Void, onArtist: @escaping (RosterBand) -> Void,
-                onReleaseArtist: @escaping (BandRelease) -> Void = { _ in }, onLike: (() -> Void)? = nil, onLikeRelease: ((BandRelease) -> Void)? = nil,
+                onReleaseArtist: @escaping (BandRelease) -> Void = { _ in }, onLike: (() -> Void)? = nil, onLikeRelease: ((BandRelease) -> Void)? = nil, onShare: ((BandRelease) -> Void)? = nil,
                 onTasteRetry: @escaping () -> Void = {}, rosterArt: [Int64: Int64] = [:]) {
         self.s = s; self.playing = playing; self.starting = starting; self.onPlayAll = onPlayAll; self.onSelect = onSelect; self.onStop = onStop; self.onReadNext = onReadNext
         self.onRetry = onRetry; self.onOpen = onOpen; self.onPlay = onPlay; self.onArtist = onArtist; self.onReleaseArtist = onReleaseArtist; self.onLike = onLike
-        self.onLikeRelease = onLikeRelease; self.onTasteRetry = onTasteRetry; self.rosterArt = rosterArt
+        self.onLikeRelease = onLikeRelease; self.onShare = onShare; self.onTasteRetry = onTasteRetry; self.rosterArt = rosterArt
     }
 
     private var isLabel: Bool { s.band?.kind == .label }
@@ -94,7 +96,7 @@ public struct BandScreen: View {
                 let r = i.release
                 ReleaseRow(title: r.title, artist: r.artist, caption: [r.type == "a" ? "Album" : "Track", Lists.year(r.releasedAt)].compactMap { $0 }.joined(separator: " · "), artId: r.artId,
                            item: HeartItem(key: r.key, type: r.type, id: r.id, bandId: r.bandId), isPlaying: playing == i.key, isStarting: starting == i.key,
-                           onOpen: { onOpen(r) }, onPlay: { onPlay(r) }, onArtist: { onReleaseArtist(r) }, onLike: onLikeRelease.map { f in { f(r) } })
+                           onOpen: { onOpen(r) }, onPlay: { onPlay(r) }, onArtist: { onReleaseArtist(r) }, onLike: onLikeRelease.map { f in { f(r) } }, onShare: onShare.map { f in { f(r) } })
             }
         } else {
             LazyVGrid(columns: twoAcross, spacing: 0) {

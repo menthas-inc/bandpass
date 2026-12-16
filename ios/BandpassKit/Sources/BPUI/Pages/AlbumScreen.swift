@@ -101,7 +101,7 @@ public struct AlbumScreen: View {
         }
         .padding(.leading, pad).padding(.trailing, 8)
         .background(playing ? Tide.playingRow : tr.id == s.highlight ? Tide.accentTint : .clear)
-        .contextMenu { Button { onShareTrack(tr.id) } label: { Label { Text("Share") } icon: { TideIcon(.share, size: 20) } }.accessibilityLabel("Share \(tr.title), track") }
+        .contextMenu { Button { onShareTrack(tr.id) } label: { Label { Text("Share") } icon: { TideIcon.image(.share, size: 20) } }.accessibilityLabel("Share \(tr.title), track") }
         .id(tr.id)
     }
 }

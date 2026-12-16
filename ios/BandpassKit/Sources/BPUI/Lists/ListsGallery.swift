@@ -210,7 +210,7 @@ private struct BandDemo: View {
         BandScreen(s: LG.bandState(label: label, status: status, releases: releases, sel: sel, nothing: nothing, slow: slow, more: more, scenes: scenes ? LG.scenes(log) : nil, ownedAll: ownedAll, start: withStart ? LG.start(.artist, chosen, note: PickNote.noneYet, log) { chosen = $0 } : nil), playing: "a301", starting: nil,
                    onPlayAll: { log.add("play all") }, onSelect: { f in sel = f(sel) }, onStop: { log.add("stop") }, onReadNext: { log.add("read next") }, onRetry: { log.add("retry") },
                    onOpen: { log.add("open \($0.title)") }, onPlay: { log.add("play \($0.title)") }, onArtist: { log.add("roster \($0.name)") }, onReleaseArtist: { log.add("artist \($0.artist)") },
-                   onLike: { log.add("like page") }, onLikeRelease: { log.add("like \($0.title)") }, rosterArt: label ? [11: 41, 12: 42, 13: 43, 14: 44] : [:])
+                   onLike: { log.add("like page") }, onLikeRelease: { log.add("like \($0.title)") }, onShare: { log.add("share \($0.title)") }, rosterArt: label ? [11: 41, 12: 42, 13: 43, 14: 44] : [:])
     }
 }
 

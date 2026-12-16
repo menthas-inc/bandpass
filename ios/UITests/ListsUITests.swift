@@ -352,6 +352,16 @@ nonisolated final class ListsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Play Salt Lamp Hours"].waitForExistence(timeout: 5))
     }
 
+    /// The label's rows hold Share, as Android's (BAND-12).
+    @MainActor func testLabelRowShares() {
+        let app = open("Label")
+        let row = app.buttons["Salt Lamp Hours"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.press(forDuration: 1.5)
+        XCTAssertTrue(app.buttons["More like this, Salt Lamp Hours"].firstMatch.exists)
+        tap(app, "Share Salt Lamp Hours"); said(app, "share Salt Lamp Hours")
+    }
+
     @MainActor func testLabelPageRoster() {
         let app = open("Label")
         // The roster's chip sits above the releases; a release's artist link has the same name.

@@ -61,6 +61,19 @@ nonisolated final class PagesUITests: XCTestCase {
         app.buttons["Add Harbour lights to a playlist"].firstMatch.tap(); expectProbe(app, "add 10")
     }
 
+    /// A long press's items have names for VoiceOver, and their icons do not hide them.
+    @MainActor func testLongPressMenusHaveNames() {
+        var app = open("Search")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Slow Signals'")).firstMatch.press(forDuration: 1.5)
+        XCTAssertTrue(app.buttons["More like this, Slow Signals"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Share Slow Signals"].firstMatch.exists)
+        app = open("Album")
+        let add = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Add ' AND label ENDSWITH ' to a playlist'")).element(boundBy: 1)
+        XCTAssertTrue(add.waitForExistence(timeout: 5)); let title = String(add.label.dropFirst(4).dropLast(14))
+        add.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).withOffset(CGVector(dx: -200, dy: 0)).press(forDuration: 1.5)
+        XCTAssertTrue(app.buttons["Share \(title), track"].firstMatch.waitForExistence(timeout: 5))
+    }
+
     @MainActor func testHistoryAndFans() {
         let h = open("History")
         XCTAssertTrue(h.staticTexts["History"].firstMatch.waitForExistence(timeout: 3))

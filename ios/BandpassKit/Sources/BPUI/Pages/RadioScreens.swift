@@ -104,7 +104,7 @@ public struct GroupScreen: View {
                             Button { press.open(h) } label: {
                                 VStack(alignment: .leading, spacing: 6) {
                                     HitCover(h: h, size: 108, corner: Tide.Radius.artRow)
-                                    Text(h.name).tide(.caption).foregroundStyle(on ? Tide.accent : Tide.text).lineLimit(2).multilineTextAlignment(.leading)
+                                    Text(h.name).tide(.caption).foregroundStyle(on ? Tide.accent : Tide.text).lineLimit(3).multilineTextAlignment(.leading)
                                 }
                                 .frame(width: 108, alignment: .topLeading).contentShape(Rectangle())
                             }
@@ -351,7 +351,7 @@ private struct RadioTile: View {
         Button { press.open(h) } label: {
             VStack(alignment: .leading, spacing: 0) {
                 SquareCover { side in HitCover(h: h, size: side, corner: Tide.Radius.artGrid).overlay(alignment: .topLeading) { if on { WaveOnCover().padding(10) } } }
-                Text(h.name).tide(.body).foregroundStyle(on ? Tide.accent : Tide.text).lineLimit(2).multilineTextAlignment(.leading).padding(.top, 8)
+                Text(h.name).tide(.body).foregroundStyle(on ? Tide.accent : Tide.text).lineLimit(3).multilineTextAlignment(.leading).padding(.top, 8)
                 Text(line).tide(.time).foregroundStyle(Tide.textMuted).padding(.top, 3)
             }
             .frame(maxWidth: .infinity, alignment: .topLeading).contentShape(Rectangle())

@@ -468,7 +468,7 @@ struct BandPage: View {
             onReleaseArtist: { if $0.bandId != id { app.go(.band($0.bandId)) } },
             // An artist or a label is asked by the releases this page shows, its twenty newest.
             onLike: app.likeThis.map { ask in { if let b = band { ask(.band(b)) } } }, onLikeRelease: app.likeThis.map { ask in { ask(.release(type: $0.type, id: $0.id, albumId: 0, title: $0.title, artist: $0.artist)) } },
-            onTasteRetry: { l.chooseTaste(keys) })
+            onShare: { app.share(TrackRef(bandId: $0.bandId, type: $0.type, tralbumId: $0.id, trackId: 0, title: $0.title, artist: $0.artist, lead: true)) }, onTasteRetry: { l.chooseTaste(keys) })
         .task { if band == nil { await load() } }
         .task(id: ask) { await l.rank(ask) }
         .task(id: keys) { await l.keysCame(keys) }

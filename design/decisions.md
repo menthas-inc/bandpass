@@ -13,6 +13,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-12-16 · iPhone: long-press menus have their icons and their names
+**Surface:** iPhone app (every long-press menu, a label's releases, Radio's names, the search field)
+**Was:** The menus in Search, an album, the mini player and the player drew no icon, and VoiceOver was given no name for any menu item with one. A label's release had no Share. A radio's name stopped at two lines. Search typed a capital first.
+**Is:** Each menu item has its icon and its name. A label's release has Share, as Android. A radio's name has a third line. Search types in lower case.
+**Why:** Found beside the Pixel. Share stays on the long press on the iPhone, where Android draws it beside the heart.
+**Design system impact:** A menu's icon is `TideIcon.image`, never the view.
+
 ### 2026-12-16 · iPhone: a player title stops at two lines
 **Surface:** iPhone app (the full player)
 **Was:** Three lines, which pushed the playlist buttons against the bottom of the screen.

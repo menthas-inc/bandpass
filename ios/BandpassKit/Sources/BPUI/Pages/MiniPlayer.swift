@@ -57,8 +57,8 @@ private struct MiniRow: View, Equatable {
             }
             .buttonStyle(.plain).accessibilityLabel("Open the player, \(ref.title) by \(ref.artist)")
             .contextMenu {
-                Button(action: onExpand) { Label { Text("Open the player") } icon: { TideIcon(.collapse, size: 20) } }
-                if let onShare { Button(action: onShare) { Label { Text("Share") } icon: { TideIcon(.share, size: 20) } }.accessibilityLabel("Share \(ref.title)") }
+                Button(action: onExpand) { Label { Text("Open the player") } icon: { TideIcon.image(.collapse, size: 20) } }
+                if let onShare { Button(action: onShare) { Label { Text("Share") } icon: { TideIcon.image(.share, size: 20) } }.accessibilityLabel("Share \(ref.title)") }
             }
             ItemHeart(HeartItem(key: "t\(ref.trackId)", type: "t", id: ref.trackId, bandId: ref.bandId), name: ref.title, size: 22)
             IconButton(.previous, label: "Previous", size: 22, action: onPrevious)

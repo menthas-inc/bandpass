@@ -51,7 +51,7 @@ public struct SearchScreen: View {
             }
         }
         .scrollDismissesKeyboard(.interactively)
-        .searchable(text: Binding(get: { s.text }, set: { onType($0) }), prompt: "Search Bandcamp")
+        .searchable(text: Binding(get: { s.text }, set: { onType($0) }), prompt: "Search Bandcamp").noCapitals()
         .searchFocused($focused).onAppear { focused = true }
         .pageChrome("Search").screenBackground()
     }
@@ -83,8 +83,8 @@ public struct SearchScreen: View {
     }
 
     @ViewBuilder private func menu(_ h: SearchHit) -> some View {
-        if let onLike { Button { onLike(h) } label: { Label { Text("More like this") } icon: { TideIcon(.moreLike, size: 20) } }.accessibilityLabel("More like this, \(h.name)") }
-        Button { onShare(h) } label: { Label { Text("Share") } icon: { TideIcon(.share, size: 20) } }.accessibilityLabel("Share \(h.name)")
+        if let onLike { Button { onLike(h) } label: { Label { Text("More like this") } icon: { TideIcon.image(.moreLike, size: 20) } }.accessibilityLabel("More like this, \(h.name)") }
+        Button { onShare(h) } label: { Label { Text("Share") } icon: { TideIcon.image(.share, size: 20) } }.accessibilityLabel("Share \(h.name)")
     }
 }
 

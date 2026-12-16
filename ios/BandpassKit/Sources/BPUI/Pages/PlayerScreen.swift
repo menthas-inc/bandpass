@@ -142,10 +142,10 @@ private struct PlayerTop: View, Equatable {
             // The seed is the album whenever the track has one; the menu says which.
             if let onLike {
                 let label = ref.type == "a" || ref.albumId > 0 ? "More like this album" : "More like this track"
-                Button(action: onLike) { Label { Text(label) } icon: { TideIcon(.moreLike, size: 20) } }.accessibilityLabel("\(label), \(ref.title)")
+                Button(action: onLike) { Label { Text(label) } icon: { TideIcon.image(.moreLike, size: 20) } }.accessibilityLabel("\(label), \(ref.title)")
             }
             if let onMisfit, ref.scene >= 0 {
-                Button(action: onMisfit) { Label { Text("Doesn't belong") } icon: { TideIcon(.close, size: 20) } }.accessibilityLabel("Doesn't belong in \(ref.sceneName), \(ref.title)")
+                Button(action: onMisfit) { Label { Text("Doesn't belong") } icon: { TideIcon.image(.close, size: 20) } }.accessibilityLabel("Doesn't belong in \(ref.sceneName), \(ref.title)")
             }
         } label: { TideIcon(.more, size: 24).foregroundStyle(Tide.text).frame(width: Tide.Size.minTouch, height: Tide.Size.minTouch).contentShape(Rectangle()) }
         .accessibilityLabel("More for \(ref.title)")

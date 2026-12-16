@@ -38,7 +38,7 @@ public struct TideIcon: View {
         if let hit = rendered[key] { return hit }
         let r = ImageRenderer(content: TideIcon(name, size: size).foregroundStyle(.black))
         r.scale = 3
-        let image = r.cgImage.map { Image(decorative: $0, scale: 3).renderingMode(.template) } ?? Image(systemName: "questionmark")
+        let image = r.cgImage.map { Image($0, scale: 3, label: Text("")).renderingMode(.template) } ?? Image(systemName: "questionmark")
         rendered[key] = image
         return image
     }

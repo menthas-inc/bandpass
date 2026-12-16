@@ -13,8 +13,8 @@ Test first each (QUAL-3). A row id is from the two parity files.
 - [x] **T9** BPUI: every screen in `parity-screens.md`
 - [x] **T10** App: wiring, tabs, CarPlay, background refresh, share extension, login
 - [x] **T11** The commit gate's iOS step
-- [ ] **T12** Every screen in the simulator (done 2026-12-16, on real data), then beside the Pixel (open)
-- [ ] **T13** The live pass: logged in, synced, hearts and playlists added and removed on the iPhone (done 2026-12-15); the same seen arriving on the Pixel or the web (open)
+- [ ] **T12** Every screen in the simulator (done 2026-12-16, on real data), then beside the Pixel (2026-12-16, what differed is fixed or chosen). Open on the Pixel, by code only: the full player, the queue and the menus, a playlist's page, Find a radio, a Like this list
+- [ ] **T13** The live pass: logged in, synced, hearts and playlists added and removed on the iPhone (done 2026-12-15); a playlist made and deleted on the iPhone seen to arrive and go on the Pixel (2026-12-16). Open: a heart seen arriving
 - [ ] **T14** CarPlay seen running. Not possible in the simulator: Xcode 27.2 opens its CarPlay window for a cabled iPhone only ("CarPlay requires a physical iPhone", tried 2026-12-16). Needs T16 and Apple's entitlement; until then only the car's tree and sources are tested (`CarTests`, `CarPlayTests`)
 - [x] **T15** Apple's CarPlay entitlement request, drafted for the person to file
 - [ ] **T16** On a real iPhone, when there is one: the three points under Not provable here
