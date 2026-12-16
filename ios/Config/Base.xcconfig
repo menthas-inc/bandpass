@@ -1,0 +1,6 @@
+// The Bandpass server, https only, without the scheme (// starts a comment here). Set it in Local.xcconfig, which git ignores.
+// Empty, the app syncs nothing and sends nothing.
+SYNC_HOST =
+// Your Apple team, for a real phone. The simulator needs none.
+DEVELOPMENT_TEAM =
+#include? "Local.xcconfig"

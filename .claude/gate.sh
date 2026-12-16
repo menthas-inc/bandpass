@@ -19,3 +19,9 @@ run_scripts test lint typecheck
 if touches '^android/'; then
   step "the Android unit tests or lint failed (QUAL-1)." "(cd android && JAVA_HOME=\"\${ANDROID_JAVA_HOME:-/Applications/Android Studio.app/Contents/jbr/Contents/Home}\" ./gradlew --console=plain -q testDebugUnitTest lintDebug)"
 fi
+
+# The iPhone app (spec 035): the package's tests run on the Mac with no simulator, then the app is built for one.
+if touches '^ios/'; then
+  step "the iPhone app's tests failed (QUAL-1)." "(cd ios/BandpassKit && swift test --quiet)"
+  step "the iPhone app does not build (QUAL-1)." "(cd ios && xcodebuild -quiet -project Bandpass.xcodeproj -scheme Bandpass -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/dd build)"
+fi

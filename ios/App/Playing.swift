@@ -1,0 +1,200 @@
+import BPData
+import BPHost
+import BPLogic
+import BPModel
+import BPPlay
+import BPUI
+import Observation
+import UIKit
+
+/// The one player with its lock screen, its hearts and its car, and the person's play presses (Android's MainActivity play functions).
+@MainActor @Observable final class Playing {
+    static let shared = Playing()
+    let player: Player
+    let hearts: Hearts
+    let library: LibrarySources
+    let controls: CarControls
+    let car: CarModel
+    /// The release a press asked for, until sound starts or the start failed or was paused: its ring.
+    private(set) var starting: String?
+    /// A Play all reading its first release: the ring stays though nothing plays yet.
+    private(set) var firstRead = false
+    /// Hearts pressed and not yet answered, by item key.
+    private(set) var pending: [String: Bool] = [:]
+
+    @ObservationIgnored private var playGen = 0
+    @ObservationIgnored private var playAllJob: Task<Void, Never>?
+    @ObservationIgnored private let nowPlaying: NowPlayingCenter
+    @ObservationIgnored private let g = Bandpass.shared
+
+    private init() {
+        let g = Bandpass.shared, lists = g.playlists
+        let session = SystemAudioSession()
+        player = g.makePlayer(session: session)
+        session.observe(player)
+        hearts = g.makeHearts()
+        library = g.makeLibrary()
+        nowPlaying = NowPlayingCenter(player: player, sink: SystemNowPlaying(), artwork: { try? await URLSession.shared.data(from: $0).0 })
+        controls = CarControls(player: player, hearts: hearts, call: g.press, slots: { Self.slots(lists, $0.trackId) }, toggleSlot: { id, ref in _ = await lists.toggle(id, [ref]) })
+        let (changes, feed) = AsyncStream<[PlaylistSummary]>.makeStream()
+        Task { for await l in await lists.all() { feed.yield(l) } }
+        car = CarModel(sources: library, player: player, lapsed: { Session.shared.current == .lapsed }, playlists: changes)
+        player.onChange { [weak self] in self?.settle() }
+    }
+
+    /// The top three and whether each holds the track, as either changes.
+    private static func slots(_ lists: Playlists, _ track: Int64) -> AsyncStream<[NowPlayingSlot]> {
+        let (out, c) = AsyncStream<[NowPlayingSlot]>.makeStream()
+        let box = SlotBox(c)
+        let top = Task { @MainActor in for await v in await lists.topThree() { box.top = v; box.tell() } }
+        let held = Task { @MainActor in for await v in await lists.holding([track]) { box.held = v; box.tell() } }
+        c.onTermination = { _ in top.cancel(); held.cancel() }
+        return out
+    }
+
+    /// The ring ends when sound starts, or when the start failed or was paused; a slow load is not a failure.
+    private func settle() {
+        if !firstRead, starting != nil, player.playing || !player.wantsToPlay || (player.note != nil && player.note != Player.slow && player.note != Player.noNetYet) { starting = nil }
+    }
+
+    var ref: TrackRef? { player.current }
+    var isStarting: Bool { starting != nil || player.starting }
+    var sounding: Bool { player.playing || isStarting }
+    /// What the player and the mini player draw; read it where it is drawn, it changes twice a second.
+    var state: PlayerState {
+        PlayerState(ref: player.current, source: player.source, playing: player.playing, starting: isStarting, positionMs: Int64(player.progress.seconds * 1000),
+                    durationMs: Int64((player.progress.duration ?? 0) * 1000), note: player.note)
+    }
+
+    private func say(_ t: String, _ action: String? = nil, _ on: (() -> Void)? = nil) { AppModel.shared.say(t, action, on) }
+    private func line(_ f: Failure?, _ words: String) -> String { AppModel.shared.failed(f, words) }
+
+    private func startQueue(_ refs: [TrackRef], _ source: String, _ key: String) {
+        if refs.isEmpty { starting = nil; say("Nothing here can play"); return }
+        player.play(refs, source: source)
+        starting = key
+    }
+    /// The current release's row pauses and resumes it rather than starting it again.
+    func play(_ refs: [TrackRef], _ source: String, _ key: String) {
+        stopPlayAll()
+        if Scenes.starts(key, ref?.releaseKey, starting != nil) { startQueue(refs, source, key) } else { player.toggle() }
+    }
+    private func stopPlayAll() { playAllJob?.cancel(); playAllJob = nil; playGen += 1; firstRead = false }
+
+    /// A press on an album's tracks goes into the queue after the playing item; the list it came from carries on after it.
+    func playInQueue(_ tracks: [TrackRef], _ source: String, _ key: String) {
+        let refs = tracks.map { var t = $0; t.origin = Origins.album; return t }
+        if refs.isEmpty { return }
+        if player.queue.isEmpty { play(refs, source, key); return }
+        stopPlayAll()
+        player.insertAlbum(refs, source: player.source)
+        starting = key
+    }
+
+    /// Play all on an artist: the newest release now, then each next one's lead track as its details land, at the press pace.
+    func playReleases(_ releases: [BandRelease], _ source: String, origin: String = Origins.band) {
+        stopPlayAll()
+        starting = releases.first?.key; firstRead = true
+        let gen = playGen, src = g.releases
+        playAllJob = Task {
+            let r = await PlayAll.run(releases, origin: origin, read: { await Tracks.read(src, $0.type, $0.id, $0.bandId) },
+                                      start: { refs, key, lead in await self.began(gen, refs, source, key, lead) },
+                                      append: { ref in await self.more(gen, ref) })
+            guard playGen == gen else { return }
+            firstRead = false
+            if case .failed(let why) = r { starting = nil; say(line(why, "Couldn't play this")) }
+        }
+    }
+    private func began(_ gen: Int, _ refs: [TrackRef], _ source: String, _ key: String, _ lead: TrackRef?) {
+        guard playGen == gen else { return }
+        firstRead = false
+        // 036 AC-5: the first release plays on from its start, the tracks before it not played.
+        let app = AppModel.shared
+        var refs = refs
+        if let lead, refs.first?.type == "a", let head = app.started([lead], .artist).first { refs = Picks.playFrom(refs, head, chosen: app.chosenLists.contains(.artist)) }
+        startQueue(refs, source, key)
+    }
+    private func more(_ gen: Int, _ ref: TrackRef) { if playGen == gen { player.append(AppModel.shared.started([ref], .artist)) } }
+
+    /// An album's tracks go next, behind earlier adds; with nothing queued they start. `origin`: the list the row is on.
+    func addToQueue(type: String, id: Int64, bandId: Int64, title: String, origin: String = "", scene: Int64 = -1, sceneName: String = "") {
+        Task {
+            let key = "\(type)\(id)"
+            say("Adding to the queue…")
+            let got = await Tracks.read(g.releases, type, id, bandId)
+            var why: Failure?, refs: [TrackRef] = []
+            switch got {
+            case .ok(let rel): refs = Tracks.refsOf(rel, bandId: bandId).map { var t = $0; t.queued = true; t.origin = origin; t.scene = scene; t.sceneName = sceneName; return t }
+            case .fail(let f): why = f
+            }
+            if refs.isEmpty { say(line(why, "Couldn't add this to the queue")); return }
+            let queue = player.queue
+            if queue.isEmpty { AppModel.shared.note = nil; play(refs, title, key); return }
+            if queue.dropFirst(player.index + 1).contains(where: { $0.queued && $0.releaseKey == key }) { say("Already in the queue"); return }
+            player.insert(refs, at: Tracks.queueAt(queue, player.index))
+            say("Added to the queue")
+        }
+    }
+
+    // ---- Radio ----
+
+    var onAir: OnAir { let r = AppModel.shared.radio; return .of(starting: r.starting, playing: ref?.radio, index: r.index?.scenes ?? [], mine: r.mine ?? []) }
+
+    func startScene(_ id: Int64, _ name: String, _ rows: [RecRow], _ key: String) {
+        if Scenes.starts(key, ref?.releaseKey, starting != nil) { let db = g.db; Task { await db.scenePlays.count(id, wallClockMs()) } }
+        // Decision 6: the radios' one setting, from the picks held now.
+        let app = AppModel.shared
+        play(app.started(Recs.refs(rows, origin: Origins.scene), how: app.radioStart.how, ask: app.radioAsk(id)).map { var t = $0; t.scene = id; t.sceneName = name; return t }, "Playing from \(name)", key)
+    }
+    /// Play on a radio: its rows shuffled; owned stay, played after the rest. `shown`: the rows its open list draws, played as filtered. The ring is the last press's alone.
+    func playScene(_ h: SceneHit, shown: [RecRow]? = nil) {
+        let app = AppModel.shared
+        if app.radio.starting == h.id { return }
+        app.radio.starting = h.id
+        Task {
+            var rows = shown
+            if rows == nil { rows = await app.sceneRadio(h.id)?.rows }
+            guard app.radio.starting == h.id else { return }          // another was pressed since: that press plays
+            guard let rows else {
+                app.radio.starting = nil
+                if app.radio.refused { say(Like.line(.refused, online: app.online) ?? Scenes.away) } else { say(app.online ? Scenes.away : Net.shared.away(Scenes.away), "Retry") { self.playScene(h, shown: shown) } }
+                return
+            }
+            // Radio albums start on: a setting other than Default asks the radio's picks now and waits for them at most a second; a later answer serves the next press.
+            if let ask = app.radioAsk(h.id) { _ = await g.picks.loadWithin(ms: 1_000, fan: app.connected?.fanId, ask: ask, keys: rows.filter { $0.type == "a" }.map(\.key)) }
+            guard app.radio.starting == h.id else { return }
+            app.radio.starting = nil
+            let list = Scenes.playable(rows, owned: app.owned)
+            if let first = list.first { startScene(h.id, h.name, list, first.key) } else { say(Scenes.nothing) }
+        }
+    }
+    func pressRadio(_ h: SceneHit) { if onAir.playing == h.id { player.toggle() } else { playScene(h) } }
+
+    // ---- Hearts ----
+
+    func heart(_ key: String) -> HeartState {
+        if let on = pending[key] { return .pending(on: on) }
+        return AppModel.shared.wished.contains(key) ? .on : .off
+    }
+    /// `off`: what a page does once a heart is off at Bandcamp (the Wishlist drops the row).
+    func press(_ item: HeartItem, retried: Bool = false, off: (() -> Void)? = nil) {
+        if pending[item.key] != nil { return }
+        let wasOn = AppModel.shared.wished.contains(item.key)
+        pending[item.key] = !wasOn
+        Task {
+            let r = await hearts.toggle(g.press, item)
+            pending[item.key] = nil
+            switch r {
+            case .ok: if wasOn { off?() }
+            case .fail(let f): if retried { say(line(f, "Couldn't update your wishlist")) } else { say(line(f, "Couldn't update your wishlist"), "Retry") { self.press(item, retried: true, off: off) } }
+            }
+        }
+    }
+}
+
+@MainActor private final class SlotBox {
+    var top: [PlaylistSummary] = [], held: [String: Int] = [:]
+    let out: AsyncStream<[NowPlayingSlot]>.Continuation
+    init(_ out: AsyncStream<[NowPlayingSlot]>.Continuation) { self.out = out }
+    func tell() { out.yield(top.map { NowPlayingSlot(id: $0.id, name: $0.name, holds: held[$0.id, default: 0] > 0) }) }
+}

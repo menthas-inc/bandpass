@@ -13,12 +13,40 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-12-16 · iPhone: a player title stops at two lines
+**Surface:** iPhone app (the full player)
+**Was:** Three lines, which pushed the playlist buttons against the bottom of the screen.
+**Is:** Two lines, then an ellipsis, as Android; larger accessibility text still wraps whole.
+**Why:** Seen live on "In The Noise We Found A Signal (feat. AZARI)".
+**Design system impact:** none
+
+### 2026-12-16 · iPhone: the start choice in Apple's own controls
+**Surface:** iPhone app (the feed, For you, Like this, Owned, Wishlist, an artist's and a fan's list, Settings)
+**Was:** Android's entry below, not yet on the iPhone.
+**Is:** The same choices and words. The sheets' group uses the Order rows; the list controls use a system menu with a tick, on its own line under the order; Settings uses a grouped list with a tick.
+**Why:** The order and the start do not fit one line at an iPhone's width.
+**Design system impact:** none
+
 ### 2026-12-16 · Phone: each list says which track an album starts on
 **Surface:** Android app (the feed, For you, Like this, Owned, Wishlist, an artist's and a fan's list, Settings)
 **Was:** Every album started on its featured track and nothing said so.
 **Is:** A group, "Albums start on", beside the list's order: First, Featured, Your taste, and Best fit on Like this. The choice is kept a list. For you starts on Your taste and Like this on Best fit; every other list is untouched until a choice is made. Radios have one setting for all of them, in Settings: Default, Popular track, Closest to the radio. Your taste and Best fit are drawn only on a connected device; with no picks from the server the choice stands and a line says albums start on their featured track. The full player's small line names the choice that picked the track ("Popular track · from an album").
 **Why:** The person, 2026-12-16: a radio felt random when an album's lead did not sound like why it was there; "add a toggle to other lists", and for radio "have it in the setting to select across all radios".
 **Design system impact:** none; the sheet's own group and rows.
+
+### 2026-12-15 · iPhone: the mini player is its own tall card, and the tab bar stays whole
+**Surface:** iPhone app (the mini player, the tab bar, notes in the full player, the New playlist field)
+**Was:** The mini player sat in the system's slot over the tab bar, 47 pt high whatever it held, with no times; it tucked into the bar on scroll. Notes in the full player covered the playlist buttons.
+**Is:** A glass card about 95 pt high with a 46 pt cover, 16 pt at its sides and the seek line between its two times, over a tab bar that never shrinks. It leaves while the keyboard is up. The full player's notes drop in over the cover's top. Create has room before the field's edge. Each page ends above the card. On Home and Radio, which have no bar, what scrolls up fades out under the clock.
+**Why:** The person, 2026-12-15: "the player at the bottom looks skinny and without proper padding, it's should taller and with more spacing around text and towards borders".
+**Design system impact:** The iPhone's MINI is the drawn card again, no longer Apple's bottom accessory. Android unchanged.
+
+### 2026-12-15 · iPhone: Tide in Apple's own navigation
+**Surface:** iPhone app (new, spec 035; drawings from `design/ios/make.mjs`)
+**Was:** Nothing on iOS. Android's Home is the hub every page hangs from.
+**Is:** A glass tab bar (Home, Feed, Radio, Collection, Search apart) with the mini player over it, which tucks into the bar on scroll. Feed and For you share a tab; Owned, Wishlist, Playlists and Following share Collection. Sheets, menus, swipes and Back are the system's. Tide's colours, type, covers, wavy scrubber and moving map stay, the map at under half Android's strength. The lock screen is Apple's player alone.
+**Why:** The person, 2026-12-15: "similar design just native to apple … try to keep the spirit of the design alive"; of the layouts they chose the tabs with "everything accessible same as android just reorganize"; then "the background is a bit too visible, make it darker".
+**Design system impact:** Tide gains a glass surface for bars and the mini player, and a `mapStrength` for iOS. Android unchanged.
 
 ### 2026-12-15 · Phone: a wave on every level over the radio that plays, and Doesn't belong
 **Surface:** Android app (Home's Radio tile, Radio and its pages, the full player's ••• menu)

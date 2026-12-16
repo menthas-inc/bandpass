@@ -1,0 +1,48 @@
+import Foundation
+import BPModel
+
+/// `POST /api/fancollection/1/collection_items` and `wishlist_items`: the same item shape (research/wishlist, research/fan).
+extension Collections {
+    /// `<unix seconds>:<item id>:<a|t|p>::`; nothing else is ever sent back as a cursor.
+    nonisolated(unsafe) private static let cursor = /[0-9]{1,12}:[0-9]{0,16}:[a-z]{1,2}::?/
+
+    static func isCursor(_ s: String) -> Bool { s.wholeMatch(of: cursor) != nil }
+
+    public static func parse(_ body: String) -> Got<CollectionPage> {
+        guard let v = JSONValue(parsing: body) else { return .fail(.shape) }
+        // A 200 with {"error":true} is what a lapsed session answers: never read as an empty list (host-page review).
+        if v["error"]?.bool == true { return .fail(.loggedOut) }
+        guard let items = v["items"]?.array else { return .fail(.shape) }
+        let raws = items.filter { r in
+            r["tralbum_id"]?.int64 != nil && r["band_id"]?.int64 != nil && (r["tralbum_type"]?.string == "a" || r["tralbum_type"]?.string == "t")
+        }
+        if !items.isEmpty && raws.isEmpty { return .fail(.shape) }
+        // Private and hidden are shown with their flag (the person, 2026-12-05; BP-3 as amended for 024); subscriber-only never.
+        let kept = raws.filter { $0["is_subscriber_only"]?.bool != true }
+        // Bandcamp's last_token points at the twentieth item whatever the count, so the cursor is the last row's own token (013).
+        let next = raws.last?["token"]?.string.flatMap { isCursor($0) ? $0 : nil } ?? v["last_token"]?.string.flatMap { isCursor($0) ? $0 : nil }
+        // Dropped rows still advance the walk; more with no cursor we know is a moved shape, not the end of the list.
+        let more = v["more_available"]?.bool == true && !raws.isEmpty
+        if more && next == nil { return .fail(.shape) }
+        return .ok(CollectionPage(items: kept.map(project), more: more, next: next, dropped: raws.count - kept.count))
+    }
+
+    private static func project(_ r: JSONValue) -> CollectionItem {
+        let type = r["tralbum_type"]?.string ?? "", id = r["tralbum_id"]?.int64 ?? 0, itemType = r["item_type"]?.string
+        return CollectionItem(
+            key: itemKey(type, id), type: type, id: id, bandId: r["band_id"]?.int64 ?? 0,
+            albumId: type == "a" ? id : r["album_id"]?.int64 ?? 0, artId: r["item_art_id"]?.int64 ?? 0, featuredTrackId: r["featured_track"]?.int64 ?? 0,
+            title: take(r["item_title"]?.string ?? "", 400), artist: take(r["band_name"]?.string ?? "", 400), supporters: r["also_collected_count"]?.int ?? -1,
+            purchasable: r["is_purchasable"]?.bool != false && (itemType == nil || itemType == "album" || itemType == "track"),
+            preorder: r["is_preorder"]?.bool == true, trackCount: r["num_streamable_tracks"]?.int, price: r["price"]?.double, currency: r["currency"]?.string.map { take($0, 3) },
+            added: bandcampSeconds(r["added"]?.string), labelId: r["label_id"]?.int64 ?? 0,
+            kind: r["is_subscription_item"]?.bool == true || itemType == "subscription" ? "Subscription" : itemType == "package" ? "Package" : type == "t" ? "Track" : "Album",
+            hidden: r["is_private"]?.bool == true || r["hidden"]?.bool == true)
+    }
+
+    /// One page of a hundred; with no cursor in hand the first ask starts from the clock (013's `firstCursor`).
+    public static func fetch(_ call: Call, kind: Kind, fanId: Int64, cursor: String?, nowMs: Int64 = wallClockMs()) async -> Got<CollectionPage> {
+        let json: JSONValue = ["fan_id": .int(fanId), "older_than_token": .string(cursor ?? "\(nowMs / 1000)::a::"), "count": 100]
+        return await call(Request(kind.path, method: "POST", json: json)).body().then(parse)
+    }
+}
