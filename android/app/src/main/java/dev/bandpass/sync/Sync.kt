@@ -82,7 +82,7 @@ object Wire {
     fun sendable(p: Playlist) = LIST_ID.matches(p.id) && p.name.isNotEmpty() && p.name.length <= TEXT && p.createdAt >= 0 && p.lastAddedAt >= 0
     fun sendable(t: PlaylistTrack) = LIST_ID.matches(t.playlistId) && t.trackId > 0 && t.bandId >= 0 && (t.type == "a" || t.type == "t") && t.tralbumId >= 0 && t.artId >= 0 && t.position >= 0 && t.addedAt >= 0
     fun sendable(l: Listen, now: Long) = KEY.matches(l.key) && l.at > 0 && l.at <= now + 60_000 && l.seconds in 0..SECONDS_MAX && (l.outcome == "ended" || l.outcome == "skipped") &&
-        (l.origin == null || ORIGIN.matches(l.origin)) && (l.album == null || ALBUM.matches(l.album)) && (l.duration == null || l.duration in 0..SECONDS_MAX)
+        (l.origin == null || ORIGIN.matches(l.origin)) && (l.album == null || ALBUM.matches(l.album)) && (l.duration == null || l.duration in 0..SECONDS_MAX) && (l.how == null || l.how in dev.bandpass.feed.Picks.WORDS)
     fun sendable(a: QueuedAction, now: Long) = KEY.matches(a.key) && (a.kind == "wishlist" || a.kind == "cart") && a.at > 0 && a.at <= now + 60_000
     /** 034 AC-7: the longest reason the server takes (server/state.mjs misfitsAdd). */
     const val REASON_MAX = 300
@@ -107,7 +107,7 @@ object Wire {
 
     /** The plays request's body: key, time, seconds, ending, the list the play was started from, the device, the album and the track's length; null where not known. */
     fun listensBody(rows: List<Listen>): String = buildJsonObject {
-        putJsonArray("rows") { rows.forEach { l -> addJsonArray { add(l.key); add(l.at); add(l.seconds); add(l.outcome); add(l.origin); add(DEVICE); add(l.album); add(l.duration) } } }
+        putJsonArray("rows") { rows.forEach { l -> addJsonArray { add(l.key); add(l.at); add(l.seconds); add(l.outcome); add(l.origin); add(DEVICE); add(l.album); add(l.duration); if (l.how != null) add(l.how) } } }
     }.toString()
 
     /** The actions request's body: `[key, kind, time, device]` rows and nothing else. */
@@ -317,6 +317,41 @@ object Wire {
         })
     }.getOrNull()
 
+    // ---- spec 036: the track an album starts on. The body is album keys, the method and its seeds or radio; the answer is ids. ----
+    private val METHODS = setOf("popular", "taste", "like", "second")
+
+    /** The request, or null for what the server would refuse (1 to 2,000 album keys; `like` 1 to 10 seeds; `second` a radio, 0 or more). The fan is the token's, never a field. */
+    fun picksBody(keys: List<String>, ask: dev.bandpass.feed.PickAsk): String? {
+        val k = keys.distinct()
+        if (k.isEmpty() || k.size > MAX_TASTE || !k.all { ALBUM.matches(it) } || ask.by !in METHODS) return null
+        if (ask.by == "like" && (ask.seeds.size !in 1..10 || !ask.seeds.all(KEY::matches))) return null
+        if (ask.by == "second" && ask.radio < 0) return null
+        return buildJsonObject {
+            putJsonArray("keys") { k.forEach { add(it) } }
+            put("by", ask.by)
+            if (ask.by == "like") putJsonArray("seeds") { ask.seeds.forEach { add(it) } }
+            if (ask.by == "second") put("radio", ask.radio)
+        }.toString()
+    }
+
+    /**
+     * The answer (`{built_at, picks: [["a123", 456], ...]}`), or null when it is of another shape: no answer at all. A pair for an
+     * album that was not [asked] is dropped, as is a repeat's later one; the rest stands.
+     */
+    fun picksPage(text: String, asked: Set<String>): PickPage? = runCatching {
+        val o = Json.parseToJsonElement(text).jsonObject
+        val builtAt = whole(o["built_at"])?.takeIf { it in 1..BUILT_MAX } ?: return null
+        val rows = (o["picks"] as? JsonArray)?.takeIf { it.size <= MAX_TASTE } ?: return null
+        val picks = LinkedHashMap<String, Long>()
+        rows.forEach { e ->
+            val pair = (e as? JsonArray)?.takeIf { it.size == 2 } ?: return null
+            val key = text(pair[0])?.takeIf { ALBUM.matches(it) } ?: return null
+            val track = whole(pair[1])?.takeIf { it > 0 } ?: return null
+            if (key in asked) picks.putIfAbsent(key, track)
+        }
+        PickPage(builtAt, picks)
+    }.getOrNull()
+
     /** Spec 033: the answer to `POST /scenes/album`: each asked key's scene cut, 0 for one under none of the fan's scenes. */
     fun scenePage(text: String, asked: Set<String>): TastePage? = runCatching {
         val o = Json.parseToJsonElement(text).jsonObject
@@ -444,6 +479,16 @@ sealed interface Liked {
 }
 /** Spec 026: the fan's scores for keys that were asked and that the server has one for, whole numbers 0 to 1000. [builtAt]: the night they are from, in seconds. */
 data class TastePage(val builtAt: Long, val scores: Map<String, Int>)
+/** Spec 036: an album's key to the track its list starts it on. */
+data class PickPage(val builtAt: Long, val picks: Map<String, Long>)
+/** What the server said to a picks ask. */
+sealed interface Picked {
+    data class Ok(val page: PickPage) : Picked
+    data object Refused : Picked
+    data object None : Picked
+    data object TooMany : Picked
+    data object Away : Picked
+}
 /** What the server said to a taste ask: scores, or which of the reasons there are none (026, the States). */
 sealed interface Tasted {
     data class Ok(val page: TastePage) : Tasted
@@ -482,6 +527,8 @@ interface Server {
     suspend fun taste(token: String, keys: List<String>): Tasted = Tasted.Away
     /** Spec 033: each of [keys]'s scene cut, 0 under none. */
     suspend fun sceneAlbum(token: String, keys: List<String>): Tasted = Tasted.Away
+    /** Spec 036: the track each album of [keys] starts on, by [ask]'s method. */
+    suspend fun picks(token: String, ask: dev.bandpass.feed.PickAsk, keys: List<String>): Picked = Picked.Away
     /** Spec 032: the atlas's search index, asked with the kept copy's [tag]. */
     suspend fun sceneNames(token: String, tag: String): Answer<Tagged<SceneIndex>> = Answer.Unreachable
     /** Spec 032: the fan's own scenes. */
@@ -550,6 +597,17 @@ class HttpServer(private val base: String) : Server {
             404 -> Tasted.None
             429 -> Tasted.TooMany
             else -> Tasted.Away
+        }
+    }
+
+    override suspend fun picks(token: String, ask: dev.bandpass.feed.PickAsk, keys: List<String>): Picked {
+        val (status, text) = asked(token, "/picks", Wire.picksBody(keys, ask) ?: return Picked.Away)
+        return when (status) {
+            200 -> text?.let { Wire.picksPage(it, keys.toSet()) }?.let { Picked.Ok(it) } ?: Picked.Away
+            401 -> Picked.Refused
+            404 -> Picked.None
+            429 -> Picked.TooMany
+            else -> Picked.Away
         }
     }
 
@@ -777,6 +835,16 @@ class HeardSync(
     suspend fun taste(keys: List<String>): Tasted = tasted { s, t -> s.taste(t, keys) }
     /** Spec 033: the scene cuts of a list's keys, asked as the list arrives, with [taste]'s standing. */
     suspend fun sceneAlbum(keys: List<String>): Tasted = tasted { s, t -> s.sceneAlbum(t, keys) }
+    /** Spec 036: the picks of a list's albums, asked as the list is drawn, with [taste]'s standing. */
+    suspend fun picks(ask: dev.bandpass.feed.PickAsk, keys: List<String>): Picked {
+        val s = server ?: return Picked.Refused
+        val state = store.state() ?: return Picked.Refused
+        if (quiet || state.error == SyncState.REFUSED || state.error == SyncState.OTHER) return Picked.Refused
+        val token = store.token() ?: return Picked.Refused
+        val r = s.picks(token, ask, keys)
+        if (r == Picked.Refused) lock.withLock { quiet = true; store.state()?.let { store.save(it.copy(error = SyncState.REFUSED)) } }
+        return if (store.state()?.fanId == state.fanId) r else Picked.Refused
+    }
     private suspend fun tasted(ask: suspend (Server, String) -> Tasted): Tasted {
         val s = server ?: return Tasted.Refused
         val state = store.state() ?: return Tasted.Refused

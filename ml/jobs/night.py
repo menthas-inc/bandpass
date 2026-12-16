@@ -15,9 +15,10 @@ MARK = ".bandpass-job"     # in the data folder: this one is the job's own and m
 PAIR = {"ranker.txt": "recs/model/ranker.txt", "eval.json": "recs/model/eval.json"}
 PAIR_MORE = {"ranker-base.txt": "recs/model/ranker-base.txt"}     # spec 025 slice 3: the week's ranker without a candidate model, in a pair of the new kind
 PASSED = ("BANDPASS_RECS", "BANDPASS_RANKER", "LIST_TRACKS", "PLACE")      # the settings a step is told, when they are set: which path it is on, and nothing that opens anything
-KINDS = ("build", "lists", "scenes", "like", "vectors", "atlas")
+KINDS = ("build", "lists", "scenes", "like", "vectors", "atlas", "picks")
 # Spec 025: the candidate model in use, named by a pointer of its own (models/cg.json): the training writes the pair's pointer whole.
 CG = {"weights.safetensors": True, "catalog.npz": True, "near.bin": False, "health.json": False}      # name -> needed
+PICKS = re.compile(r"^p-\d{8}-[0-9a-f]{8}$")      # spec 036: the week's picks file, named by a pointer of its own (models/picks.json), never by cg.json's
 ERROR = re.compile(r"^(?:[A-Za-z_]\w*\.)*([A-Za-z_]\w{0,60}(?:Error|Exception|Interrupt|Exit))(?::|$)")
 
 
@@ -129,7 +130,7 @@ class Night:
         held = self._assemble()
         if held is not None:
             self.out(f"{self.ask['run']} archive exit 1"); self._report({"outcome": "failed", "failed_step": "archive", "archive": {"asked": self.ask["count"], "held": held}}); return 1
-        self.at = "state"; self._state(); self._cg(); self._scenes2()
+        self.at = "state"; self._state(); self._cg(); self._scenes2(); self._picks()
         self.at = "steps"; code = self._steps()
         return self._end(code)
 
@@ -228,6 +229,20 @@ class Night:
             for f in p["files"]: self._bring_file(f"models/scenes2/{p['version']}/{f['name']}", f, f"scenes2/source/{f['name']}")
         except (Refused, BucketError, KeyError, TypeError, OSError) as e:
             shutil.rmtree(to, ignore_errors=True); self.out(f"{self.ask['run']} scenes2 {type(e).__name__}")
+
+    def _picks(self):
+        """The week's picks file into <data>/picks/picks.db, from models/picks.json: absent is not an error, and one that is not what it names is left out
+        (spec 036): the night goes on, and publishes no picks."""
+        to = os.path.join(self.data, "picks")
+        try:
+            p = self._json(self.work, "models/picks.json")
+            if p is None: return
+            files = p["files"] if isinstance(p, dict) and isinstance(p.get("files"), list) else None
+            if files is None or len(files) != 1 or not isinstance(files[0], dict) or files[0].get("name") != "picks.db" or not PICKS.match(str(p.get("run"))): raise Refused("the picks file is not one")
+            os.makedirs(to, exist_ok=True); self._bring_file(f"models/picks/{p['run']}/picks.db", files[0], "picks/picks.db")
+        except (Refused, BucketError, KeyError, TypeError, OSError) as e:
+            shutil.rmtree(to, ignore_errors=True); self.out(f"{self.ask['run']} picks {type(e).__name__}")
+
     # ---- the steps ----
     def _steps(self, command=None) -> int:
         env = {"PATH": self.path, "HOME": os.environ.get("HOME", "/root"), "DATA_DIR": self.data, **self._env(), **{k: os.environ[k] for k in PASSED if os.environ.get(k)}}
@@ -306,6 +321,7 @@ class Night:
     def _put_like(self): self._files("like", [("like/index.db", "index.db")], [])
     def _put_vectors(self): self._files("vectors", [("vectors/vectors.db", "vectors.db")], [])
     def _put_atlas(self): self._files("atlas", [("scenes2/atlas.db", "atlas.db")], [])
+    def _put_picks(self): self._files("picks", [("picks/picks.db", "picks.db")], [])
 
     def _keep(self, v):
         """The parts and the release onto the volume, now that the build has ended: parts first, their sealed list last."""

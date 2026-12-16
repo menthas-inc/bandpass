@@ -13,6 +13,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-12-16 · Phone: each list says which track an album starts on
+**Surface:** Android app (the feed, For you, Like this, Owned, Wishlist, an artist's and a fan's list, Settings)
+**Was:** Every album started on its featured track and nothing said so.
+**Is:** A group, "Albums start on", beside the list's order: First, Featured, Your taste, and Best fit on Like this. The choice is kept a list. For you starts on Your taste and Like this on Best fit; every other list is untouched until a choice is made. Radios have one setting for all of them, in Settings: Default, Popular track, Closest to the radio. Your taste and Best fit are drawn only on a connected device; with no picks from the server the choice stands and a line says albums start on their featured track. The full player's small line names the choice that picked the track ("Popular track · from an album").
+**Why:** The person, 2026-12-16: a radio felt random when an album's lead did not sound like why it was there; "add a toggle to other lists", and for radio "have it in the setting to select across all radios".
+**Design system impact:** none; the sheet's own group and rows.
+
 ### 2026-12-15 · Phone: a wave on every level over the radio that plays, and Doesn't belong
 **Surface:** Android app (Home's Radio tile, Radio and its pages, the full player's ••• menu)
 **Was:** Only the playing radio's own tile or row said so; from Home or a kind it had to be looked for. A track that did not fit its radio could not be reported.

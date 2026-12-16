@@ -124,6 +124,8 @@ data class Listen(
     val origin: String? = null,
     /** v7 (the shared play contract): the album as `a{id}`, and the track's length in whole seconds; null when not known, and on every play logged before v7. */
     val album: String? = null, val duration: Int? = null,
+    /** v15 (036 AC-12): how the track was chosen, one of five words; null for a track chosen by hand and every play before v15. */
+    val how: String? = null,
 )
 
 /** v7: a wishlist add made here, kept until the server's action log took it. Ids and a time only. */
@@ -409,7 +411,7 @@ class ReadListsAgain : androidx.room.migration.AutoMigrationSpec {
     ],
     version = Db.VERSION,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4, spec = ReadListsAgain::class), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9), AutoMigration(from = 9, to = 10, spec = ReadAllListsAgain::class), AutoMigration(from = 10, to = 11), AutoMigration(from = 11, to = 12), AutoMigration(from = 12, to = 13), AutoMigration(from = 13, to = 14)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4, spec = ReadListsAgain::class), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9), AutoMigration(from = 9, to = 10, spec = ReadAllListsAgain::class), AutoMigration(from = 10, to = 11), AutoMigration(from = 11, to = 12), AutoMigration(from = 12, to = 13), AutoMigration(from = 13, to = 14), AutoMigration(from = 14, to = 15)],
 )
 abstract class Db : RoomDatabase() {
     abstract fun feed(): FeedDao
@@ -426,7 +428,7 @@ abstract class Db : RoomDatabase() {
     abstract fun scenePlays(): ScenePlayDao
 
     companion object {
-        const val VERSION = 14
+        const val VERSION = 15
         @Volatile private var instance: Db? = null
         fun get(context: Context): Db = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, Db::class.java, "bandpass.db").build().also { instance = it }

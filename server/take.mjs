@@ -13,11 +13,15 @@ const JSON_MAX = 64 * 1024, REPORT_MAX = 256 * 1024;
 const FAN_FILE = /^\d{1,15}\.json$/;
 /** Each kind's names and the size of one file at most: about twice today's (2026-11-24). `fans`: a file a listed fan, named by the fan.
  *  `vectors` (spec 025): the candidate model's vectors for every album and listed fan, one SQLite file.
- *  `atlas` (spec 031): the scenes atlas, one SQLite file, weekly, not fan-keyed. */
+ *  `atlas` (spec 031): the scenes atlas, one SQLite file, weekly, not fan-keyed.
+ *  `picks` (spec 036): the week's track picks, one SQLite file, weekly, not fan-keyed. */
 const KINDS = { lists: { name: FAN_FILE, max: 4 * MB, fans: true }, scenes: { name: FAN_FILE, max: 16 * MB, fans: true }, like: { name: /^index\.db$/, max: 3 * 1024 * MB },
-  vectors: { name: /^vectors\.db$/, max: 2 * 1024 * MB }, atlas: { name: /^atlas\.db$/, max: 100 * MB } };
+  vectors: { name: /^vectors\.db$/, max: 2 * 1024 * MB }, atlas: { name: /^atlas\.db$/, max: 100 * MB }, picks: { name: /^picks\.db$/, max: 2 * 1024 * MB } };
 const VECTOR_TABLES = ["album", "fan", "near", "meta"], DIM = 64;
 const ATLAS_TABLES = ["meta", "node", "album", "name", "radio"];
+const PICKS_TABLES = ["meta", "vec", "pick", "second"], PICK_REC = 80, PICK_RECS = 1_000, SECOND_PAIR = 16, SECOND_PAIRS = 50_000;   // an album's tracks with buyers; a radio's albums
+const PICK_META = ["fan_b", "fan_k", "fan_sd", "seed_b", "seed_k", "seed_sd"];
+const turn = () => new Promise((resolve) => setImmediate(resolve));
 const RUN = /^[nt]-\d{8}-[0-9a-f]{8}$/;
 const KEPT_DAYS = 60, LOG_DAYS = 30;
 // Spec 025: a candidate model named by its day is the ranker's training's until that day's table is made (about 13 weeks after
@@ -176,6 +180,7 @@ export class Take {
     if (kind === "like") return this.#index(file, not);
     if (kind === "vectors") return this.#vectors(file, not);
     if (kind === "atlas") return this.#atlas(file, not);
+    if (kind === "picks") return this.#picks(file, not);
     let j; try { j = JSON.parse(fs.readFileSync(file, "utf8")); } catch { throw not(); }
     // Spec 031: the fan's cut, v: 2, replaces the old {ids, pct} shape (nothing reads that shape any more).
     if (kind === "lists" ? !(Array.isArray(j?.items) && j.items.length) : !(j?.v === 2 && Array.isArray(j?.nodes))) throw not();
@@ -239,6 +244,37 @@ export class Take {
     if (fs.existsSync(ours)) try { count = read(ours, false); } catch { /* the one in service does not open: any sound one is better */ }
     if (n < count * 0.9) throw new No(`${n} albums, ${count} in service`);
   }
+  /** The week's picks (spec 036), read as data: its own tables and nothing that runs, the meta named, every blob the length it must be, no
+   *  track under the floor of two buyers (BP-3: enforced here, not trusted to the job), and not a tenth fewer albums than the one in service.
+   *  One pass over the picks, the loop given back every 20,000 rows. */
+  async #picks(file, not) {
+    const read = async (f, strict) => { const db = new DatabaseSync(f, { readOnly: true }); try {
+      db.exec("pragma trusted_schema = off");
+      const master = db.prepare("select type, name from sqlite_master").all();
+      if (master.some((x) => !["table", "index"].includes(x.type) || (x.type === "table" && !PICKS_TABLES.includes(x.name)))) throw new Error("a schema that is not the picks'");
+      if (strict) {
+        const meta = Object.fromEntries(db.prepare("select k, v from meta").all().map((r) => [r.k, r.v]));
+        if (!whole(meta.built_at) || meta.built_at === 0 || !/^t-\d{8}-[0-9a-f]{8}$/.test(String(meta.cg_run)) || meta.dim !== DIM || meta.floor !== 2) throw new Error("its meta");
+        if (!PICK_META.every((k) => typeof meta[k] === "number" && Number.isFinite(meta[k])) || meta.fan_sd <= 0 || meta.seed_sd <= 0) throw new Error("its meta");
+        if (db.prepare("select 1 from vec where typeof(v) != 'blob' or length(v) != ? limit 1").get(DIM)) throw new Error("a vector of another length");
+        if (db.prepare("select 1 from second where typeof(v) != 'blob' or length(v) = 0 or length(v) % ? != 0 or length(v) > ? limit 1").get(SECOND_PAIR, SECOND_PAIR * SECOND_PAIRS)) throw new Error("a second of another shape");
+        let seen = 0;
+        for (const r of db.prepare("select v from pick").iterate()) {
+          const b = r.v;
+          if (!(b instanceof Uint8Array) || !b.byteLength || b.byteLength % PICK_REC || b.byteLength > PICK_REC * PICK_RECS) throw new Error("a pick of another shape");
+          const view = new DataView(b.buffer, b.byteOffset, b.byteLength);
+          for (let i = 0; i < b.byteLength; i += PICK_REC) if (view.getInt32(i + 8, true) < 2) throw new Error("a track under the floor");
+          if (++seen % 20_000 === 0) await turn();
+        }
+      }
+      return db.prepare("select count(*) n from pick").get().n;
+    } finally { db.close(); } };
+    let n; try { n = await read(file, true); } catch { throw not(); }
+    if (!n) throw not();
+    const ours = path.join(this.dataDir, "picks", "picks.db"); let count = 0;
+    if (fs.existsSync(ours)) try { count = await read(ours, false); } catch { /* the one in service does not open: any sound one is better */ }
+    if (n < count * 0.9) throw new No(`${n} albums, ${count} in service`);
+  }
   #onlyListed(file, fans) {
     const db = new DatabaseSync(file); try {
       db.exec("pragma trusted_schema = off; pragma journal_mode = delete");
@@ -281,7 +317,8 @@ export class Take {
       if (!plain(p) || !RUN.test(p.run)) continue;            // not a pointer: not this rule's
       if ((made.has(d) && days(d) > MODEL_DAYS) || days(d) > POINTER_DAYS) await this.work.del(key); else named.add(p.run);
     }
-    const inUse = await readJson(this.work, "models/cg.json", JSON_MAX); if (plain(inUse) && RUN.test(inUse.run)) named.add(inUse.run);
+    // Each of the two pointers names the run its files are kept for: `cg` the candidate model's, `picks` (spec 036) the week's picks'.
+    for (const name of ["models/cg.json", "models/picks.json"]) { const inUse = await readJson(this.work, name, JSON_MAX); if (plain(inUse) && RUN.test(inUse.run)) named.add(inUse.run); }
     for (const o of tables) if (days(o.day) > TABLE_DAYS) await this.work.del(o.key);
     for (const prefix of ["runs/", "models/", "asks/"]) {
       const held = (await this.work.list(prefix)).map(({ key }) => ({ key, run: key.split("/")[1], rest: key.split("/").slice(2) })).filter((o) => RUN.test(o.run) && o.rest.length);

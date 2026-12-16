@@ -10,6 +10,7 @@ plugins {
 
 // The release keystore stays on this machine (gitignored); without it the release build is unsigned.
 // 006: the Bandpass server this build syncs with: `bandpass.server=https://…` in local.properties (gitignored). Unset, no sync.
+// 036: `-Pbandpass.server=…` on the gradle command line takes its place for one build. A debug build alone accepts http://10.0.2.2 and http://localhost.
 val local = Properties().apply { rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use(::load) }
 val keystore = Properties().apply { rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use(::load) }
 
@@ -23,7 +24,7 @@ android {
         versionCode = 7
         versionName = "0.1.6"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        buildConfigField("String", "SYNC_SERVER", "\"${local.getProperty("bandpass.server", "").filter { it.isLetterOrDigit() || it in ":/.-_" }}\"")
+        buildConfigField("String", "SYNC_SERVER", "\"${(project.findProperty("bandpass.server") as String? ?: local.getProperty("bandpass.server", "")).filter { it.isLetterOrDigit() || it in ":/.-_" }}\"")
     }
     signingConfigs {
         if (keystore.isNotEmpty()) create("release") {

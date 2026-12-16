@@ -19,12 +19,16 @@ data class TrackRef(
     val origin: String = "",
     /** Spec 034 AC-7: the radio this track plays from, by the atlas's id (they start at 0; -1 for none) and its name then: a rebuilt atlas gives the id to another. */
     val scene: Long = -1, val sceneName: String = "",
+    /** Spec 036: the track a lead starts on beside the featured one in [trackId]: a track id, [FIRST] for the first that streams, 0 for none. Tried at the play's own read; never a reason to skip. */
+    val pick: Long = 0,
+    /** Spec 036 AC-12: how the track was chosen, one of [Picks.WORDS]; empty for a track chosen by hand. The resolver says what was really served. */
+    val how: String = "",
 ) {
     /** The radio that is playing while this track does: one added to the queue by hand only passes through. */
     val radio: Long? get() = scene.takeIf { it >= 0 && !queued }
 
     /** The media item's URI; the resolver turns it into a stream at load time. */
-    val uri get() = "bandpass://track/$bandId/$type/$tralbumId/$trackId"
+    val uri get() = "bandpass://track/$bandId/$type/$tralbumId/$trackId" + if (pick != 0L) "?pick=$pick&how=$how" else ""
     val releaseKey get() = "$type$tralbumId"
 
     companion object {
@@ -32,9 +36,13 @@ data class TrackRef(
             if (uri.scheme != "bandpass" || uri.host != "track") return null
             val p = uri.pathSegments
             if (p.size != 4 || (p[1] != "a" && p[1] != "t")) return null
-            return TrackRef(p[0].toLongOrNull() ?: return null, p[1], p[2].toLongOrNull() ?: return null, p[3].toLongOrNull() ?: return null)
+            val pick = uri.getQueryParameter("pick")?.toLongOrNull()?.takeIf { it == FIRST || it > 0 } ?: 0
+            val how = uri.getQueryParameter("how")?.takeIf { it in dev.bandpass.feed.Picks.WORDS }.orEmpty()
+            return TrackRef(p[0].toLongOrNull() ?: return null, p[1], p[2].toLongOrNull() ?: return null, p[3].toLongOrNull() ?: return null, pick = pick, how = how)
         }
         /** Bandcamp's image host by art id (the size suffix as the desktop uses it). */
+        /** [pick] for the first track that streams. */
+        const val FIRST = -1L
         fun artUrl(artId: Long, size: Int = 10) = if (artId > 0) "https://f4.bcbits.com/img/a${artId}_$size.jpg" else null
     }
 }

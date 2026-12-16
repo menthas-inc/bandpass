@@ -24,6 +24,7 @@ object Bandpass {
     @Volatile private var negatives: dev.bandpass.data.Negatives? = null
     @Volatile private var taste: dev.bandpass.feed.TasteScores? = null
     @Volatile private var sceneCuts: dev.bandpass.feed.TasteScores? = null
+    @Volatile private var picks: dev.bandpass.feed.PickBook? = null
     @Volatile private var fanPicks: dev.bandpass.data.FanPicks? = null
     @Volatile private var sceneNames: dev.bandpass.data.KeptAnswer? = null
     @Volatile private var sceneMine: dev.bandpass.data.KeptAnswer? = null
@@ -62,7 +63,7 @@ object Bandpass {
     fun sync(context: Context): HeardSync = sync ?: synchronized(this) {
         sync ?: context.applicationContext.let { app ->
             HeardSync(
-                BuildConfig.SYNC_SERVER.takeIf { it.startsWith("https://") }?.let { HttpServer(it.trimEnd('/')) },
+                BuildConfig.SYNC_SERVER.takeIf { serverAllowed(it, BuildConfig.DEBUG) }?.let { HttpServer(it.trimEnd('/')) },
                 settings(app).syncStore,
                 object : HeardPort {
                     override suspend fun since(afterMs: Long) = db(app).play().heardSince(afterMs)
@@ -89,6 +90,14 @@ object Bandpass {
     /** 026: the fan's taste scores, asked of the server through the sync's own standing and held in memory for as long as the app runs. */
     fun taste(context: Context): dev.bandpass.feed.TasteScores = taste ?: synchronized(this) {
         taste ?: context.applicationContext.let { app -> dev.bandpass.feed.TasteScores { keys -> sync(app).taste(keys) } }.also { taste = it }
+    }
+
+    /** 036: https only; a debug build also takes plain http to the emulator's host or localhost, the two the debug network config lets through. */
+    fun serverAllowed(url: String, debug: Boolean) = url.startsWith("https://") || (debug && Regex("http://(10\\.0\\.2\\.2|localhost)(:\\d{1,5})?(/.*)?").matches(url))
+
+    /** 036: the picks of the lists' albums, asked of the server as a list is drawn and held in memory. */
+    fun picks(context: Context): dev.bandpass.feed.PickBook = picks ?: synchronized(this) {
+        picks ?: context.applicationContext.let { app -> dev.bandpass.feed.PickBook { ask, keys -> sync(app).picks(ask, keys) } }.also { picks = it }
     }
 
     /** 033: each list's scene cuts, asked of `POST /scenes/album` with the taste's standing, held in memory as the taste scores are. */

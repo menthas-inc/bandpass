@@ -269,6 +269,12 @@ class PlaylistSyncTest {
         assertEquals(PlaylistPage(4, lists, tracks, false), Wire.playlistPage(wire["answer"].toString()))
         val plays = listOf(Listen("t5", 1_799_999_990_000L, 42, "ended", "feed", "a100", 215), Listen("t6", 1_799_999_995_000L, 7, "skipped"))
         assertEquals(fx["listens"]!!.jsonObject["body"], Json.parseToJsonElement(Wire.listensBody(plays)))
+        // 036: a play with its start's word is a ninth element, and none without one; the picks ask and answer are the server's (tests/fixtures/phone-wire.json).
+        val withWord = Listen("t8", 1_799_999_997_000L, 30, "ended", "feed", "a102", 215, how = "fit")
+        assertEquals(fx["listensWithWord"]!!.jsonObject["body"], Json.parseToJsonElement(Wire.listensBody(listOf(withWord))))
+        val picks = fx["picks"]!!.jsonObject
+        assertEquals(picks["body"], Json.parseToJsonElement(Wire.picksBody(listOf("a100", "a101", "a102"), dev.bandpass.feed.PickAsk("like", listOf("a100", "t7")))!!))
+        assertEquals(dev.bandpass.sync.PickPage(1_799_999_990, mapOf("a100" to 5L, "a101" to 12L)), Wire.picksPage(picks["answer"].toString(), setOf("a100", "a101", "a102")))
         // 021: a play with its list's code, as the server's own test takes it; a code the server would refuse keeps the play out of the body.
         val fromList = Listen("t7", 1_799_999_996_000L, 30, "ended", dev.bandpass.play.Origins.FOR_YOU, "a101")
         assertEquals(fx["listensFromList"]!!.jsonObject["body"], Json.parseToJsonElement(Wire.listensBody(listOf(fromList))))

@@ -20,9 +20,9 @@ const R1 = "n-20261125-00000001", R2 = "n-20261126-00000002";
 
 test("today's folders move to .own once, behind links, and a second run changes nothing", (t) => {
   const d = data(t); const l = new Links(d, () => {}); l.migrate();
-  for (const k of ["recs", "scenes", "like", "vectors", "scenes2"]) { assert.ok(fs.lstatSync(path.join(d, k)).isSymbolicLink(), k); assert.equal(fs.readlinkSync(path.join(d, k)), `${k}.own`); }
+  for (const k of ["recs", "scenes", "like", "vectors", "scenes2", "picks"]) { assert.ok(fs.lstatSync(path.join(d, k)).isSymbolicLink(), k); assert.equal(fs.readlinkSync(path.join(d, k)), `${k}.own`); }
   assert.equal(read(d, "recs/5.json"), "own list"); assert.equal(read(d, "recs/model/ranker.txt"), "tree"); assert.equal(read(d, "recs.own/5.json"), "own list");
-  l.migrate(); assert.equal(fs.readlinkSync(path.join(d, "recs")), "recs.own"); assert.deepEqual(fs.readdirSync(d).sort(), ["like", "like.own", "recs", "recs.own", "scenes", "scenes.own", "scenes2", "scenes2.own", "vectors", "vectors.own"]);   // 031: the atlas is a kind too
+  l.migrate(); assert.equal(fs.readlinkSync(path.join(d, "recs")), "recs.own"); assert.deepEqual(fs.readdirSync(d).sort(), ["like", "like.own", "picks", "picks.own", "recs", "recs.own", "scenes", "scenes.own", "scenes2", "scenes2.own", "vectors", "vectors.own"]);   // 031: the atlas is a kind too
   const both = data(t); fs.mkdirSync(path.join(both, "recs.own")); assert.throws(() => new Links(both, () => {}).migrate(), /both folders/);
   const e = data(t, { old: false }); new Links(e, () => {}).migrate(); assert.deepEqual(fs.readdirSync(path.join(e, "recs")), [], "a new volume starts with empty .own folders");
 });
@@ -52,6 +52,11 @@ test("a link that leads out of its own places is put back to the server's own, a
   const out = fs.mkdtempSync(path.join(os.tmpdir(), "out-")); t.after(() => fs.rmSync(out, { recursive: true, force: true })); fs.writeFileSync(path.join(out, "5.json"), "elsewhere");
   for (const target of [out, "../x", "taken/scenes/" + R1, "recs.own/../.."]) { fs.rmSync(path.join(d, "recs")); fs.symlinkSync(target, path.join(d, "recs")); l.migrate(); assert.equal(fs.readlinkSync(path.join(d, "recs")), "recs.own", target); }
   assert.equal(said.length, 4); assert.match(said[0], /^links: recs led elsewhere/); assert.ok(!said.join().includes(out), "not where");
+});
+
+test("the week's picks are a kind too: a folder named picks, swapped by one link (036)", (t) => {
+  const d = data(t); const l = new Links(d, () => {}); l.migrate();
+  taken(d, "picks", R1, { "picks.db": "one" }); l.swap("picks", R1); assert.equal(l.current("picks"), R1); assert.equal(read(d, "picks/picks.db"), "one");
 });
 
 test("the atlas is a kind like vectors: migrate makes scenes2.own, and a swap round-trips (031)", (t) => {

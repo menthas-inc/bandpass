@@ -19,6 +19,7 @@ import { Seal } from "./seal.mjs";
 import { Refused } from "./wire.mjs";
 import { Like, likeBody } from "./like.mjs";
 import { Taste, tasteBody } from "./taste.mjs";
+import { Picks, picksBody } from "./picks.mjs";
 import { Atlas } from "./scenes.mjs";
 import { MAX_RESULT, openCrawl } from "./crawl.mjs";
 import { HEADERS as OPS_HEADERS, Ops, file as opsFile } from "./ops.mjs";
@@ -303,6 +304,24 @@ export const ROUTES = [
       return out;
     } finally { const left = tasting.get(fanId) - 1; if (left > 0) tasting.set(fanId, left); else tasting.delete(fanId); }
   } },
+  // Spec 036: the track each album of a list starts on, by what the list is about. The fan is the token's (AC-13): the body holds keys, a word,
+  // and the seeds or radio that word needs. Its own two in flight and its own day's keys, apart from /taste's (a list asks for both). The log holds counts and the word.
+  { method: "POST", path: "/picks", auth: "fan", limit: MAX_LIKE, run: async ({ picks, picked, picking, now }, body, note, fanId, req) => {
+    const ask = picksBody(body);
+    if (!picks) throw new HttpError(404, "none");
+    const mine = picking.get(fanId) ?? 0;
+    if (mine >= TASTE_A_FAN) throw new HttpError(409, "two requests are already running");
+    const day = Math.floor(now() / DAY); const had = picked.get(fanId);
+    const n = (had?.day === day ? had.n : 0) + ask.keys.length;
+    if (n > TASTE_KEYS_A_DAY) throw new HttpError(429, "too many keys today");
+    picked.set(fanId, { day, n }); picking.set(fanId, mine + 1);
+    try {
+      const out = await picks.ask(ask, fanId, { deadline: Date.now() + LIKE_MS, closed: () => req.socket.destroyed });
+      if (!out) throw new HttpError(404, "none");
+      note(`asked=${ask.keys.length} answered=${out.picks.length} by=${ask.by}`);
+      return out;
+    } finally { const left = picking.get(fanId) - 1; if (left > 0) picking.set(fanId, left); else picking.delete(fanId); }
+  } },
   // Spec 031: the fan's cut of the scenes atlas (GET /scenes, unchanged above) plus membership for list filters, search over
   // names and aliases, and a scene's radio list. A POST so every key, word or id travels in the body (AC-11); nothing of an
   // ask is stored, and the log holds counts only (BP-6). The three share one in-flight cap, as /taste's.
@@ -346,11 +365,11 @@ export class Minute {
 }
 
 /** The request handler. Its log lines hold the route, the status, the time, a fan id and counts: never a body, a key or a name (BP-6). */
-export function createApp({ archive, state, uploadKey, workerKey = null, crawl = null, ops = null, log = console.log, now = Date.now, dataDir = null, seal = null, take = null, scrub = null, mode = "off", like = dataDir ? new Like(path.join(dataDir, "like", "index.db")) : null, taste = dataDir ? new Taste(path.join(dataDir, "vectors", "vectors.db")) : null, atlas = dataDir ? new Atlas(path.join(dataDir, "scenes2", "atlas.db"), path.join(dataDir, "like", "index.db")) : null }) {
+export function createApp({ archive, state, uploadKey, workerKey = null, crawl = null, ops = null, log = console.log, now = Date.now, dataDir = null, seal = null, take = null, scrub = null, mode = "off", like = dataDir ? new Like(path.join(dataDir, "like", "index.db")) : null, taste = dataDir ? new Taste(path.join(dataDir, "vectors", "vectors.db")) : null, atlas = dataDir ? new Atlas(path.join(dataDir, "scenes2", "atlas.db"), path.join(dataDir, "like", "index.db")) : null, picks = dataDir ? new Picks(path.join(dataDir, "picks", "picks.db"), path.join(dataDir, "like", "index.db")) : null }) {
   if (typeof uploadKey !== "string" || uploadKey.length < 32) throw new Error("the upload key is missing or shorter than 32 characters");
   // No worker's key, or one that is the operator's own: nothing opens the worker's routes.
   const keys = { upload: uploadKey, worker: typeof workerKey === "string" && workerKey.length >= 32 && workerKey !== uploadKey ? workerKey : null };
-  const ctx = { archive, state, crawl, ops, dataDir, seal, take, scrub, mode, like, now, likes: new Minute(), results: new Minute(), asking: new Map(), supplied: new Map(), taste, tasted: new Map(), tasting: new Map(), atlas, scenesAsking: new Map() };
+  const ctx = { archive, state, crawl, ops, dataDir, seal, take, scrub, mode, like, now, likes: new Minute(), results: new Minute(), asking: new Map(), supplied: new Map(), taste, tasted: new Map(), tasting: new Map(), atlas, scenesAsking: new Map(), picks, picked: new Map(), picking: new Map() };
   const wrong = new Minute(); const writes = new Minute(); const reads = new Minute(); const closed = new Map();
   return async (req, res) => {
     const t0 = Date.now(); const notes = [];

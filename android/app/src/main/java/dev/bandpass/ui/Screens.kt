@@ -436,13 +436,14 @@ fun AlbumScreen(
 
 /** 006: the admin screen's Sync section. [line]: its one status line. [asking]: the token field shows (nothing connected, or a token to replace). */
 data class SyncUi(val line: String, val connected: Boolean, val asking: Boolean, val hasServer: Boolean = true)
-data class AdminState(val hour: Int, val day: Int, val pausedUntil: Long, val background: Boolean, val version: String)
+data class AdminState(val hour: Int, val day: Int, val pausedUntil: Long, val background: Boolean, val version: String, val radio: dev.bandpass.feed.RadioStart = dev.bandpass.feed.RadioStart.Default)
 
 @Composable
 fun AdminScreen(
     s: AdminState, now: Long, onBack: () -> Unit, onReset: () -> Unit, onBackground: (Boolean) -> Unit, onLogOut: () -> Unit, onPretend429: (() -> Unit)? = null,
     onExport: () -> Unit = {}, onImport: () -> Unit = {},
     sync: SyncUi? = null, onConnect: (String) -> Unit = {}, onDisconnect: () -> Unit = {},
+    onRadioStart: (dev.bandpass.feed.RadioStart) -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState())) {
         Row(Modifier.padding(horizontal = 8.dp)) { IconAction(R.drawable.ic_back, "Back", onBack) }
@@ -458,6 +459,9 @@ fun AdminScreen(
             Text("Refresh the feed in the background", style = t("body"), modifier = Modifier.weight(1f))
             Switch(checked = s.background, onCheckedChange = null, colors = SwitchDefaults.colors(checkedTrackColor = Tide.accent, checkedThumbColor = Tide.onAccent))
         }
+        // Spec 036, decision 4: one setting for every radio; a radio's own sheet has none.
+        Section("Radio albums start on")
+        RadioStartGroup(s.radio, onRadioStart)
         // 006 AC-19: what was heard, the same on every device with the token. The same words as the extension's options page.
         sync?.let { s ->
             Section("Sync")

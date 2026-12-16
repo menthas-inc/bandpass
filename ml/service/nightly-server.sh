@@ -66,4 +66,7 @@ if [ "${PLACE:-}" = 1 ] || { [ -z "${PLACE:-}" ] && { [ "$(date -u +%u)" = 7 ] |
 fi
 step scenes2_cuts python ml/jobs/scenes2.py cuts --fans "$FANS" || echo "the fans' cuts failed: yesterday's stand"
 after scenes
+# Spec 036: the week's picks file, brought by the job from its own pointer (night.py _picks), published last of all and only when it is there.
+# A night with none, or with a pointer that was refused, makes nothing: the lists stand. Soft: the script runs under set -e.
+if [ -f "$DATA/picks/picks.db" ]; then after picks || echo "the picks were not published"; fi
 echo "$(date -u '+%F %T') nightly done"

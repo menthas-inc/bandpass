@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Spec 036: the debug build alone may speak plain http, to a server on the Mac (10.0.2.2 is the emulator's name for it). The release build has no such file. -->
+    <application android:networkSecurityConfig="@xml/debug_network" />
+</manifest>

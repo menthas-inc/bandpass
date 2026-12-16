@@ -55,6 +55,7 @@ import dev.bandpass.feed.ListCounts
 import dev.bandpass.feed.ListOrder
 import dev.bandpass.feed.ListSelection
 import dev.bandpass.feed.Rankable
+import dev.bandpass.feed.TasteNote
 import dev.bandpass.play.TrackRef
 import dev.bandpass.ui.theme.Tide
 import java.util.Calendar
@@ -76,6 +77,8 @@ data class BandState(
     val taste: dev.bandpass.feed.TasteNote = dev.bandpass.feed.TasteNote(),
     /** Spec 033: the fan's scenes over the list; null, none drawn. */
     val scenes: SceneUi? = null,
+    /** Spec 036: Albums start on. */
+    val start: StartUi? = null,
 )
 
 /** A photo or cover by its image id. */
@@ -137,7 +140,7 @@ fun BandScreen(
                     // The quiet pill beside the filled one, as the player's More playlists is drawn.
                     if (onLike != null && b.releases.isNotEmpty()) MoreLikeIcon(b.name, onLike)
                 }
-                ListControls(s.selection, "Newest first", onSelect) {
+                ListControls(s.selection, "Newest first", onSelect, s.start) {
                     ListChip("Unheard", s.counts.unheard, s.selection.unheardOnly) { onSelect { it.copy(unheardOnly = !it.unheardOnly) } }
                     ListChip("Albums only", s.counts.albums, s.selection.albumsOnly) { onSelect { it.copy(albumsOnly = !it.albumsOnly) } }
                     ListChip("Not owned", s.counts.notOwned, s.selection.notOwned) { onSelect { it.copy(notOwned = !it.notOwned) } }
@@ -162,7 +165,7 @@ fun BandScreen(
 
 /** The order menu (the list's own order, Supporters, Bought by fans you follow, Your taste; chosen again reverses) and the chips. */
 @Composable
-internal fun ListControls(sel: ListSelection, position: String, onSelect: ((ListSelection) -> ListSelection) -> Unit, chips: @Composable () -> Unit) {
+internal fun ListControls(sel: ListSelection, position: String, onSelect: ((ListSelection) -> ListSelection) -> Unit, start: StartUi? = null, chips: @Composable () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically) {
@@ -178,8 +181,10 @@ internal fun ListControls(sel: ListSelection, position: String, onSelect: ((List
                 }
             }
         }
+        start?.let { StartMenu(it) }
         chips()
     }
+    start?.let { TasteLine(TasteNote(it.note.line), {}) }
 }
 
 @Composable

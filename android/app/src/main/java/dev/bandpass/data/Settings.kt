@@ -52,6 +52,19 @@ class Settings(private val context: Context, private val box: TokenBox = Keystor
     }
     suspend fun recSelection(s: dev.bandpass.feed.RecSelection) = context.store.edit { it[recSelectionKey] = json.encodeToString(dev.bandpass.feed.RecSelection.serializer(), s) }
 
+    /** Spec 036 AC-8: "Albums start on", one choice a list, kept across restarts and apart from the filters. A name that is no longer offered reads as the list's default. */
+    val starts: Flow<Map<dev.bandpass.feed.PickList, dev.bandpass.feed.Start>> = context.store.data.map { p ->
+        dev.bandpass.feed.PickList.entries.associateWith { l -> p[stringPreferencesKey("start.${l.code}")]?.let { n -> l.offers.firstOrNull { it.name == n } } ?: l.default }
+    }
+    /** Which lists the person has chosen on: one never touched starts as today even where its default reads Featured (AC-8). */
+    val chosen: Flow<Set<dev.bandpass.feed.PickList>> = context.store.data.map { p -> dev.bandpass.feed.PickList.entries.filter { p[stringPreferencesKey("start.${it.code}")] != null }.toSet() }
+    suspend fun start(list: dev.bandpass.feed.PickList, s: dev.bandpass.feed.Start) = context.store.edit { it[stringPreferencesKey("start.${list.code}")] = s.name }
+    /** Spec 036, decision 4: one setting for every radio. */
+    val radioStart: Flow<dev.bandpass.feed.RadioStart> = context.store.data.map { p ->
+        dev.bandpass.feed.RadioStart.entries.firstOrNull { it.name == p[stringPreferencesKey("radioStart")] } ?: dev.bandpass.feed.RadioStart.Default
+    }
+    suspend fun radioStart(r: dev.bandpass.feed.RadioStart) = context.store.edit { it[stringPreferencesKey("radioStart")] = r.name }
+
     /** The fans the person follows, from the collection summary: "K you follow" on the story line. */
     private val followingKey = stringSetPreferencesKey("following")
     val following: Flow<Set<Long>> = context.store.data.map { p -> p[followingKey].orEmpty().mapNotNull(String::toLongOrNull).toSet() }

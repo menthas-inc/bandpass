@@ -7,7 +7,7 @@ The model, its training and its lists are ml/cg's, the code the research measure
 between runs is code: weights are safetensors, the catalogue and the fans are arrays, each named with its size and checksum.
 """
 from __future__ import annotations
-import hashlib, json, os, re, shutil, sqlite3, sys, time
+import hashlib, json, os, re, shutil, sqlite3, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "cg"), os.path.join(HERE, "..", "local")]
@@ -283,15 +283,22 @@ def vectors(data: str, fans: list, cfg: dict | None = None) -> dict | None:
     return {"albums": albums, "fans": n_fans, "new_albums": int(len(new)), "cg_run": run}
 
 
+def run_picks(work, keep: str) -> int:
+    """Spec 036: the week's picks file (ml/jobs/picks.py), a process of its own so that its memory is given back, with the environment's own keys."""
+    return subprocess.run([sys.executable, os.path.join(HERE, "picks.py"), "run", keep]).returncode
+
+
 def weekly(work, keep: str, now=lambda: int(time.time() * 1000), out=print, commit=lambda: None, train=train, cfg: dict | None = None,
-           as_of: str | None = None, targets: list | None = None) -> int:
+           as_of: str | None = None, targets: list | None = None, picks=run_picks) -> int:
     """The week's model: the newest whole release on the volume -> prep, train, check -> the bucket, its pointer (models/cg.json)
     last and only when the check passes. Every step's files stay on the volume under the run, and a step whose files are
     there is not run again: a container that is replaced starts this function over (R5b, 2026-12-03).
     Every model is also named by its day (models/dated/<day>.json, with its exact cutoff), for the ranker's training, which
     needs the model of each of its cutoffs. `as_of`: a model of an earlier day, for that alone: cut at the day's start,
     never checked against the one in use, never pointed at. `targets`: the days the ranker will ask for (`dates`, when
-    not given); one with no model within three days of it is made as of it, after the week's own."""
+    not given); one with no model within three days of it is made as of it, after the week's own.
+    `picks`: called with (work, keep) once the week's model is in service, never for an `as_of` model; whatever it does or raises costs the week
+    nothing and `code` is not its to change (spec 036: its file has a pointer of its own, models/picks.json, and is not in cg.json's)."""
     kept = os.path.join(keep, "dataset"); v = newest(keep)
     if not v: out("cg: no release on the volume"); return 1
     day = as_of.replace("-", "") if as_of else time.strftime("%Y%m%d", time.gmtime(now() / 1000))
@@ -345,6 +352,10 @@ def weekly(work, keep: str, now=lambda: int(time.time() * 1000), out=print, comm
         if old != run and now() / 1000 - os.path.getmtime(p) > 3 * 86_400: shutil.rmtree(p, ignore_errors=True)
     commit()
     code = 0
+    if not as_of and picks:
+        try:
+            if rc := picks(work, keep): out(f"{run} picks exit {rc}")
+        except Exception as e: out(f"{run} picks {type(e).__name__}")
     if not as_of:
         try:
             want = dates(keep)["needed"] if targets is None else targets
@@ -353,7 +364,7 @@ def weekly(work, keep: str, now=lambda: int(time.time() * 1000), out=print, comm
             out(f"{run} dates {type(e).__name__}"); want, have = [], []
         for t in want:
             if not any(abs(day_ms(t) - x) <= 3 * DAY for x in have):
-                code |= weekly(work, keep, now=now, out=out, commit=commit, train=train, cfg=cfg, as_of=t)
+                code |= weekly(work, keep, now=now, out=out, commit=commit, train=train, cfg=cfg, as_of=t, picks=picks)
     return code
 
 

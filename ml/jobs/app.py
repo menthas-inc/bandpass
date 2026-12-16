@@ -4,6 +4,7 @@ and train.py, which know nothing of Modal. From the repo root:
     modal deploy ml/jobs/app.py                                         both, on their clocks (JOBS_NIGHT=0 or JOBS_TRAIN=0 leaves one's out)
     modal run ml/jobs/app.py --job night --memory 65536 --cpu 8         one run by hand, at another size
     modal run ml/jobs/app.py --job cg                                   the week's candidate model by hand (spec 025)
+    modal run ml/jobs/app.py --job picks                                the week's picks file by hand (spec 036): the model cg.json names, the newest release
     modal run ml/jobs/app.py --job dates                                the days the ranker's training will ask a model for
     modal run --detach ml/jobs/app.py --job cg --as-of 2026-09-13,2026-08-16     models of earlier days, for those days' tables
 """
@@ -85,6 +86,18 @@ def cg(as_of: str = ""):
     if c.weekly(work, "/keep", commit=keep.commit, as_of=as_of or None): raise RuntimeError("cg exit 1")
 
 
+# Spec 036: the week's picks file, by hand. The cg function makes it each Saturday as a process of its own, after near (cg.run_picks); this is the
+# same function on the model models/cg.json names and the newest release on the volume. It writes the file, then its pointer (models/picks.json), and nothing else.
+@app.function(image=gpu_image, gpu="T4", cpu=4, memory=(16_384, 61_440), volumes={"/keep": keep}, timeout=2 * 3600, max_containers=1, secrets=keys[1:])
+def picks():
+    sys.path.insert(0, "/app/ml/jobs")
+    import night as n, picks as p
+    keep.reload()
+    e = os.environ
+    work = n.Bucket("bandpass-work", "/app", e["BANDPASS_R2_ENDPOINT"], e["BANDPASS_WORK_ID"], e["BANDPASS_WORK_PASS"])
+    if p.run(work, "/keep", workers=4): raise RuntimeError("picks exit 1")
+
+
 @app.function(image=image, cpu=2, memory=(16_384, 32_768), volumes={"/keep": keep}, timeout=1800)
 def dates():
     """The ranker's calendar on the newest release: its gate and its five cutoffs (cg.dates). Reads the volume; holds no key."""
@@ -103,6 +116,6 @@ def main(job: str, memory: int = 0, cpu: float = 0, as_of: str = ""):
         for d in days: cg.spawn(d)
         return
     if job == "dates": return dates.remote()
-    f = {"night": night, "train": train, "cg": cg}.get(job) or sys.exit("--job night, --job train, --job cg or --job dates")
+    f = {"night": night, "train": train, "cg": cg, "picks": picks}.get(job) or sys.exit("--job night, --job train, --job cg, --job picks or --job dates")
     size = {k: v for k, v in (("memory", memory), ("cpu", cpu)) if v}
     (f.with_options(**size) if size else f).remote()

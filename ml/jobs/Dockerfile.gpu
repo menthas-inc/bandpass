@@ -13,6 +13,8 @@ WORKDIR /app
 COPY server/ server/
 COPY ml/lib/ ml/lib/
 COPY ml/local/ ml/local/
+# Spec 036: the picks file reads the words part as the Like index does.
+COPY ml/dataset/like_index.py ml/dataset/like_index.py
 COPY ml/jobs/ ml/jobs/
 COPY ml/cg/ ml/cg/
-RUN python -c "import sys; sys.path[:0] = ['ml/jobs', 'ml/cg', 'ml/local']; import cg, run, data, model, night"
+RUN python -c "import sys; sys.path[:0] = ['ml/jobs', 'ml/cg', 'ml/local']; import cg, run, data, model, night, picks; sys.path.insert(0, 'ml/dataset'); import like_index"

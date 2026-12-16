@@ -65,6 +65,8 @@ data class CollectionState(
     val whole: Boolean = false,
     /** Spec 033: the fan's scenes over the list; null, none drawn. */
     val scenes: SceneUi? = null,
+    /** Spec 036: Albums start on. */
+    val start: StartUi? = null,
 )
 
 internal fun ListSelection.orderLabel(position: String): String = when (order) {
@@ -170,7 +172,7 @@ internal fun CollectionTabs(tab: CollectionTab, onTab: (CollectionTab) -> Unit) 
 @Composable
 private fun Controls(s: CollectionState, onSelect: ((ListSelection) -> ListSelection) -> Unit) {
     val sel = s.selection
-    ListControls(sel, s.tab.position, onSelect) {
+    ListControls(sel, s.tab.position, onSelect, s.start) {
         if (s.tab == CollectionTab.Wishlist) ListChip("Purchasable", s.counts.purchasable, sel.purchasable) { onSelect { it.copy(purchasable = !it.purchasable) } }
         ListChip("Albums only", s.counts.albums, sel.albumsOnly) { onSelect { it.copy(albumsOnly = !it.albumsOnly) } }
         s.scenes?.let { SceneChips(it) }

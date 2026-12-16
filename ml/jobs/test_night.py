@@ -221,6 +221,41 @@ class Pair(Base):
             out.append({"name": name, "size": len(body), "sha256": hashlib.sha256(body.encode()).hexdigest()})
         (self.work.root / "models/scenes2.json").write_text(json.dumps({"version": version, "files": out, **o}))
 
+    def picks(self, run="p-20261201-0000abcd", files=(("picks.db", "a picks file"),), **o):
+        """Spec 036: the week's picks file, by a pointer of its own beside the candidate model's."""
+        out = []
+        for name, body in files:
+            p = self.work.root / f"models/picks/{run}/{name}"; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(body)
+            out.append({"name": name, "size": len(body), "sha256": hashlib.sha256(body.encode()).hexdigest()})
+        (self.work.root / "models/picks.json").write_text(json.dumps({"run": run, "trained_at": 1_700_700_000_000, "files": out, **o}))
+
+    def test_the_picks_file_in_use_is_brought_and_published_last_of_all(self):
+        self.pair(); self.picks(); self.put_ask(); self.assertEqual(self.run_night(), 0, self.said)
+        self.assertEqual((self.data / "picks/picks.db").read_text(), "a picks file")
+        mine = [k for k in self.work.puts if not k.endswith(("progress.json", "starts.json"))]; i = mine.index(f"runs/{RUN}/picks/picks.db")
+        self.assertEqual(mine[i:i + 2], [f"runs/{RUN}/picks/picks.db", f"runs/{RUN}/picks.json"]); self.assertLess(mine.index(f"runs/{RUN}/scenes.json"), i, "last of all")
+        v = self.work.json(f"runs/{RUN}/picks.json"); self.assertEqual(([f["name"] for f in v["files"]], v["kind"], v["not_scored"]), (["picks.db"], "picks", []))
+        self.assertEqual(self.work.json(f"runs/{RUN}/report.json")["outcome"], "ok")
+
+    def test_with_no_picks_pointer_the_night_ends_as_before_and_publishes_nothing_of_it(self):
+        self.pair(); self.put_ask(); self.assertEqual(self.run_night(), 0, self.said)
+        self.assertFalse((self.data / "picks").exists()); self.assertFalse(any("picks" in k for k in self.work.puts), self.work.puts); self.assertEqual(self.said, [l for l in self.said if "picks" not in l])
+
+    def test_a_picks_pointer_that_is_not_the_one_named_is_left_out_and_the_night_goes_on(self):
+        for bad in ({"run": "../../etc"}, {"files": (("picks.db", "x"), ("run.py", "y"))}, {"files": (("catalog.npz", "x"),)}, {"files": ()}, {"run": "t-20261201-0000abcd"}, "bytes"):
+            with self.subTest(bad=str(bad)[:40]):
+                self.setUp(); self.pair(); self.picks(**(bad if isinstance(bad, dict) else {}))
+                if bad == "bytes": (self.work.root / "models/picks/p-20261201-0000abcd/picks.db").write_text("not the bytes named")
+                self.put_ask(); self.assertEqual(self.run_night(), 0, self.said)
+                self.assertFalse((self.data / "picks").exists() and any((self.data / "picks").iterdir()), "nothing of it is left")
+                self.assertIn(f"runs/{RUN}/lists.json", self.work.puts); self.assertFalse(any("picks" in k for k in self.work.puts), self.work.puts)
+                self.assertTrue(any(l.endswith("picks Refused") for l in self.said), self.said)
+
+    def test_put_picks_publishes_the_kept_file_under_the_picks_kind(self):
+        n = self.night(); n.ask = self.ask; n.tmp = tempfile.mkdtemp(); self.addCleanup(shutil.rmtree, n.tmp, True)
+        (self.data / "picks").mkdir(parents=True); (self.data / "picks/picks.db").write_text("picks"); n._put_picks()
+        self.assertEqual((self.work.root / f"runs/{RUN}/picks/picks.db").read_text(), "picks"); self.assertEqual(self.work.json(f"runs/{RUN}/picks.json")["kind"], "picks")
+
     def test_a_pair_that_is_not_what_was_named_ends_the_run_before_a_step(self):
         self.pair(); (self.work.root / "models/t-20261122-00000000/eval.json").unlink(); self.put_ask(); self.assertEqual(self.run_night(), 1); self.assertEqual(self.ran(), [])
 

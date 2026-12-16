@@ -40,6 +40,8 @@ data class FanPageState(val name: String, val username: String, val imageId: Lon
     val reading: Int? = null, val total: Int = 0,
     /** Spec 033: the fan's scenes over the list; null, none drawn. */
     val scenes: SceneUi? = null,
+    /** Spec 036: Albums start on. */
+    val start: StartUi? = null,
 )
 
 /**
@@ -80,7 +82,7 @@ fun FanPageScreen(s: FanPageState, playing: String?, starting: String?, now: Lon
                 Text("Follow on Bandcamp", style = t("secondary"), color = Tide.accent,
                     modifier = Modifier.defaultMinSize(minHeight = sz("minTouch")).clickable(role = Role.Button, onClick = onFollow).padding(vertical = 14.dp))
             }
-            ListControls(s.selection, "Newest first", onSelect) {
+            ListControls(s.selection, "Newest first", onSelect, s.start) {
                 ListChip("Unheard", s.counts.unheard, s.selection.unheardOnly) { onSelect { it.copy(unheardOnly = !it.unheardOnly) } }
                 ListChip("Albums only", s.counts.albums, s.selection.albumsOnly) { onSelect { it.copy(albumsOnly = !it.albumsOnly) } }
                 ListChip("Not owned", s.counts.notOwned, s.selection.notOwned) { onSelect { it.copy(notOwned = !it.notOwned) } }

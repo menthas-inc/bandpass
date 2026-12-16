@@ -76,6 +76,8 @@ data class RecsState(
     val choices: List<String>? = null, val chosen: Int = 0,
     /** Spec 033: the fan's scenes over the list; null, none drawn. */
     val scenes: SceneUi? = null,
+    /** Spec 036: Albums start on. */
+    val start: StartUi? = null,
 )
 
 /**
@@ -200,7 +202,7 @@ private fun RecSheet(s: RecsState, onSelect: ((RecSelection) -> RecSelection) ->
     Column(Modifier.fillMaxSize().background(Tide.sheetFlat).statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconAction(R.drawable.ic_close, "Close", onClose)
-            Text(if (s.order == null && s.choices == null) "Filter" else "Sort and filter", style = t("sheetTitle"), modifier = Modifier.weight(1f).semantics { heading() })
+            Text(if (s.order == null && s.choices == null && s.start == null) "Filter" else "Sort and filter", style = t("sheetTitle"), modifier = Modifier.weight(1f).semantics { heading() })
             SmallAction("Reset", "Reset the filters") { onSelect { RecSelection() }; s.scenes?.none() }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
@@ -215,6 +217,7 @@ private fun RecSheet(s: RecsState, onSelect: ((RecSelection) -> RecSelection) ->
                 SheetHead("Order")
                 c.forEachIndexed { i, label -> OrderRow(label, i == s.chosen, false, label) { onChoose(i) } }
             }
+            s.start?.let { StartGroup(it) }
             SheetHead("Filters")
             SwitchRow("Unheard only", c.unheard, sel.unheardOnly) { onSelect { it.copy(unheardOnly = !it.unheardOnly) } }
             SwitchRow("New to me", c.newToMe, sel.newToMe) { onSelect { it.copy(newToMe = !it.newToMe) } }

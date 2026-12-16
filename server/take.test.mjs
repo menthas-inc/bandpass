@@ -10,7 +10,7 @@ import { DatabaseSync } from "node:sqlite";
 import { State } from "./state.mjs";
 import { Take } from "./take.mjs";
 import { Links } from "./serve.mjs";
-import { likeIndex } from "./fixtures.mjs";
+import { likeIndex, picksDb, q8 } from "./fixtures.mjs";
 
 const hex = (b) => createHash("sha256").update(b).digest("hex");
 const HOUR = 3_600_000, DAY = 86_400_000, T0 = Date.UTC(2026, 10, 25, 8, 50);
@@ -138,7 +138,7 @@ test("a fan named as not scored needs no list; an index within a tenth is taken;
 
 test("a run the server did not ask for is never looked at, and one that is not newer than what was taken is refused", async (t) => {
   // (The day's sweep reads one pointer of its own, the candidate model in use: spec 025. No run's file is read.)
-  const w = world(t); w.publish(R2, "lists", LISTS); await w.take.tick(); assert.deepEqual([w.work.gets.filter((k) => k !== "models/cg.json"), w.kept("lists")], [[], []]);
+  const w = world(t); w.publish(R2, "lists", LISTS); await w.take.tick(); assert.deepEqual([w.work.gets.filter((k) => !k.startsWith("models/") || !k.endsWith(".json")), w.kept("lists")], [[], []]);
   w.run(R1); w.clock.now += 60_000; w.run(R2); await w.take.tick(); assert.deepEqual(w.kept("lists"), [R2]);
   w.publish(R1, "lists", LISTS); await w.take.tick(); assert.deepEqual(w.kept("lists"), [R2]); assert.equal(w.take.state().lists.run, R2);
 });
@@ -238,6 +238,67 @@ test("an atlas a tenth under the one in service is refused", async (t) => {
   assert.equal(w.why("atlas"), "17 albums, 20 in service"); assert.equal(w.links.current("atlas"), R1);
 });
 
+// Spec 036 slice A: the week's picks, one SQLite file, not fan-keyed. Its records are read as data: lengths, and the floor of two buyers (BP-3).
+function picks(dir, { albums = 20, n = 3, meta = {}, edit = null, name = "picks.db" } = {}) {
+  const f = path.join(dir, name); fs.rmSync(f, { force: true });
+  const D = 0.2 / 127; const ids = Array.from({ length: albums }, (_, i) => i + 1);
+  picksDb(f, { vecs: ids.map((i) => [i, q8(i % 64)]), picks: ids.map((i) => [i, [[i * 10 + 1, n, D, q8(i % 64)], [i * 10 + 2, 2, D, q8(1)]]]), second: [[7, [[1, 12]]]], meta });
+  if (edit) { const d = new DatabaseSync(f); edit(d); d.close(); }
+  return fs.readFileSync(f);
+}
+
+test("the week's picks are taken as one file, checked as data, and go into service", async (t) => {
+  const w = world(t); w.run(); w.publish(R1, "picks", { "picks.db": picks(w.dir) }); await w.take.tick();
+  assert.deepEqual(w.kept("picks"), [R1], w.said.join()); assert.equal(w.why("picks"), null); assert.equal(w.links.current("picks"), R1);
+  assert.equal(rows(path.join(w.data, "picks/picks.db"), "vec").length, 20);
+});
+
+const BAD = { sql: (x) => (w) => picks(w.dir, { edit: (d) => d.exec(x) }) };
+const picksRefusals = {
+  "not a database": [() => "not a database"],
+  "a fifth table": [BAD.sql("create table extra(x)")],
+  "something that runs": [BAD.sql("create view v as select 1")],
+  "a trigger": [BAD.sql("create trigger tr after insert on vec begin delete from pick; end")],
+  "no fan_sd": [BAD.sql("delete from meta where k = 'fan_sd'")],
+  "a sd of 0": [BAD.sql("update meta set v = 0 where k = 'seed_sd'")],
+  "a floor of 3": [(w) => picks(w.dir, { meta: { floor: 3 } })],
+  "a floor of 1": [(w) => picks(w.dir, { meta: { floor: 1 } })],
+  "another width": [(w) => picks(w.dir, { meta: { dim: 32 } })],
+  "a run that is not one": [(w) => picks(w.dir, { meta: { cg_run: "../../etc" } })],
+  "a track with one buyer": [(w) => picks(w.dir, { n: 1 })],
+  "a track with no buyers": [(w) => picks(w.dir, { n: 0 })],
+  "a pick of 79 bytes": [BAD.sql("update pick set v = substr(v, 1, 79) where album = 3")],
+  "a pick of 81 bytes": [BAD.sql("update pick set v = v || x'00' where album = 3")],
+  "a pick with no bytes": [BAD.sql("update pick set v = zeroblob(0) where album = 3")],
+  "a pick of 1,001 records": [(w) => picks(w.dir, { edit: (d) => { const one = d.prepare("select v from pick where album = 3").get().v; d.prepare("update pick set v = ? where album = 3").run(Buffer.concat(Array(1001).fill(one.subarray(0, 80)))); } })],
+  "a pick that is text": [BAD.sql("update pick set v = 'picks' where album = 3")],
+  "a vec of 63 bytes": [BAD.sql("update vec set v = zeroblob(63) where id = 3")],
+  "a second of 15 bytes": [BAD.sql("update second set v = zeroblob(15) where node = 7")],
+  "no albums": [(w) => picks(w.dir, { albums: 0 })],
+};
+for (const [name, [make]] of Object.entries(picksRefusals)) {
+  test(`the picks are refused whole, and the one in service stays: ${name}`, async (t) => {
+    const w = world(t); w.run(); w.publish(R1, "picks", { "picks.db": picks(w.dir) }); await w.take.tick();
+    w.clock.now += HOUR; w.run(R2); w.publish(R2, "picks", { "picks.db": make(w) }); await w.take.tick();
+    assert.equal(w.why("picks"), "picks.db is not usable"); assert.deepEqual(w.kept("picks"), [R1]); assert.equal(w.links.current("picks"), R1);
+  });
+}
+
+test("a picks file a tenth under the one in service is refused; a file over 2 GB is not read", async (t) => {
+  const w = world(t); w.run(); w.publish(R1, "picks", { "picks.db": picks(w.dir, { albums: 20 }) }); await w.take.tick();
+  w.clock.now += HOUR; w.run(R2); w.publish(R2, "picks", { "picks.db": picks(w.dir, { albums: 17 }) }); await w.take.tick();
+  assert.equal(w.why("picks"), "17 albums, 20 in service"); assert.equal(w.links.current("picks"), R1);
+  w.clock.now += HOUR; w.run(R3); w.publish(R3, "picks", { "picks.db": picks(w.dir, { albums: 19 }) }, { files: [{ name: "picks.db", size: 2 * 1024 ** 3 + 1, sha256: "0".repeat(64) }] }); await w.take.tick();
+  assert.equal(w.why("picks"), "a size");
+});
+
+test("the day's sweep keeps the run models/picks.json names, however old", async (t) => {
+  const w = world(t); const old = "t-20260101-000000b1", other = "t-20260101-000000b2";
+  for (const r of [old, other, "t-20261120-000000b3", "t-20261121-000000b4"]) w.work.put(`models/${r}/cg.db`, "x");   // the newest two of a kind stay on their own
+  w.work.put("models/picks.json", { run: old, trained_at: 1, files: [] });
+  await w.take.sweep(); assert.ok(w.work.o.has(`models/${old}/cg.db`)); assert.ok(!w.work.o.has(`models/${other}/cg.db`));
+});
+
 test("a file of a fan no longer listed is dropped, at the take and after it", async (t) => {
   const w = world(t); w.run(); w.state.db.prepare("delete from fan where fan_id = 900").run(); w.publish(R1, "lists", LISTS); await w.take.tick();
   assert.deepEqual(fs.readdirSync(path.join(w.data, "taken/lists", R1)), ["5.json"]);
@@ -263,7 +324,7 @@ test("a link where its folder goes is removed, not followed", async (t) => {
 });
 
 test("looked at each minute for eight hours, then each hour for a day, then not; off never", async (t) => {
-  const w = world(t); w.run(); const n = () => { const c = w.work.gets.filter((k) => k !== "models/cg.json").length; w.work.gets.length = 0; return c; };   // the day's sweep reads that one pointer (025)
+  const w = world(t); w.run(); const n = () => { const c = w.work.gets.filter((k) => !k.startsWith("models/") || !k.endsWith(".json")).length; w.work.gets.length = 0; return c; };   // the day's sweep reads that one pointer (025)
   await w.take.tick(); assert.ok(n()); w.clock.now += 60_000; await w.take.tick(); assert.ok(n());
   w.clock.now = T0 + 9 * HOUR; await w.take.tick(); n(); w.clock.now += 60_000; await w.take.tick(); assert.equal(n(), 0); w.clock.now += HOUR; await w.take.tick(); assert.ok(n());
   w.clock.now = T0 + 25 * HOUR; await w.take.tick(); assert.equal(n(), 0);

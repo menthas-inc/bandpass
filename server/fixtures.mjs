@@ -57,3 +57,33 @@ export function vectorsDb(file, { albums = [], fans = [], near = [], builtAt = 1
   db.close();
   fs.renameSync(tmp, file);
 }
+
+/** One `pick` record (spec 036 impl-spec, picks.db): 80 bytes, little-endian: int64 track, int32 n, float32 scale, 64 int8. `v`: 64 numbers already rounded. */
+export function pickRec(track, n, scale, v) {
+  const b = Buffer.alloc(80); b.writeBigInt64LE(BigInt(track), 0); b.writeInt32LE(n, 8); b.writeFloatLE(scale, 12); Buffer.from(Int8Array.from(v)).copy(b, 16); return b;
+}
+/** An int8 vector as `ml/jobs/picks.py` writes one, round(127 x): zero but for `value` at `axis` (and a second pair when given). A Buffer of 64. */
+export function q8(axis, value = 1, axis2, value2) {
+  const v = new Int8Array(64); v[axis] = Math.round(127 * value); if (axis2 !== undefined) v[axis2] = Math.round(127 * value2); return Buffer.from(v.buffer);
+}
+/**
+ * The week's picks file (spec 036's impl-spec; `ml/jobs/picks.py` writes it, server/picks.mjs reads it) under another name and renamed.
+ * `vecs`: [id, 64 bytes] (an album's id, or minus a stand-alone track's); `picks`: [album, [[track, n, scale, v], ...]] in the order ties
+ * are settled, or [album, blob] for one of another shape; `second`: [radio, [[album, track], ...]] as int64 pairs, or [radio, blob].
+ * `meta` overrides the defaults; a value of undefined leaves the key out.
+ */
+export function picksDb(file, { vecs = [], picks = [], second = [], meta = {} } = {}) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = `${file}.tmp`; fs.rmSync(tmp, { force: true });
+  const db = new DatabaseSync(tmp);
+  db.exec("create table meta(k text primary key, v); create table vec(id integer primary key, v blob); create table pick(album integer primary key, v blob); create table second(node integer primary key, v blob)");
+  const m = db.prepare("insert into meta values (?, ?)");
+  const base = { built_at: 1_796_000_000, cg_run: "t-20261213-3ebeecb8", release: "v36", dim: 64, floor: 2, fan_b: 2, fan_k: 3, fan_sd: 0.1, seed_b: 4, seed_k: 10, seed_sd: 0.1 };
+  for (const [k, v] of Object.entries({ ...base, ...meta })) if (v !== undefined) m.run(k, v);
+  const vec = db.prepare("insert into vec values (?, ?)"); for (const [id, v] of vecs) vec.run(id, v);
+  const pick = db.prepare("insert into pick values (?, ?)"); for (const [album, v] of picks) pick.run(album, Array.isArray(v) ? Buffer.concat(v.map((r) => pickRec(...r))) : v);
+  const sec = db.prepare("insert into second values (?, ?)");
+  for (const [node, v] of second) sec.run(node, Array.isArray(v) ? Buffer.concat(v.map(([a, t]) => { const b = Buffer.alloc(16); b.writeBigInt64LE(BigInt(a), 0); b.writeBigInt64LE(BigInt(t), 8); return b; })) : v);
+  db.close();
+  fs.renameSync(tmp, file);
+}

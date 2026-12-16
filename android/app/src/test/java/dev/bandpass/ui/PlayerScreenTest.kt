@@ -71,6 +71,11 @@ class PlayerScreenTest {
         var r by mutableStateOf(ref.copy(lead = true))
         compose.setContent { PlayerScreen(state().copy(ref = r), {}, {}, {}, {}, {}, {}, {}, {}) }
         compose.onNodeWithText("Featured track · from an album").assertIsDisplayed()
+        // The word of the pick says how the track was chosen.
+        for ((how, label) in listOf("first" to "First track", "taste" to "Your taste", "fit" to "Best fit", "bought" to "Popular track", "close" to "Closest to the radio", "featured" to "Featured track")) {
+            r = ref.copy(lead = true, how = how)
+            compose.onNodeWithText("$label · from an album").assertIsDisplayed()
+        }
         r = ref
         compose.onNodeWithText("From the album").assertIsDisplayed()
         r = ref.copy(type = "t", tralbumId = 5, album = "")

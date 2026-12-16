@@ -10,12 +10,13 @@ import { fileURLToPath } from "node:url";
 
 const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), "../ml/service/nightly-server.sh");
 /** Runs the script; the commands it ran, in order, a step as its own command line. `fail` is the step or publish that fails. */
-function night(t, { env = {}, args = [], day = 3, model = true, fans = "11,22", fail = "", vectors = false, releases = [], cpu = "X86_V4 AVX512_ICL", arch = "x86_64", atlas = true } = {}) {
+function night(t, { env = {}, args = [], day = 3, model = true, fans = "11,22", fail = "", vectors = false, releases = [], picks = false, cpu = "X86_V4 AVX512_ICL", arch = "x86_64", atlas = true } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "night-")); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const bin = path.join(dir, "bin"), data = path.join(dir, "data"), log = path.join(dir, "log"); fs.mkdirSync(bin); fs.mkdirSync(path.join(data, "recs/model"), { recursive: true }); fs.writeFileSync(log, "");
   for (const f of ["11.json", "22.json", "latest.json"]) fs.writeFileSync(path.join(data, "recs", f), "a list");
   if (model) fs.writeFileSync(path.join(data, "recs/model/ranker.txt"), "x");
   if (vectors) { fs.mkdirSync(path.join(data, "vectors")); fs.writeFileSync(path.join(data, "vectors/vectors.db"), "v"); }
+  if (picks) { fs.mkdirSync(path.join(data, "picks")); fs.writeFileSync(path.join(data, "picks/picks.db"), "p"); }
   for (const v of releases) fs.mkdirSync(path.join(data, "dataset", v), { recursive: true });
   const keep = path.join(dir, "keep"); fs.mkdirSync(path.join(keep, "scenes2"), { recursive: true }); if (atlas) fs.writeFileSync(path.join(keep, "scenes2/atlas.db"), "a");
   const stub = (name, body) => fs.writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
@@ -90,6 +91,15 @@ test("PUBLISH runs after each kind is made, in order, and its failure ends the r
     [BUILD, "publish now build", TRAIN, PREDICT, FOLLOW, "publish now lists", LIKE, "publish now like", VECTORS, PLACE, "publish now atlas", CUTS, "publish now scenes"]);
   const r = night(t, { env, fail: "lists" });
   assert.notEqual(r.code, 0); assert.deepEqual(r.steps, [BUILD, PREDICT, FOLLOW]); assert.equal(r.lines.at(-1), "finish");
+});
+
+test("the picks are published last of all, only when the file is there, and their failure costs the night nothing (036)", (t) => {
+  const env = { PUBLISH: "publish now" };
+  const r = night(t, { env, picks: true });
+  assert.equal(r.code, 0, r.err); assert.deepEqual(r.lines.filter((l) => /publish/.test(l)), ["publish now build", "publish now lists", "publish now like", "publish now scenes", "publish now picks"]);
+  assert.ok(!night(t, { env }).lines.includes("publish now picks"), "no file, nothing published");
+  const f = night(t, { env, picks: true, fail: "picks" });
+  assert.equal(f.code, 0, f.err); assert.deepEqual(f.steps, [BUILD, PREDICT, FOLLOW, LIKE, VECTORS, CUTS]); assert.equal(f.lines.at(-1), "finish");
 });
 
 test("the vectors are last, published only when they were made, and their failure costs the night nothing (025)", (t) => {

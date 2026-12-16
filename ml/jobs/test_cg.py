@@ -249,7 +249,7 @@ class Weekly(unittest.TestCase):
     def weekly(self, **o):
         def commit(): self.commits += 1
         def train(out, **k): self.trained += 1; return cg.train(out, cfg=TINY, accelerator="cpu")
-        return cg.weekly(**{"work": self.work, "keep": str(self.keep), "now": lambda: 1_796_500_000_000, "out": self.said.append, "commit": commit, "train": train, "cfg": TINY, **o})
+        return cg.weekly(**{"work": self.work, "keep": str(self.keep), "now": lambda: 1_796_500_000_000, "out": self.said.append, "commit": commit, "train": train, "cfg": TINY, "picks": None, **o})
 
     def test_a_week_makes_a_model_from_the_newest_whole_release_puts_it_and_points_at_it_last(self):
         release(self.keep, "v3"); release(self.keep, "v4"); (self.keep / "dataset/v5").mkdir(); (self.work.root / "models").mkdir(parents=True); (self.work.root / "models/current.json").write_text("the ranker's")
@@ -298,13 +298,32 @@ class Weekly(unittest.TestCase):
         self.assertTrue(all(d.dayofweek == 6 for d in days), got); self.assertEqual(len(got["anchors"]), 5)
         self.assertEqual([(days[0] - d).days for d in days[1:]], [49 + 28 * k for k in (4, 3, 2, 1, 0)]); self.assertEqual(got["needed"], [got["gate"], got["anchors"][-1]])
 
+    def test_the_week_runs_the_picks_step_after_the_pointer_and_nothing_it_does_costs_the_week(self):
+        release(self.keep, "v3"); (self.work.root / "models").mkdir(parents=True); calls = []
+        old = self.keep / "picks/picks.db"; old.parent.mkdir(parents=True); old.write_text("last week's"); os.utime(old, (1, 1))
+        def spy(work, keep):
+            calls.append((work.json("models/cg.json")["run"], keep)); raise RuntimeError("a picks step that falls over")
+        self.assertEqual(self.weekly(picks=spy, targets=[]), 0, self.said); run = self.work.json("models/cg.json")["run"]
+        self.assertEqual(calls, [(run, str(self.keep))], "once, with the week's model already in service"); self.assertTrue(any(l.endswith("picks RuntimeError") for l in self.said), self.said)
+        self.assertEqual(sorted(f["name"] for f in self.work.json("models/cg.json")["files"]), ["catalog.npz", "health.json", "near.bin", "weights.safetensors"], "its file is not the model's")
+        self.assertEqual(old.read_text(), "last week's", "the cleanup of old runs is of keep/cg and no other folder")
+        self.said.clear(); self.assertEqual(self.weekly(picks=lambda w, k: 3, targets=[]), 0, self.said); self.assertTrue(any(l.endswith("picks exit 3") for l in self.said), self.said)
+        # Never for a model of an earlier day, nor for one that failed its check.
+        calls.clear(); self.weekly(as_of=str(pd.Timestamp(T - 20 * DAY, unit="ms").date()), picks=spy); self.assertEqual(calls, [])
+
+    def test_the_default_step_is_picks_py_as_a_process_of_its_own(self):
+        seen = []
+        class R: returncode = 3
+        real = cg.subprocess.run; cg.subprocess.run = lambda cmd, **k: (seen.append(cmd), R())[1]; self.addCleanup(setattr, cg.subprocess, "run", real)
+        self.assertEqual(cg.run_picks(self.work, "/keep"), 3); self.assertEqual((seen[0][0], os.path.basename(seen[0][1]), seen[0][2:]), (sys.executable, "picks.py", ["run", "/keep"]))
+
     def test_a_model_that_fails_its_check_is_put_and_not_pointed_at(self):
         release(self.keep, "v3"); (self.work.root / "models").mkdir(parents=True); (self.work.root / "models/cg.json").write_text(json.dumps({"run": "t-20261129-00000001", "files": []}))
         def broken(out, **k):
             card = cg.train(out, cfg=TINY, accelerator="cpu")
             from safetensors.torch import load_file, save_file
             w = load_file(os.path.join(out, "weights.safetensors")); k0 = next(iter(w)); w[k0][0, 0] = float("inf"); save_file(w, os.path.join(out, "weights.safetensors")); return card
-        self.assertEqual(cg.weekly(work=self.work, keep=str(self.keep), now=lambda: 1_796_500_000_000, out=self.said.append, commit=lambda: None, train=broken, cfg=TINY), 1)
+        self.assertEqual(cg.weekly(work=self.work, keep=str(self.keep), now=lambda: 1_796_500_000_000, out=self.said.append, commit=lambda: None, train=broken, cfg=TINY, picks=None), 1)
         self.assertEqual(self.work.json("models/cg.json")["run"], "t-20261129-00000001", "last week's serves on"); self.assertTrue(any("check" in l for l in self.said), self.said)
         self.assertFalse(any(k.endswith("near.bin") for k in self.work.puts), "no neighbours are made from a model that is not fit to serve")
 
@@ -314,9 +333,9 @@ class Weekly(unittest.TestCase):
         def taken_back(out, **k): got.append(k); raise RuntimeError("taken back")
         commits = []
         for n in range(cg.MAX_STARTS):
-            with self.assertRaises(RuntimeError): cg.weekly(work=self.work, keep=str(self.keep), now=lambda: 1_796_500_000_000, out=self.said.append, commit=lambda: commits.append(1), train=taken_back, cfg=TINY)
+            with self.assertRaises(RuntimeError): cg.weekly(work=self.work, keep=str(self.keep), now=lambda: 1_796_500_000_000, out=self.said.append, commit=lambda: commits.append(1), train=taken_back, cfg=TINY, picks=None)
         self.assertEqual(len(got), cg.MAX_STARTS); before = len(commits); got[0]["kept"](); self.assertEqual(len(commits), before + 1, "the training is handed the volume's commit, to call after each checkpoint it keeps")
-        self.assertEqual(cg.weekly(work=self.work, keep=str(self.keep), now=lambda: 1_796_500_000_000, out=self.said.append, commit=lambda: None, train=taken_back, cfg=TINY), 1)
+        self.assertEqual(cg.weekly(work=self.work, keep=str(self.keep), now=lambda: 1_796_500_000_000, out=self.said.append, commit=lambda: None, train=taken_back, cfg=TINY, picks=None), 1)
         self.assertEqual(len(got), cg.MAX_STARTS, "one start too many trains nothing"); self.assertTrue(any("started" in l and "stopped" in l for l in self.said), self.said)
         self.assertEqual(self.work.puts, [])
         # A training that ends clears the count: the next day's chain is its own.

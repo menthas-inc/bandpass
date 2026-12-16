@@ -81,6 +81,8 @@ data class FeedState(
     val taste: TasteNote = TasteNote(),
     /** Spec 033: the fan's scenes over the list; null, none drawn. */
     val scenes: SceneUi? = null,
+    /** Spec 036: Albums start on. */
+    val start: StartUi? = null,
 )
 
 private fun Selection.orderLabel() = if (reversed) order.backward else order.forward
@@ -305,6 +307,7 @@ private fun FeedSheet(s: FeedState, onSelect: ((Selection) -> Selection) -> Unit
             }
             // 026 AC-4: the mark stays on the order the feed is in while Your taste's scores are asked for; this line says so.
             TasteLine(s.taste, onTasteRetry)
+            s.start?.let { StartGroup(it) }
             SheetHead("Range")
             RangeSegment(sel.range, pad.fillMaxWidth()) { r -> changed = true; onSelect { it.copy(range = r) } }
             SheetHead("Filters")

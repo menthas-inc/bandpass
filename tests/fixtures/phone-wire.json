@@ -33,6 +33,14 @@
     "body": { "since": 0, "add": [["item", "a100"], ["fan", "77"]], "remove": [["item", "a200"]] },
     "answer": { "seq": 4, "set": [["item", "a100"], ["fan", "77"]] }
   },
+  "about036": "Spec 036: a play whose track was chosen by a start says how, a ninth element (fit, taste, bought, featured, first, close), left off when there is none; and the picks ask and answer (POST /picks: album keys, the method, the seeds for `like`, the radio for `second`, never a fan; the answer holds ids only). Android reads both (PlaylistSyncTest).",
+  "listensWithWord": {
+    "body": { "rows": [["t8", 1799999997000, 30, "ended", "feed", "phone", "a102", 215, "fit"]] }
+  },
+  "picks": {
+    "body": { "keys": ["a100", "a101", "a102"], "by": "like", "seeds": ["a100", "t7"] },
+    "answer": { "built_at": 1799999990, "picks": [["a100", 5], ["a101", 12]] }
+  },
   "listensFromList": {
     "body": { "rows": [["t7", 1799999996000, 30, "ended", "local@1", "phone", "a101", null]] }
   },

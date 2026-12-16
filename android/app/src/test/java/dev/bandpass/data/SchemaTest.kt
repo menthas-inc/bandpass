@@ -156,6 +156,14 @@ class SchemaTest {
             db.query("SELECT plays FROM scene_play WHERE sceneId = 4").use { c -> assertTrue(c.moveToFirst()); assertEquals(2, c.getInt(0)) }
             db.query("SELECT COUNT(*) FROM misfit_queue").use { c -> assertTrue(c.moveToFirst()); assertEquals(0, c.getInt(0)) }
         }
-        assertEquals(14, Db.VERSION)
+        assertEquals(15, Db.VERSION)
+    }
+
+    /** Spec 036: a play logged before the word column keeps its row, with no word. */
+    @Test fun v14PlaysSurviveWithNoWord() {
+        helper.createDatabase("w", 14).use { it.execSQL("INSERT INTO listen (`key`, at, seconds, outcome) VALUES ('t5', 9, 30, 'ended')") }
+        helper.runMigrationsAndValidate("w", 15, true).use { db ->
+            db.query("SELECT seconds, how FROM listen WHERE `key` = 't5'").use { c -> assertTrue(c.moveToFirst()); assertEquals(30, c.getInt(0)); assertTrue(c.isNull(1)) }
+        }
     }
 }

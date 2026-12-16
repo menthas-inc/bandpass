@@ -93,6 +93,8 @@ class PlaybackService : MediaLibraryService() {
         // The release read to play a track is the album page's too, so the playing and the next tracks' albums open with no connection.
         val resolver = Resolver(call = Bandpass.press(this), plays = { db.play().plays(it)?.count ?: 0 },
             keep = { db.cache().putRelease(dev.bandpass.data.ReleaseRow(it.key, kotlinx.serialization.json.Json.encodeToString(dev.bandpass.bandcamp.Release.serializer(), it), System.currentTimeMillis())) })
+        // Spec 036: what really plays is the pick, the featured track or the first that streams: the item, the notification, the heard mark, the saved queue and the listen row follow it.
+        resolver.served = { ref, s, title -> scope.launch { adopt(ref, s, title) } }
         val streams = ResolvingDataSource.Factory(DefaultHttpDataSource.Factory()) { spec ->
             val ref = TrackRef.parse(spec.uri) ?: return@Factory spec
             // The loader thread waits on the engine, which runs on the main thread; nothing here holds a main-thread lock.
@@ -114,8 +116,12 @@ class PlaybackService : MediaLibraryService() {
             .setLoadControl(androidx.media3.exoplayer.DefaultLoadControl.Builder().setBufferDurationsMs(AHEAD_MS, AHEAD_MS,
                 androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS, androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS).build())
             .build()
+        forgetItem = { item -> TrackRef.parse(Uri.parse(item.mediaId))?.let(resolver::forget) }
+        var leaving: MediaItem? = null
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
+                leaving?.let(forgetItem)                      // that play is over: its album opened again later is chosen afresh (spec 036)
+                leaving = item
                 val ref = item?.let(::refOf)
                 logListen(ended = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT)
                 current.value = ref
@@ -272,6 +278,21 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
+    /** Spec 036: the item keeps its address and takes the served track's words, so no reload; the playing one is the current track from here on. */
+    private var forgetItem: (MediaItem) -> Unit = {}
+
+    private fun adopt(ref: TrackRef, s: dev.bandpass.feed.Picks.Served, title: String) {
+        val p = session?.player ?: return
+        val i = dev.bandpass.feed.Picks.adoptAt((0 until p.mediaItemCount).map { p.getMediaItemAt(it).mediaId }, p.currentMediaItemIndex, ref.uri) ?: return
+        val old = p.getMediaItemAt(i)
+        val x = old.mediaMetadata.extras
+        if (x?.getLong("played", 0) == s.id && x.getString("how") == s.how) return
+        val md = adoptedMetadata(old.mediaMetadata, s, title)
+        p.replaceMediaItem(i, old.buildUpon().setMediaMetadata(md).build())
+        if (i == p.currentMediaItemIndex) current.value = refOf(p.getMediaItemAt(i))
+        save(p)
+    }
+
     private fun save(player: Player) {
         val items = (0 until player.mediaItemCount).mapNotNull { refOf(player.getMediaItemAt(it)) }
         if (items.isEmpty()) return
@@ -299,6 +320,7 @@ class PlaybackService : MediaLibraryService() {
                     session.sendError(controller, SessionError(SessionError.ERROR_SESSION_AUTHENTICATION_EXPIRED.takeIf { message.startsWith("Log in") } ?: SessionError.ERROR_NOT_SUPPORTED, message))
                     throw IllegalStateException(message)
                 }
+                items.forEach(forgetItem)                         // a new play: the choice and the limit apply again
                 val asGiven = MediaSession.MediaItemsWithStartPosition(accept(items), startIndex, startPositionMs)
                 when (val d = CarPlay.decide(Session.current.value == Session.State.Lapsed, ControllerGate.mayBrowse(controller.packageName, packageName), items)) {
                     CarPlay.Refuse -> refuse("Log in on your phone")
@@ -398,14 +420,24 @@ class PlaybackService : MediaLibraryService() {
         fun itemOf(ref: TrackRef): MediaItem = MediaItem.Builder()
             .setMediaId(ref.uri).setUri(ref.uri)
             .setMediaMetadata(MediaMetadata.Builder().setTitle(ref.title).setArtist(ref.artist).setAlbumTitle(ref.album)
-                .setArtworkUri(TrackRef.artUrl(ref.artId)?.let(Uri::parse)).setExtras(Bundle().apply { putLong("artId", ref.artId); putBoolean("lead", ref.lead); putLong("albumId", ref.albumId); putBoolean("queued", ref.queued); putString("origin", ref.origin); putLong("scene", ref.scene); putString("sceneName", ref.sceneName) })
+                .setArtworkUri(TrackRef.artUrl(ref.artId)?.let(Uri::parse)).setExtras(Bundle().apply { putLong("artId", ref.artId); putBoolean("lead", ref.lead); putLong("albumId", ref.albumId); putBoolean("queued", ref.queued); putString("origin", ref.origin); putString("how", ref.how); putLong("scene", ref.scene); putString("sceneName", ref.sceneName) })
                 .setIsPlayable(true).setIsBrowsable(false).build())
             .build()
 
         /** Only bandpass:// tracks may be queued; anything else would make the player fetch an arbitrary URL. */
+        fun adoptedMetadata(old: MediaMetadata, s: dev.bandpass.feed.Picks.Served, title: String): MediaMetadata = old.buildUpon().apply {
+            if (title.isNotEmpty()) {
+                // A list's lead names the album as its title: it stays, as the album, once.
+                if (old.extras?.getBoolean("lead") == true && old.albumTitle.isNullOrEmpty() && !old.title.isNullOrEmpty()) setAlbumTitle(old.title)
+                setTitle(title)
+            }
+            setExtras(Bundle(old.extras ?: Bundle()).apply { putLong("played", s.id); putString("how", s.how) })
+        }.build()
+
         fun accept(items: List<MediaItem>): List<MediaItem> = items.filter { TrackRef.parse(Uri.parse(it.mediaId)) != null }.map { it.buildUpon().setUri(it.mediaId).build() }
 
-        fun refOf(item: MediaItem): TrackRef? = TrackRef.parse(Uri.parse(item.mediaId))?.copy(
+        fun refOf(item: MediaItem): TrackRef? = TrackRef.parse(Uri.parse(item.mediaId))?.let { r -> item.mediaMetadata.extras?.getLong("played", 0)?.takeIf { it > 0 }?.let { r.copy(trackId = it, pick = 0) } ?: r }?.copy(
+            how = item.mediaMetadata.extras?.getString("how").orEmpty(),
             title = item.mediaMetadata.title?.toString() ?: "", artist = item.mediaMetadata.artist?.toString() ?: "",
             album = item.mediaMetadata.albumTitle?.toString() ?: "", artId = item.mediaMetadata.extras?.getLong("artId") ?: 0,
             lead = item.mediaMetadata.extras?.getBoolean("lead") ?: false, albumId = item.mediaMetadata.extras?.getLong("albumId") ?: 0,

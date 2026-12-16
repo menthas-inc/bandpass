@@ -210,6 +210,30 @@ test("a play row carries its device, album and length; a resend fills what an ol
     assert.throws(() => s.listensAdd(1, [bad]), (e) => e.status === 400, JSON.stringify(bad));
 });
 
+test("036 A5: a nine-long listen row stores how its track was chosen; 5 and 8 still store; a word not in the list is refused; a resend fills it", () => {
+  const s = fresh(() => 1_800_000_000_000); s.addFan("a", 1);
+  const read = () => s.db.prepare("select key, how from listen order by at").all().map((r) => ({ ...r }));
+  assert.deepEqual(s.listensAdd(1, [["a1", 1, 5, "ended", "feed"], ["a2", 2, 5, "ended", "feed", "phone", "a2", 90], ["a3", 3, 5, "ended", "like@027.1", "phone", "a3", 90, "fit"]]), { stored: 3 });
+  for (const [i, how] of ["taste", "bought", "featured", "first", "close", null].entries()) assert.deepEqual(s.listensAdd(1, [[`a${10 + i}`, 10 + i, 5, "ended", null, "web", null, null, how]]), { stored: 1 }, String(how));
+  assert.deepEqual(read().slice(0, 3), [{ key: "a1", how: null }, { key: "a2", how: null }, { key: "a3", how: "fit" }]);
+  assert.deepEqual(s.listensAdd(1, [["a2", 2, 5, "ended", "feed", "phone", "a2", 90, "first"]]), { stored: 0 }); assert.equal(read()[1].how, "first");
+  assert.deepEqual(s.listensAdd(1, [["a3", 3, 5, "ended", null, "phone", null, null, "taste"]]), { stored: 0 }); assert.equal(read()[2].how, "fit", "nothing known is overwritten");
+  const ok = ["a1", 99, 5, "ended", null, "phone", null, null];
+  for (const how of ["Fit", "best", "", "fit ", "a123", "Untrue", 7, undefined, ["fit"], "x".repeat(40)]) assert.throws(() => s.listensAdd(1, [[...ok, how]]), (e) => e.status === 400, String(how));
+  assert.throws(() => s.listensAdd(1, [[...ok, "fit", "x"]]), (e) => e.status === 400, "ten long");
+});
+
+test("036 A5: a database made by the old schema (no `how`) opens, keeps its rows, and gains the column once", () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec("create table listen(fan_id integer not null, key text not null, at integer not null, seconds integer not null, outcome text not null, origin text, device text, album text, duration integer, primary key(fan_id, key, at)) without rowid");
+  db.exec("insert into listen values (1, 'a1', 5, 30, 'ended', 'feed', 'web', 'a1', 200), (1, 't2', 6, 4, 'skipped', null, null, null, null)");
+  const s = new State(db, { now: () => 1_800_000_000_000 });
+  assert.deepEqual(db.prepare("select key, device, duration, how from listen order by at").all().map((r) => ({ ...r })), [{ key: "a1", device: "web", duration: 200, how: null }, { key: "t2", device: null, duration: null, how: null }]);
+  assert.deepEqual(s.listensAdd(1, [["a1", 5, 30, "ended", null, "web", null, null, "bought"]]), { stored: 0 });
+  new State(db, { now: () => 1_800_000_000_000 });   // a second open leaves it as it is
+  assert.deepEqual(db.prepare("select how from listen order by at").all().map((r) => r.how), ["bought", null]);
+});
+
 test("wishlist and cart adds are kept once each, per device, and leave with the fan", () => {
   const s = fresh(() => 1_800_000_000_000); s.addFan("a", 1);
   assert.deepEqual(s.actionsAdd(1, [["a10", "wishlist", 5, "web"], ["t11", "cart", 6, "web"]]), { stored: 2 });

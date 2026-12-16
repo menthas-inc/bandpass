@@ -29,7 +29,9 @@ ${JOB_RUN}
 create table if not exists run(id text primary key, kind text not null, version integer, asked_at integer not null, upto integer not null, fans text not null default '[]', outcome text);
 `;
 // Added to the listen log on 2026-11-20: which device played, the album of the track, and the track's length in seconds.
-const LISTEN_COLUMNS = [["device", "text"], ["album", "text"], ["duration", "integer"]];
+// 2026-12-16 (spec 036 AC-12): how the track was chosen.
+const LISTEN_COLUMNS = [["device", "text"], ["album", "text"], ["duration", "integer"], ["how", "text"]];
+const HOWS = new Set(["fit", "taste", "bought", "featured", "first", "close"]);
 const DEVICES = new Set(["web", "phone"]);
 const DAY_MS = 86_400_000;
 export const MAX_MARKS = 5_000;
@@ -161,22 +163,22 @@ export class State {
 
   // ---- slice D: the listen log (AC-30), sent and never fetched ----
   /**
-   * `[key, atMs, seconds, "ended" | "skipped", origin | null, device, album | null, duration | null]` rows (the first five alone from
-   * an older client); a play is its fan, item and time, kept once. A play sent again fills the fields its stored row lacks and
+   * `[key, atMs, seconds, "ended" | "skipped", origin | null, device, album | null, duration | null, how | null]` rows (the first five, or
+   * eight, from an older client; `how` is one of HOWS); a play is its fan, item and time, kept once. A play sent again fills the fields its stored row lacks and
    * changes nothing else, so a device can send its whole log once to complete the rows it sent before.
    */
   listensAdd(fanId, rows) {
     const latest = this.now() + DAY_MS;
-    const ok = (r) => Array.isArray(r) && (r.length === 5 || r.length === 8) && typeof r[0] === "string" && KEY.test(r[0]) && Number.isSafeInteger(r[1]) && r[1] > 0 && r[1] <= latest
+    const ok = (r) => Array.isArray(r) && (r.length === 5 || r.length === 8 || r.length === 9) && typeof r[0] === "string" && KEY.test(r[0]) && Number.isSafeInteger(r[1]) && r[1] > 0 && r[1] <= latest
       && whole(r[2]) && r[2] <= 86_400 && (r[3] === "ended" || r[3] === "skipped") && (r[4] === null || (typeof r[4] === "string" && ORIGIN.test(r[4])))
-      && (r.length === 5 || (DEVICES.has(r[5]) && (r[6] === null || (typeof r[6] === "string" && /^a\d{1,16}$/.test(r[6]))) && (r[7] === null || (whole(r[7]) && r[7] <= 86_400))));
-    if (!Array.isArray(rows) || rows.length > MAX_MARKS || !rows.every(ok)) bad("rows are [key, time, seconds, outcome, origin, device, album, duration]");
+      && (r.length === 5 || (DEVICES.has(r[5]) && (r[6] === null || (typeof r[6] === "string" && /^a\d{1,16}$/.test(r[6]))) && (r[7] === null || (whole(r[7]) && r[7] <= 86_400))) && (r.length < 9 || r[8] === null || HOWS.has(r[8])));
+    if (!Array.isArray(rows) || rows.length > MAX_MARKS || !rows.every(ok)) bad("rows are [key, time, seconds, outcome, origin, device, album, duration, how]");
     return this.tx(() => {
       const known = this.db.prepare("select 1 from listen where fan_id = ? and key = ? and at = ?");
-      const put = this.db.prepare(`insert into listen(fan_id, key, at, seconds, outcome, origin, device, album, duration) values (?,?,?,?,?,?,?,?,?)
-        on conflict(fan_id, key, at) do update set origin = coalesce(origin, excluded.origin), device = coalesce(device, excluded.device), album = coalesce(album, excluded.album), duration = coalesce(duration, excluded.duration)`);
+      const put = this.db.prepare(`insert into listen(fan_id, key, at, seconds, outcome, origin, device, album, duration, how) values (?,?,?,?,?,?,?,?,?,?)
+        on conflict(fan_id, key, at) do update set origin = coalesce(origin, excluded.origin), device = coalesce(device, excluded.device), album = coalesce(album, excluded.album), duration = coalesce(duration, excluded.duration), how = coalesce(how, excluded.how)`);
       let stored = 0;
-      for (const r of rows) { if (!known.get(fanId, r[0], r[1])) stored++; put.run(fanId, r[0], r[1], r[2], r[3], r[4], r[5] ?? null, r[6] ?? null, r[7] ?? null); }
+      for (const r of rows) { if (!known.get(fanId, r[0], r[1])) stored++; put.run(fanId, r[0], r[1], r[2], r[3], r[4], r[5] ?? null, r[6] ?? null, r[7] ?? null, r[8] ?? null); }
       if (stored && this.db.prepare("select count(*) n from listen where fan_id = ?").get(fanId).n > MAX_LISTENS) throw new Refused(413, "the listen log is full");
       return { stored };
     });
