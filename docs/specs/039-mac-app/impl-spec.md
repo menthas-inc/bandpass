@@ -38,7 +38,7 @@ player, the cart and the session stay one for the app. A new tab begins with wha
 | `POST /cart/cb` `req=add` with `item_type` `t, a, p, b` | `id, sync_num, resync, cart_data` | a press | yes, all four |
 | `POST /cart/cb` `req=del, id` | `sync_num, resync, cart_data` | a press | yes |
 | a gift's fields on `add` | same | a press | **no** (P7): until seen, Gift opens the release on Bandcamp |
-| `GET /cart/checkout_start?return_url&from=dialog` | nothing is read | a press, handed to the browser (`NSWorkspace.open`) | that the browser has the app's cart: **no** (P4) |
+| `GET /cart/checkout_start?return_url&from=dialog` | nothing is read | a press, handed to the browser (`NSWorkspace.open`) | **it does not work**: the browser has a cart of its own (P4) |
 | `POST /api/fancollection/1/collection_items` | `item_id, item_type, tralbum_type, band_id, purchased, sale_item_type, sale_item_id, token`, `redownload_urls`, `tracklists[].file["mp3-v0"]` | play of owned music; a download; after checkout | yes |
 | `GET bandcamp.com/stream_redirect?…` with the login's cookies | `Location` | play of owned music | yes |
 | `GET bandcamp.com/download?…` (HTML) | the formats row | a download starts | yes |
@@ -175,7 +175,7 @@ Notarising and updates (the person's own Mac only; trigger: a second person). A 
 
 | | Question | Settled | If no |
 |---|---|---|---|
-| P4 | Does the browser, logged in as the same fan, have the cart the app filled | the first task of slice 3: one add from the app, a look in the browser, one remove | ask the person: a window of the app on Bandcamp's checkout, or each record opened in the browser |
+| P4 | Does the browser, logged in as the same fan, have the cart the app filled | **no**, 2026-12-17: the app's cart had one line, the person's Chrome, logged in as the same fan, none; the checkout address answered "Your shopping cart contents changed". Bandcamp's own button also sends a `client_id` | ask the person: a window of the app on Bandcamp's checkout, or each record opened in the browser |
 | P6 | Follow a fan | slice 5, one fan, undone | opens their page |
 | P7 | A gift in the cart | slice 3, one add and remove, with leave | opens the release |
 | P8 | A large file by `WKDownload` from the sandbox, `ditto` writing there, and an album archive's contents | **yes**, 2026-12-17 | the person's browser downloads it |
