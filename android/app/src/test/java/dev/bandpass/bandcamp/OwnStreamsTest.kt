@@ -36,6 +36,14 @@ class OwnStreamsTest {
         assertEquals(mapOf(9L to v0(9)), ok(Collections.parseOwn(body, "t9")).streams)
     }
 
+    /** A record bought with its download is an album by its key, with its tracks under the package's own number (21 of the person's 22, 2026-12-17; the other has no tracks). */
+    @Test fun aPackagesTracksAreUnderItsOwnNumber() {
+        fun pkg(album: Int, id: Int) = item("a", album).replace("{", "{\"item_type\":\"package\",\"item_id\":$id,")
+        val two = """{"items":[${pkg(6, 78)},${pkg(5, 77)},${pkg(4, 76)}],"tracklists":{"p78":[${track(61, 1)}],"p77":[${track(51, 1)},${track(52, 2)}]}}"""
+        assertEquals(mapOf(51L to v0(51), 52L to v0(52)), ok(Collections.parseOwn(two, "a5")).streams)
+        assertEquals(Got.Fail(Failure.Shape), Collections.parseOwn(two, "a4"))
+    }
+
     @Test fun anItemOrTracklistNotInTheAnswerIsAShapeFailure() {
         assertEquals(Got.Fail(Failure.Shape), Collections.parseOwn(body, "a6"))
         val noList = body.replace("\"t9\":[${track(9, 1)}]", "\"t8\":[]")

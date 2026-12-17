@@ -51,8 +51,9 @@ extension Collections {
     public static func parseOwn(_ body: String, key: String) -> Got<OwnStreams> {
         guard let v = JSONValue(parsing: body) else { return .fail(.shape) }
         if v["error"]?.bool == true { return .fail(.loggedOut) }
-        guard let items = v["items"]?.array, let list = v["tracklists"]?[key]?.array,
-              items.contains(where: { r in r["tralbum_id"]?.int64 != nil && itemKey(r["tralbum_type"]?.string ?? "", r["tralbum_id"]?.int64 ?? 0) == key }) else { return .fail(.shape) }
+        let here = (v["items"]?.array ?? []).filter { r in r["tralbum_id"]?.int64 != nil && itemKey(r["tralbum_type"]?.string ?? "", r["tralbum_id"]?.int64 ?? 0) == key }
+        // A package (a record with its download) has its tracks under its own number, not its album's.
+        guard let list = here.lazy.compactMap({ r in v["tracklists"]?[r["item_type"]?.string == "package" ? "p\(r["item_id"]?.int64 ?? 0)" : key]?.array }).first else { return .fail(.shape) }
         var tracks: [ReleaseTrack] = [], streams: [Int64: String] = [:]
         for t in list {
             guard let id = t["id"]?.int64 else { continue }

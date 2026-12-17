@@ -30,6 +30,15 @@ import BPModel
         #expect(r.streams == [9: v0(9)])
     }
 
+    /// A record bought with its download is an album by its key, with its tracks under the package's own number (21 of the person's 22, 2026-12-17; the other has no tracks).
+    @Test func aPackagesTracksAreUnderItsOwnNumber() {
+        func pkg(_ album: Int, _ id: Int) -> String { item("a", album).replacingOccurrences(of: "{", with: "{\"item_type\":\"package\",\"item_id\":\(id),") }
+        let two = "{\"items\":[\(pkg(6, 78)),\(pkg(5, 77)),\(pkg(4, 76))],\"tracklists\":{\"p78\":[\(track(61, 1))],\"p77\":[\(track(51, 1)),\(track(52, 2))]}}"
+        guard case .ok(let r) = Collections.parseOwn(two, key: "a5") else { Issue.record("not ok"); return }
+        #expect(r.streams == [51: v0(51), 52: v0(52)])
+        #expect(Collections.parseOwn(two, key: "a4") == .fail(.shape))
+    }
+
     @Test func anItemOrTracklistNotInTheAnswerIsAShapeFailure() {
         #expect(Collections.parseOwn(body, key: "a6") == .fail(.shape))
         #expect(Collections.parseOwn(body.replacingOccurrences(of: "\"t9\":[", with: "\"t8\":["), key: "t9") == .fail(.shape))

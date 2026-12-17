@@ -29,7 +29,7 @@ object Collections {
     enum class Kind(val path: String) { Owned("/api/fancollection/1/collection_items"), Wishlist("/api/fancollection/1/wishlist_items") }
 
     @Suppress("PropertyName") @Serializable private class Raw(
-        val tralbum_id: Long, val tralbum_type: String, val band_id: Long, val item_type: String? = null,
+        val tralbum_id: Long, val tralbum_type: String, val band_id: Long, val item_type: String? = null, val item_id: Long? = null,
         val item_title: String? = null, val band_name: String? = null, val item_art_id: Long? = null, val featured_track: Long? = null,
         val also_collected_count: Int? = null, val is_purchasable: Boolean? = null, val is_preorder: Boolean? = null,
         val num_streamable_tracks: Int? = null, val is_private: Boolean? = null, val hidden: Boolean? = null, val is_subscriber_only: Boolean? = null,
@@ -90,9 +90,10 @@ object Collections {
     fun parseOwn(body: String, key: String): Got<OwnStreams> {
         if (runCatching { lenient.decodeFromString(Error.serializer(), body).error }.getOrNull() == true) return Got.Fail(Failure.LoggedOut)
         return decode(body, OwnEnvelope.serializer()).then { e ->
-            val here = e.items.any { runCatching { lenient.decodeFromJsonElement(Raw.serializer(), it) }.getOrNull()?.let { r -> itemKey(r.tralbum_type, r.tralbum_id) == key } == true }
-            val list = e.tracklists[key]
-            if (!here || list == null) return@then Got.Fail(Failure.Shape)
+            val here = e.items.mapNotNull { runCatching { lenient.decodeFromJsonElement(Raw.serializer(), it) }.getOrNull() }.filter { itemKey(it.tralbum_type, it.tralbum_id) == key }
+            // A package (a record with its download) has its tracks under its own number, not its album's.
+            val list = here.firstNotNullOfOrNull { e.tracklists[if (it.item_type == "package") "p${it.item_id}" else key] }
+            if (list == null) return@then Got.Fail(Failure.Shape)
             val tracks = list.mapNotNull { runCatching { lenient.decodeFromJsonElement(OwnTrack.serializer(), it) }.getOrNull() }
             Got.Ok(OwnStreams(
                 tracks.map { ReleaseTrack(it.id, it.title.orEmpty().take(400), maxOf(0.0, it.duration ?: 0.0), maxOf(0, it.track_number ?: 0), true) },
