@@ -40,19 +40,27 @@ struct MacRoot: View {
 /// Made when the login shows and gone with it, so a second login starts with a fresh check.
 private struct LoginPage: View {
     let onClose: (() -> Void)?
-    private let app = AppModel.shared
     @State private var controller = LoginController(check: LoginPage.check)
-    @MainActor private static func check() async -> Bool { let g = Bandpass.shared; return await LoginCheck.run(reload: { await g.engine.reload() }, call: g.press) }
+    /// Says so itself: the window takes this page away as soon as the login is known, before anything the page still meant to do.
+    @MainActor private static func check() async -> Bool { let ok = await ask(); if ok { AppModel.shared.loggedIn() }; return ok }
+    @MainActor private static func ask() async -> Bool {
+        let g = Bandpass.shared
+        #if DEBUG
+        // The window takes over between the two, as after a real check.
+        if Bandpass.demo { Session.shared.loggedIn(fanId: 1); try? await Task.sleep(for: .milliseconds(100)); return true }
+        #endif
+        return await LoginCheck.run(reload: { await g.engine.reload() }, call: g.press)
+    }
     var body: some View {
         LoginFrame(onClose: onClose) {
             #if DEBUG
             // The made-up session calls nothing of Bandcamp, its login page neither.
-            if Bandpass.demo { Color.clear } else { web }
+            if Bandpass.demo { Color.clear.task { if Drive.logsIn { try? await Task.sleep(for: .seconds(4)); controller.pageFinished(URL(string: "https://bandcamp.com/")!) } } } else { web }
             #else
             web
             #endif
         }
-        .onChange(of: controller.done) { _, done in if done { onClose?(); app.loggedIn() } }
+        .onChange(of: controller.done) { _, done in if done { onClose?() } }
     }
     private var web: some View { LoginWebView(controller: controller, openExternal: { browse($0.absoluteString) }) }
 }

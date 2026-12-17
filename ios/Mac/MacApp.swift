@@ -19,7 +19,7 @@ final class MacDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ note: Notification) {
         Tide.registerFonts(); PlayerKey.listen()
         #if DEBUG
-        if Bandpass.demo { Session.shared.loggedIn(fanId: Int64(UserDefaults.standard.integer(forKey: "demoFan")).nonZero ?? 1) }
+        if Bandpass.demo, !Drive.logsIn { Session.shared.loggedIn(fanId: Int64(UserDefaults.standard.integer(forKey: "demoFan")).nonZero ?? 1) }
         if Drive.on { NSApp.setActivationPolicy(.accessory); Drive.start() } else { NSApp.setActivationPolicy(.regular); NSApp.activate() }
         #else
         NSApp.setActivationPolicy(.regular); NSApp.activate()

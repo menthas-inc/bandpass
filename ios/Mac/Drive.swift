@@ -9,6 +9,8 @@ import SwiftUI
 @MainActor enum Drive {
     private static func value(_ k: String) -> String? { UserDefaults.standard.string(forKey: k) }
     static var on: Bool { value("shot") != nil }
+    /// `-login 1`: starts logged out, and the login page finds the made-up fan logged in.
+    static var logsIn: Bool { value("login") != nil }
 
     /// Takes clicks and keys as the window in front does, without being it: a click in any other window only wakes it.
     private final class Stage: NSWindow {
