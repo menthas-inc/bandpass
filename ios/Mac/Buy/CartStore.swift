@@ -124,10 +124,11 @@ import Observation
     /// One press, many lines, one after the other at the pace of presses. Stop leaves what was added (AC-16).
     func addAll(_ items: [MacItem]) {
         if manyJob != nil { return }
-        let on = items.filter { !holds($0) }.compactMap { i in Self.offer(i).map { (i, $0) } }
+        let all = items.filter { !holds($0) }.compactMap { i in Self.offer(i).map { (i, $0) } }, on = Array(all.prefix(Self.atOnce))
         if on.isEmpty { app.say(items.isEmpty ? "None of these can be bought" : "Already in the cart"); return }
         if on.count == 1 { add(on[0].1, price: on[0].1.least, artist: on[0].0.artist, artId: on[0].0.artId); return }
         app.nav.panel = .cart
+        if all.count > on.count { app.say("Adding the first \(on.count) of \(all.count.formatted())") }
         many = (0, on.count)
         manyJob = Task {
             defer { many = nil; manyJob = nil }
@@ -140,6 +141,8 @@ import Observation
             }
         }
     }
+    /// A press that picked the whole wishlist does not spend the hour's calls.
+    private static let atOnce = 100
     func stopMany() { manyJob?.cancel() }
 
     func clear() { turn += 1; manyJob?.cancel(); backJob?.cancel(); chain = nil; model.clear(); page = nil; pressed = nil; unread = nil; buying = nil; bought = nil }

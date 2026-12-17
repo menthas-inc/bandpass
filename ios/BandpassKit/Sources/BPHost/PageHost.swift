@@ -11,13 +11,13 @@ public typealias HostView = NSView
 
 /// Reads one release page as its artist's own subdomain, which bandcamp.com may not fetch (CORS): an empty document of ours stands on that origin, makes one fetch with the login and takes
 /// what the page sells and the cart out of its text. The page is never shown nor run: no script, image or call of its own.
-/// (With scripts off WebKit's parser drops every `<script>` and its attributes, so the page itself cannot be opened that way: P9, 2026-12-17.) Calls come through `Pacer.page`, which is what keeps it to one page at a time.
+/// (With scripts off WebKit's parser drops every `<script>` and its attributes, `DOMParser` in our empty document included, so they stay allowed; nothing of the page is ever in a document that runs: P9, 2026-12-17.) Calls come through `Pacer.page`, which is what keeps it to one page at a time.
 @MainActor public final class PageHost: NSObject, WKNavigationDelegate {
     private weak var parent: HostView?
     private let prelude: String?
     private let sleep: @Sendable (Int64) async -> Void
     private var web: WKWebView?
-    private var path = ""
+    private var path = "", opened = false
     private var done: CheckedContinuation<Reply, Never>?
     private var timer: Task<Void, Never>?
 
@@ -36,6 +36,7 @@ public typealias HostView = NSView
     public func load(_ url: URL) async -> Reply {
         guard web == nil, Self.opens(url), let host = url.host(), let origin = URL(string: "https://\(host)/"), !Task.isCancelled else { return Reply(id: 0, status: 0) }
         let cfg = Engine.configuration(.parked)
+        opened = false
         if let prelude { cfg.userContentController.addUserScript(WKUserScript(source: prelude, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: Engine.world)) }
         path = url.path(percentEncoded: true)
         return await withTaskCancellationHandler {
@@ -80,12 +81,15 @@ public typealias HostView = NSView
     """
 
     /// Our own empty document is the one thing ever opened.
-    public func webView(_ w: WKWebView, decidePolicyFor a: WKNavigationAction) async -> WKNavigationActionPolicy { a.targetFrame?.isMainFrame == true && a.navigationType == .other && path != "" ? .allow : .cancel }
+    public func webView(_ w: WKWebView, decidePolicyFor a: WKNavigationAction) async -> WKNavigationActionPolicy { 
+        guard !opened, a.targetFrame?.isMainFrame == true, a.navigationType == .other, path != "" else { return .cancel }
+        opened = true; return .allow
+    }
     public func webView(_ w: WKWebView, didFinish n: WKNavigation!) {
         w.callAsyncJavaScript(Self.read, arguments: ["path": path], in: nil, in: Engine.world) { [weak self] r in
             guard let self, w === self.web else { return }
-            let o = (try? r.get()) as? [String: Any], body = o?["body"] as? String ?? ""
-            self.finish(Reply(id: 0, status: o?["status"] as? Int ?? 0, type: body.isEmpty ? "text/html" : "application/json", retryAfter: o?["after"] as? String, body: body))
+            let o = (try? r.get()) as? [String: Any], body = o?["body"] as? String ?? "", status = o?["status"] as? Int ?? 0
+            self.finish(Reply(id: 0, status: status, type: status == 200 && body.isEmpty ? "text/html" : "application/json", retryAfter: o?["after"] as? String, body: body))
         }
     }
     public func webView(_ w: WKWebView, didFail n: WKNavigation!, withError e: any Error) { if w === web { finish(Reply(id: 0, status: 0)) } }

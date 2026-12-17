@@ -13,7 +13,7 @@ struct CartSwitch: View {
     var body: some View {
         let n = cart.model.rows.count, on = nav.panel == .cart
         if n == 0 { MacIcon(.cart, "Cart", on: on) { nav.panel = on ? nil : .cart } }
-        else { MacButton([n.formatted(), cart.model.cart.total].compactMap { $0 }.joined(separator: " · "), icon: .cart, on: on) { nav.panel = on ? nil : .cart }.accessibilityLabel("Cart, \(items(n))") }
+        else { MacButton([n.formatted(), CartModel.shown(cart.model.cart.total, cart.model.cart.currency)].compactMap { $0 }.joined(separator: " · "), icon: .cart, on: on) { nav.panel = on ? nil : .cart }.accessibilityLabel("Cart, \(items(n))") }
     }
 }
 
@@ -40,9 +40,9 @@ struct CartPane: View {
                 let c = m.cart
                 VStack(alignment: .leading, spacing: 10) {
                     VStack(spacing: 4) {
-                        HStack(alignment: .firstTextBaseline) { Text(items(n)).mac(.body).foregroundStyle(Tide.textMuted); Spacer(); if let t = c.total { Text(t).mac(.title).foregroundStyle(Tide.text) } }
-                        if let s = c.shipping { line("Shipping", s) }
-                        if let t = c.tax { line("Tax", t) }
+                        HStack(alignment: .firstTextBaseline) { Text(items(n)).mac(.body).foregroundStyle(Tide.textMuted); Spacer(); if let t = CartModel.shown(c.total, c.currency) { Text(t).mac(.title).foregroundStyle(Tide.text) } }
+                        if let s = CartModel.shown(c.shipping, c.currency) { line("Shipping", s) }
+                        if let t = CartModel.shown(c.tax, c.currency) { line("Tax", t) }
                     }
                     .accessibilityElement(children: .combine)
                     Button { cart.checkOut() } label: { Text("Check out on Bandcamp").font(.tide(15, weight: 500)).foregroundStyle(Tide.onAccent).frame(maxWidth: .infinity, minHeight: 42).background(Tide.accent, in: Capsule()).contentShape(Capsule()) }

@@ -286,8 +286,8 @@ struct MacShelf<Content: View>: View {
                 if let count { Text(count).mac(.number).foregroundStyle(Tide.textMuted).padding(.top, 12) }
                 Spacer(minLength: 0)
                 if let extra { MacIcon(extra.icon, extra.label, action: extra.run) }
-                MacIcon(.back, "Scroll back") { step(-1) }.opacity(over ? 1 : 0)
-                MacIcon(.chevron, "Scroll on") { step(1) }.opacity(over ? 1 : 0)
+                MacIcon(.back, "Scroll back") { step(-1) }.quiet(over)
+                MacIcon(.chevron, "Scroll on") { step(1) }.quiet(over)
             }
             .padding(.horizontal, Mac.pad)
             ScrollView(.horizontal, showsIndicators: false) {

@@ -60,12 +60,14 @@ struct FansPage: View {
                 Text("You follow").mac(.title).lineLimit(1)
                 MacSegments(items: [(value: By.active, title: "Most active", icon: nil), (value: By.name, title: "Name", icon: nil)], selection: by) { by = $0 }
                 Spacer(minLength: 8)
-                Text(ids.count == 1 ? "1 fan" : "\(ids.count.formatted()) fans").mac(.body).foregroundStyle(Tide.textMuted).lineLimit(1).fixedSize()
+                if !followed.isEmpty { Text(ids.count == 1 ? "1 fan" : "\(ids.count.formatted()) fans").mac(.body).foregroundStyle(Tide.textMuted).lineLimit(1).fixedSize() }
                 MacField(prompt: "Find a fan", radius: 15, text: Binding { tab.look.query } set: { tab.look.query = $0 }, focus: $focus).frame(width: 170)
             }
             .padding(.horizontal, Mac.pad).padding(.vertical, 10).background(Tide.mapBase.opacity(0.94))
         } content: {
-            if ids.isEmpty { MacEmpty(title: followed.isEmpty ? "You don't follow anyone yet" : "Nothing here matches", action: q.isEmpty ? nil : "Clear the field") { tab.look.query = "" } }
+            // Who they follow comes with the feed's own read: before it has come nothing is said of it.
+            if followed.isEmpty { MacStatus(status: app.feedStatus, failed: "Couldn't refresh", retry: { Task { await app.refresh(pressed: true) } }) }
+            if ids.isEmpty, !followed.isEmpty || (app.feedStatus == .ready && app.prefs.refreshedAt > 0) { MacEmpty(title: followed.isEmpty ? "You don't follow anyone yet" : "Nothing here matches", action: q.isEmpty ? nil : "Clear the field") { tab.look.query = "" } }
             MacGrid {
                 ForEach(ids, id: \.self) { id in
                     fanTile(id, week[id].map { "\($0.formatted()) this week" } ?? "Quiet this week") { Button("Unfollow") { Follows.shared.press(fan: id, name: name(id)) } }
@@ -147,7 +149,7 @@ struct FanPage: View {
                 if total > 0 { MacProgress(text: "Reading \(n.formatted()) of \(total.formatted())", fraction: Double(n) / Double(total), stop: { jobs[wish]?.cancel() }) }
                 else { MacNote(text: "Reading \(n.formatted())", action: "Stop") { jobs[wish]?.cancel() } }
             } else if complete[wish] == false, jobs[wish] == nil { MacNote(text: "Only part of this list is read", action: "Read the rest") { read(wish) } }
-            r.content(items, status: hold.status, failed: "Couldn't refresh", none: wish ? "Nothing on their wishlist" : "Nothing in their collection", retry: { read(wish) }) { i in play(items, name, from: i.key) }
+            r.content(items, status: reading[wish] != nil && !items.isEmpty && hold.status == .loading ? .ready : hold.status, failed: "Couldn't refresh", none: wish ? "Nothing on their wishlist" : "Nothing in their collection", retry: { read(wish) }) { i in play(items, name, from: i.key) }
         }
         .names(.at(.fan(id)), name, art: image.flatMap(URL.init(string:)))
         .ranks(r)

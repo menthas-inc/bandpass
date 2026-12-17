@@ -49,8 +49,8 @@ struct SettingsPage: View {
                         }
                     }
                     if state != nil {
-                        row("Control from your other devices", nil) {
-                            Toggle("Remote control", isOn: Binding { app.devices } set: { on in Task { await g.settings.devices(on) } }).labelsHidden().toggleStyle(.switch).tint(Tide.accent)
+                        row("Use with my other devices", nil) {
+                            Toggle("Use with my other devices", isOn: Binding { app.devices } set: { on in Task { await g.settings.devices(on) } }).labelsHidden().toggleStyle(.switch).tint(Tide.accent)
                         }
                     }
                 }

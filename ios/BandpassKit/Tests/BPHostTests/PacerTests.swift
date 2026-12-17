@@ -35,6 +35,26 @@ final class PacerRig: PacingStore, Caller, @unchecked Sendable {
         #expect(rig.starts.map { $0 - rig.starts[0] } == [0, 2_000, 3_000])
     }
 
+    /// The music waits behind the call in flight, not behind the gap the background keeps (2026-12-17: seven seconds to a first sound while the feed filled in).
+    @Test func aPressDoesNotWaitOutTheBackgroundsGap() async {
+        let rig = rig, gate = AsyncStream<Void>.makeStream(), sleeping = AsyncStream<Void>.makeStream()
+        let pacer = Pacer(caller: rig, store: rig, clock: { rig.now }, sleep: { ms in
+            if ms == 2_000 { sleeping.continuation.yield(); for await _ in gate.stream { break } }
+            rig.now += ms
+        }, reload: {})
+        _ = await pacer.call(req, pace: .background)
+        rig.next = { r in Reply(id: 0, status: 200, type: "application/json", body: r.path) }
+        async let slow = pacer.call(Request("/slow"), pace: .background)
+        for await _ in sleeping.stream { break }
+        let press = Task { await pacer.call(Request("/press"), pace: .press) }
+        for _ in 0..<200 where rig.starts.count < 2 { try? await Task.sleep(for: .milliseconds(5)) }
+        #expect(rig.starts.count == 2, "the press went out while the background waited")
+        gate.continuation.yield()
+        _ = await (slow, press.value)
+        #expect(rig.starts.count == 3)
+        #expect(rig.starts[2] - rig.starts[1] >= 2_000, "and the background still keeps its gap after it")
+    }
+
     @Test func theHourlyCapRefusesUntilTheNextHour() async {
         rig.state = PacingState(hourKey: rig.now / Self.hour, hourCount: 2_000, dayKey: rig.now / Self.day, dayCount: 2_000)
         guard case .fail(.paused) = await rig.pacer.call(req, pace: .press) else { Issue.record("expected Paused"); return }

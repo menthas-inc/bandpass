@@ -11,6 +11,7 @@ struct HistoryPage: View {
     static let built = true
     private let app = AppModel.shared, p = Playing.shared
     @State private var rows: [HistoryRow] = []
+    @State private var read = false
     @State private var times: [Int64] = []
     @State private var hearted = 0
     @State private var bought = 0
@@ -47,12 +48,12 @@ struct HistoryPage: View {
             }
             .padding(.horizontal, Mac.pad).padding(.vertical, 10).background(Tide.mapBase.opacity(0.94))
         } content: {
-            if all.isEmpty { MacEmpty(title: "Nothing heard yet", action: nil) {} }
-            else if items.isEmpty { MacEmpty(title: "Nothing here matches", action: "Clear the field") { tab.look.query = "" } }
+            if all.isEmpty, read { MacEmpty(title: "Nothing heard yet", action: nil) {} }
+            else if items.isEmpty, read { MacEmpty(title: "Nothing here matches", action: "Clear the field") { tab.look.query = "" } }
             MacItems(items: Array(items), table: tab.look.table, group: .day, play: play)
         }
         .names(.at(.history), "History")
-        .reads(0, { await db.play.history() }) { rows = $0 }
+        .reads(0, { await db.play.history() }) { rows = $0; read = true }
         .reads(starts, { await db.play.heardAlbumTimes(starts.first ?? 0) }) { times = $0 }
         .reads(starts, { await db.collection.heartedSince((starts.last ?? 0) / 1000) }) { hearted = $0 }
         .reads(starts, { await db.collection.boughtSince((starts.last ?? 0) / 1000) }) { bought = $0 }

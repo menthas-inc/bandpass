@@ -12,7 +12,8 @@ public final class FollowingStore: Sendable {
 
     public init(_ db: Database, fetchers: Fetchers, clock: @escaping Millis = systemMillis) { self.db = db; self.fetch = fetchers; self.clock = clock }
 
-    public func read(_ call: @escaping Call, fanId: Int64) async throws -> Failure? {
+    /// `landed`: what is read so far, after each page; the list itself changes when the read is whole.
+    public func read(_ call: @escaping Call, fanId: Int64, landed: @Sendable ([FollowedBandRow]) -> Void = { _ in }) async throws -> Failure? {
         let now = clock()
         if let state = await db.collection.read(Self.list), state.complete, now - state.readAt < BandStore.dayMs, !(await db.following.all()).isEmpty { return nil }
         var rows: [FollowedBandRow] = []
@@ -28,6 +29,7 @@ public final class FollowingStore: Sendable {
             for b in page.bands where !rows.contains(where: { $0.bandId == b.bandId }) {
                 rows.append(FollowedBandRow(bandId: b.bandId, name: b.name, imageId: b.imageId, followedAt: b.followedAt, position: rows.count))
             }
+            landed(rows)
             if !page.more || page.next == nil || page.next == cursor { break }
             if n == Self.maxPages - 1 { return .shape }
             cursor = page.next

@@ -49,6 +49,14 @@ struct FollowingTests {
         #expect(calls.value == 2)
     }
 
+    @Test func eachPageIsHandedOverAsItLandsAndAKeptListHandsOverNothing() async throws {
+        let s = store, landed = Cell<[Int]>([])
+        _ = try await s.read(inner, fanId: 1) { landed.value.append($0.count) }
+        #expect(landed.value == [100, 150])
+        _ = try await s.read(inner, fanId: 1) { landed.value.append($0.count) }
+        #expect(landed.value == [100, 150])
+    }
+
     @Test func aBandNoLongerFollowedLeavesTheListAndAStuckPageKeepsIt() async throws {
         let s = store
         _ = try await s.read(inner, fanId: 1)

@@ -89,7 +89,7 @@ struct WishlistPage: View {
             let item = HeartItem(key: row.key, type: row.type, id: row.itemId, bandId: row.bandId), db = app.g.db, name = CollectionStore.list(of: .wishlist)
             p.press(item, off: {
                 Task { await db.collection.remove(name, row.key) }
-                app.say("Removed from your wishlist", "Undo") { p.press(item); Task { await db.collection.upsert([row]) }; tab.look.on = row.key }
+                app.say("Removed from your wishlist", "Undo", seconds: 6) { p.press(item); Task { await db.collection.upsert([row]) }; tab.look.on = row.key }
             })
         }
         return HStack(spacing: 0) {

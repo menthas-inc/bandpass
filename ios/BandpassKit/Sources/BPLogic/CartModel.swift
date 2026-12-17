@@ -94,4 +94,7 @@ public struct CartModel: Sendable, Equatable {
         let new = purchases.filter { $0.added > since }
         return left.filter { l in !new.contains { b in l.kind == .track || l.kind == .album ? b.key == l.key : b.artist.caseInsensitiveCompare(l.artist) == .orderedSame } }
     }
+
+    /// A total as Bandcamp words it; a bare number takes the cart's currency, and nothing to pay is not shown.
+    public static func shown(_ text: String?, _ currency: String) -> String? { text.flatMap { t in Double(t).map { priceText($0, currency) } ?? t } }
 }

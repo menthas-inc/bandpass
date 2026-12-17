@@ -31,6 +31,16 @@ public actor Pacer {
         await withCheckedContinuation { waiters.append($0) }
     }
 
+    /// A turn to call. The background waits out its gap before it takes one, so a press never sits behind it.
+    private func turn(_ pace: Pace) async {
+        await acquire()
+        while pace == .background, lastStart > 0, !Task.isCancelled {
+            let wait = lastStart + pace.intervalMs - clock()
+            if wait <= 0 { return }
+            release(); await sleep(wait); await acquire()
+        }
+    }
+
     private func release() {
         if waiters.isEmpty { busy = false } else { waiters.removeFirst().resume() }
     }
@@ -38,7 +48,7 @@ public actor Pacer {
     // shortcut: fixed hour and UTC-day windows, not rolling; upgrade if Bandcamp's limit is rolling and we meet it at an edge.
     // shortcut: a press waits behind at most the call in flight; no priority queue, since runs release the lock per call.
     public func call(_ request: Request, pace: Pace) async -> Got<Reply> {
-        await acquire()
+        await turn(pace)
         defer { release() }
         if Task.isCancelled { return .fail(.network) }
         let caller = caller
@@ -47,7 +57,7 @@ public actor Pacer {
 
     /// A page opened rather than a call made (039, a release's own page): the same turn, the same counts and the same pauses.
     public func page(pace: Pace, _ open: @Sendable () async -> Reply) async -> Got<Reply> {
-        await acquire()
+        await turn(pace)
         defer { release() }
         if Task.isCancelled { return .fail(.network) }
         return await locked(pace, htmlIsGood: { _ in false }, open)

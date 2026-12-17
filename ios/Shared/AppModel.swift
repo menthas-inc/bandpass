@@ -189,7 +189,7 @@ import SwiftUI
 
     // ---- Notices ----
 
-    func say(_ text: String, _ action: String? = nil, _ onAction: (() -> Void)? = nil) { note = TideNote(text, action: action, onAction: onAction) }
+    func say(_ text: String, _ action: String? = nil, seconds: Double = 5, _ onAction: (() -> Void)? = nil) { note = TideNote(text, action: action, seconds: seconds, onAction: onAction) }
     func failed(_ f: Failure?, _ words: String) -> String { failedLine(f, words, now: nowMs(), online: online) }
     func status(_ f: Failure?) -> Status { statusOf(f, now: nowMs(), online: online) }
 

@@ -10,14 +10,14 @@ struct DownloadsPane: View {
     private let store = DownloadStore.shared
     var body: some View {
         let lines = store.model.lines, going = lines.filter { $0.state != .done && $0.state != .failed && !$0.held }, held = lines.filter(\.held), failed = lines.filter { $0.state == .failed }
-        let done = lines.filter { $0.state == .done && store.here[$0.key] != nil }.sorted { ($0.finishedAt ?? 0) > ($1.finishedAt ?? 0) }, fresh = store.fresh
+        let done = lines.filter { $0.state == .done && store.here[$0.key] != nil && store.rows[$0.key] != nil }.sorted { ($0.finishedAt ?? 0) > ($1.finishedAt ?? 0) }, fresh = store.fresh
         VStack(spacing: 0) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if lines.isEmpty && fresh.isEmpty { PanelEmpty(words: "No downloads") }
                     if !going.isEmpty { head("Downloading", "Stop all") { store.stopAll() }; ForEach(going, id: \.place) { Line(l: $0) } }
                     if !held.isEmpty { head("Waiting", "Start all") { store.startAll() }; ForEach(held, id: \.place) { Line(l: $0) } }
-                    if !failed.isEmpty { head("Not downloaded", nil) {}; ForEach(failed, id: \.place) { Line(l: $0) } }
+                    if !failed.isEmpty { head("Didn't download", nil) {}; ForEach(failed, id: \.place) { Line(l: $0) } }
                     if !fresh.isEmpty {
                         head("Bought lately, not on this Mac", nil) {}
                         ForEach(fresh, id: \.key) { r in

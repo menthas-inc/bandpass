@@ -143,7 +143,7 @@ private struct QueueRow: View {
             }
             .buttonStyle(.plain).pointerStyle(.link).accessibilityLabel("Play \(ref.title)").disabled(!editable)
             if now { if p.sounding { Wave(playing: true) } }
-            else if editable { MacIcon(.close, "Remove \(ref.title)", size: 14) { p.shown.remove(at: at) }.opacity(hover ? 1 : 0) }
+            else if editable { MacIcon(.close, "Remove \(ref.title)", size: 14) { p.shown.remove(at: at) }.quiet(hover) }
         }
         .padding(.horizontal, 6).padding(.vertical, 5).frame(minHeight: 50)
         .background(now ? Tide.accentTint : hover ? Tide.surface1 : .clear, in: RoundedRectangle(cornerRadius: 9, style: .continuous))

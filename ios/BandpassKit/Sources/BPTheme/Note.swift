@@ -3,8 +3,8 @@ import SwiftUI
 /// A notice (G-11, SNACK): one message, an optional action. An error leaves by itself after five seconds; a tap anywhere on it hides it.
 public struct TideNote: Identifiable, Equatable {
     public let id = UUID()
-    public var message: String, action: String?, onAction: (() -> Void)?
-    public init(_ message: String, action: String? = nil, onAction: (() -> Void)? = nil) { self.message = message; self.action = action; self.onAction = onAction }
+    public var message: String, action: String?, seconds: Double, onAction: (() -> Void)?
+    public init(_ message: String, action: String? = nil, seconds: Double = 5, onAction: (() -> Void)? = nil) { self.message = message; self.action = action; self.seconds = seconds; self.onAction = onAction }
     public static func == (a: TideNote, b: TideNote) -> Bool { a.id == b.id }
 }
 
@@ -27,16 +27,17 @@ public struct NoteToast: View {
 }
 
 extension View {
-    /// Shows `note` at an edge of this view, `inset` past it (the mini player, the player's top bar), for five seconds; says it aloud to VoiceOver as it arrives.
-    public func tideNote(_ note: Binding<TideNote?>, edge: VerticalEdge = .bottom, inset: CGFloat = 0) -> some View {
+    /// Shows `note` at an edge of this view, `inset` past it (the mini player, the player's top bar), for five seconds unless it says otherwise, no wider than `width`; says it aloud to VoiceOver as it arrives.
+    public func tideNote(_ note: Binding<TideNote?>, edge: VerticalEdge = .bottom, inset: CGFloat = 0, width: CGFloat? = nil) -> some View {
         overlay(alignment: edge == .bottom ? .bottom : .top) {
             if let n = note.wrappedValue {
                 NoteToast(n) { note.wrappedValue = nil }
+                    .frame(maxWidth: width)
                     .padding(.horizontal, 12).padding(edge == .bottom ? .bottom : .top, inset + 8)
                     .transition(.move(edge: edge == .bottom ? .bottom : .top).combined(with: .opacity))
                     .task(id: n.id) {
                         AccessibilityNotification.Announcement(n.message).post()
-                        try? await Task.sleep(for: .seconds(5))
+                        try? await Task.sleep(for: .seconds(n.seconds))
                         if note.wrappedValue?.id == n.id { note.wrappedValue = nil }
                     }
             }

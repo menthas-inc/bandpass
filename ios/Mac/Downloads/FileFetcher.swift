@@ -21,6 +21,7 @@ import BPLogic
     private var jobs: [ObjectIdentifier: Job] = [:]
     /// The system resumes a dropped file from where it was this many times before it counts as lost.
     private static let resumes = 3
+    private static let hosts = ["bandcamp.com", "bcbits.com"]
 
     static var incoming: URL { FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appending(path: "incoming", directoryHint: .isDirectory) }
 
@@ -33,7 +34,7 @@ import BPLogic
     /// Only a file's own address: https on Bandcamp's hosts. `progress` is 0 to 1, as the file comes. Cancelling the task stops the file.
     func fetch(_ address: Signed, progress: @escaping @MainActor (Double) -> Void) async throws -> Fetched {
         let url = address.url
-        guard url.scheme == "https", url.user == nil, url.port == nil, let h = url.host, h.hasSuffix(".bandcamp.com") || h.hasSuffix(".bcbits.com") else { throw Failure.notTheFile }
+        guard DownloadPage.trusted(url, Self.hosts) else { throw Failure.notTheFile }
         let job = Job(progress: progress)
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Fetched, Error>) in
@@ -41,8 +42,8 @@ import BPLogic
                 if Task.isCancelled { job.cancelled = true; finish(job, .failure(Failure.cancelled)); return }
                 Task { @MainActor in
                     guard !job.cancelled else { return finish(job, .failure(Failure.cancelled)) }
-                    let d = await web.startDownload(using: URLRequest(url: url))
-                    if job.cancelled { _ = await d.cancel() } else { attach(job, d) } // a stop that came while it was starting
+                    // In the handler itself, never after an `await`: WebKit cancels (-999) a file whose answer comes before its delegate (2026-12-17).
+                    web.startDownload(using: URLRequest(url: url)) { [self] d in if job.cancelled { d.cancel() } else { attach(job, d) } } // a stop that came while it was starting
                 }
             }
         } onCancel: { Task { @MainActor in job.cancelled = true; _ = await job.download?.cancel(); self.finish(job, .failure(Failure.cancelled)) } }
@@ -77,8 +78,7 @@ import BPLogic
 
     /// A redirect off Bandcamp's hosts, or off https, is refused.
     func download(_ download: WKDownload, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, decisionHandler: @escaping @MainActor @Sendable (WKDownload.RedirectPolicy) -> Void) {
-        let u = request.url
-        decisionHandler(u?.scheme == "https" && (u?.host?.hasSuffix(".bandcamp.com") == true || u?.host?.hasSuffix(".bcbits.com") == true) ? .allow : .cancel)
+        decisionHandler(request.url.map { DownloadPage.trusted($0, Self.hosts) } == true ? .allow : .cancel)
     }
 
     func downloadDidFinish(_ download: WKDownload) {
@@ -92,13 +92,16 @@ import BPLogic
     func download(_ download: WKDownload, didFailWithError error: any Error, resumeData: Data?) {
         guard let job = jobs[ObjectIdentifier(download)] else { return }
         jobs[ObjectIdentifier(download)] = nil
+        #if DEBUG
+        let e = error as NSError; FileHandle.standardError.write(Data("drive: file failed \(e.domain) \(e.code) resume \(resumeData != nil) why \(String(describing: job.why))\n".utf8)) // no address: a code
+        #endif
         if job.cancelled { return finish(job, .failure(Failure.cancelled)) }
         guard job.why == nil, let data = resumeData, job.tries < Self.resumes else { return finish(job, .failure(job.why ?? Failure.network)) }
         job.tries += 1
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(2 * job.tries))
             guard !job.cancelled else { return finish(job, .failure(Failure.cancelled)) }
-            attach(job, await web.resumeDownload(fromResumeData: data))
+            web.resumeDownload(fromResumeData: data) { [self] d in if job.cancelled { d.cancel(); finish(job, .failure(Failure.cancelled)) } else { attach(job, d) } }
         }
     }
 }

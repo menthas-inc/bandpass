@@ -82,7 +82,7 @@ import SwiftUI
         func press(_ s: String) {
             if step.hasPrefix("key") { NSLog("drive: key window \(NSApp.keyWindow === w), first \(w.firstResponder.map { "\(type(of: $0))" } ?? "none")") }
             for t in [NSEvent.EventType.keyDown, .keyUp] {
-                if let e = NSEvent.keyEvent(with: t, location: .zero, modifierFlags: keys, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, characters: s, charactersIgnoringModifiers: s, isARepeat: false, keyCode: ["\u{F702}": 123, "\u{F703}": 124, "\t": 48][s] ?? (s == " " ? 49 : 0)) { NSApp.postEvent(e, atStart: false) }
+                if let e = NSEvent.keyEvent(with: t, location: .zero, modifierFlags: keys, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, characters: s, charactersIgnoringModifiers: s, isARepeat: false, keyCode: ["\u{F702}": 123, "\u{F703}": 124, "\t": 48, "\r": 36][s] ?? (s == " " ? 49 : 0)) { NSApp.postEvent(e, atStart: false) }
             }
         }
         switch p.first {
@@ -90,6 +90,16 @@ import SwiftUI
         case "middle":
             if let c = CGEvent(mouseEventSource: nil, mouseType: .otherMouseUp, mouseCursorPosition: .zero, mouseButton: .center), let e = NSEvent(cgEvent: c) { NSLog("drive: middle \(e.buttonNumber) is not sent, its window cannot be set") }
         case "move": mouse(.mouseMoved)
+        case "size":
+            let wh = rest.split(separator: "x").compactMap { Double($0) }
+            w.setFrame(NSRect(x: w.frame.minX, y: w.frame.minY, width: wh[0], height: wh[1]), display: true); try? await Task.sleep(for: .milliseconds(400)); NSLog("drive: asked \(rest), is \(Int(w.frame.width))x\(Int(w.frame.height)), least \(Int(w.contentMinSize.width))")
+        case "drag":
+            // `drag x,y x2`: pressed, moved along and let go, as a hand does it.
+            let to = Double(p.last ?? "") ?? 0
+            func held(_ t: NSEvent.EventType, _ x: Double) { if let e = NSEvent.mouseEvent(with: t, location: NSPoint(x: x, y: at.y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { NSApp.postEvent(e, atStart: false) } }
+            held(.mouseMoved, at.x); held(.leftMouseDown, at.x)
+            for i in 1...8 { try? await Task.sleep(for: .milliseconds(30)); held(.leftMouseDragged, at.x + (to - at.x) * Double(i) / 8) }
+            held(.leftMouseUp, to)
         case "logout": AppModel.shared.nav.logOut()
         case "hit": NSLog("drive: \(rest) is in \(w.contentView?.superview?.hitTest(at).map { "\(type(of: $0)) \($0.frame) moves \($0.mouseDownCanMoveWindow)" } ?? "nothing")")
         case "scroll":
@@ -101,7 +111,7 @@ import SwiftUI
             // An item by its name, wherever it is in the menu bar.
             func find(_ m: NSMenu?) -> (NSMenu, Int)? { for (i, x) in (m?.items ?? []).enumerated() { if x.title == rest { return (m!, i) }; if let f = find(x.submenu) { return f } }; return nil }
             if let (m, i) = find(NSApp.mainMenu) { m.delegate?.menuNeedsUpdate?(m); NSLog("drive: \(rest) is \(m.items[i].isEnabled ? "on" : "off"), playing \(Playing.shared.ref != nil)"); m.performActionForItem(at: i) } else { NSLog("drive: no menu item \(rest)") }
-        case "key": press(["space": " ", "left": "\u{F702}", "right": "\u{F703}", "up": "\u{F700}", "down": "\u{F701}", "tab": "\t"][p.last == "cmd" ? p[1] : rest] ?? p[1])
+        case "key": press(["space": " ", "left": "\u{F702}", "right": "\u{F703}", "up": "\u{F700}", "down": "\u{F701}", "tab": "\t", "return": "\r"][p.last == "cmd" ? p[1] : rest] ?? p[1])
         case "type": for c in rest { press(String(c)) }
         case "wait": try? await Task.sleep(for: .seconds(Double(rest) ?? 1))
         case "shot":

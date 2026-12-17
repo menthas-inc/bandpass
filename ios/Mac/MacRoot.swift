@@ -20,7 +20,9 @@ struct MacRoot: View {
             if app.nav.ready {
                 switch app.shows {
                 case nil: Color.clear
-                case .full?, .logInAgain?: MacShell(frames: frames, lapsed: app.shows == .logInAgain, logIn: { loggingIn = true })
+                case .full?, .logInAgain?:
+                    // Over a clear ground: laid out from the window's width, it would be that width's floor, and the window could never be made narrower.
+                    Color.clear.overlay { MacShell(frames: frames, lapsed: app.shows == .logInAgain, logIn: { loggingIn = true }) }
                 case .guest?: LoginPage(onClose: nil)
                 }
                 if loggingIn { LoginPage(onClose: { loggingIn = false }).transition(.opacity) }

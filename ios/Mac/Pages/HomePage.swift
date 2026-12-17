@@ -18,6 +18,9 @@ struct HomePage: View {
     @State private var made = false
     @State private var arts: [String: [Int64]] = [:]
     @State private var tries: [SceneHit] = []
+    /// The two lists under Home's shelves are read as their own pages read them, one after the other, and not again for ten minutes.
+    @MainActor private static var asked: Int64 = 0
+    private let hold = CollectionHold.shared
 
     private struct Ask: Equatable { var owned: [CollectionRow], feed: [FeedItem], heard: Set<String>, history: [HistoryRow], fans: Set<Int64> }
     private struct Tries: Equatable { var index: Int, mine: Int, ids: [Int64] }
@@ -27,10 +30,11 @@ struct HomePage: View {
         let mine = Dictionary(owned.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a }), feed = Dictionary(app.items.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a })
         let radios = has ? Scenes.own(app.radio.index?.scenes ?? [], app.ownRadios ?? []) : [], lists = app.playlists ?? []
         MacScroll(tab: tab, ready: made) {
-            bills(mine, has).padding(.bottom, 64)
+            bills(mine, has)
         } tools: {
             EmptyView()
         } content: {
+            if owned.isEmpty, let n = hold.reading { MacProgress(text: "Reading \(n.done.formatted()) of \(n.of.formatted())", fraction: n.of > 0 ? Double(n.done) / Double(n.of) : 0, stop: { hold.stop() }) }
             VStack(alignment: .leading, spacing: 44) {
                 bought("Pick up again", home.again, mine)
                 if !lists.isEmpty { MacShelf(title: "Your playlists", count: nil, go: .playlists, ids: lists.map(\.id)) { id in if let l = lists.first(where: { $0.id == id }) { PlaylistTile(p: l, arts: arts[id] ?? []) { EmptyView() } } } }
@@ -63,6 +67,12 @@ struct HomePage: View {
             if !Task.isCancelled { home = m; made = true }
         }
         .task(id: app.playlists) { arts = await app.playlistArts() }
+        .task {
+            guard nowMs() - Self.asked > 600_000 else { return }
+            Self.asked = nowMs()
+            hold.load(.owned); await hold.job?.value
+            if !Task.isCancelled { hold.load(.wishlist) }
+        }
         .task { if app.connectedNow { await app.loadScenes(); await app.g.sync.list() } }
         .onChange(of: app.radio.index != nil && (app.ownRadios != nil || app.radio.failed) && app.radio.plays != nil && app.radio.discover.isEmpty, initial: true) { _, ready in if ready { app.otherRadios() } }
         .task(id: Tries(index: app.radio.index?.scenes.count ?? 0, mine: app.ownRadios?.count ?? 0, ids: app.radio.discover)) {
@@ -79,7 +89,7 @@ struct HomePage: View {
         let not = now?.releaseKey ?? last?.key
         let find = has ? app.recs.first { $0.key != not && $0.drawable && !app.owned.contains($0.key) && !Ranking.heard($0.key, $0.albumId, app.heard) } : nil
         let two = [now != nil || last != nil, find != nil].filter { $0 }.count
-        BillRow(count: two) {
+        if two > 0 { BillRow(count: two) {
             if let now {
                 let q = p.shown, page = Page.at(.album(type: now.type, id: now.tralbumId, band: now.bandId, track: now.trackId))
                 Bill(art: now.artId, over: "Carry on", title: now.title, artist: now.artist, page: page, band: now.bandId, sub: "\(Playing.list(p.source)) · \((q.index + 1).formatted()) of \(q.queue.count.formatted())") {
@@ -101,7 +111,7 @@ struct HomePage: View {
                     MacButton("Wishlist", icon: on ? .heartFilled : .heart, on: on, big: true) { p.press(i.heart) }
                 }
             }
-        }
+        }.padding(.bottom, 64) }
     }
 
     /// In whole days: "today", "yesterday", "3 weeks ago".
@@ -114,6 +124,7 @@ struct HomePage: View {
     // MARK: Shelves
 
     @ViewBuilder private func bought(_ title: String, _ keys: [String], _ mine: [String: CollectionRow]) -> some View {
+        let keys = keys.filter { mine[$0] != nil }
         if !keys.isEmpty {
             MacShelf(title: title, count: nil, go: .collection, ids: keys) { key in
                 if let r = mine[key] { MacCard(item: MacItem(r, app, origin: Origins.collection)) { i in p.play(playable(keys.drop { $0 != i.key }.compactMap { mine[$0] }, Origins.collection, .owned), "Playing from your collection", i.key) } }
@@ -121,6 +132,8 @@ struct HomePage: View {
         }
     }
     @ViewBuilder private func stories(_ title: String, _ keys: [String], _ feed: [String: FeedItem]) -> some View {
+        // The feed may have moved on since the shelf was made.
+        let keys = keys.filter { feed[$0] != nil }
         if !keys.isEmpty {
             MacShelf(title: title, count: nil, go: .feed, ids: keys) { key in
                 if let i = feed[key] { MacCard(item: MacItem(FeedEntry.Row(item: i, line: FeedModel.line(i, app.followedFans), heard: Ranking.heard(key, i.albumId, app.heard)), app)) { c in p.play(feedRefs(keys.drop { $0 != c.key }.compactMap { feed[$0] }, origin: Origins.feed), "Playing from your feed", c.key) } }
@@ -153,18 +166,18 @@ private struct Bill<Actions: View>: View {
         HStack(alignment: .bottom, spacing: 28) {
             Button { AppModel.shared.nav.show(page) } label: { Art(url, radius: 16, size: side).shadow(color: .black.opacity(0.4), radius: 20, y: 14) }.buttonStyle(.plain).pointerStyle(.link).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
-                Text(over).mac(.body).foregroundStyle(Tide.textMuted)
+                Text(over).mac(.body).foregroundStyle(Tide.text)
                 Button { AppModel.shared.nav.show(page) } label: { Text(title).font(.tide(width < 560 ? 30 : 38, weight: 500)).tracking(-0.6).foregroundStyle(Tide.text).lineLimit(3).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }
                     .buttonStyle(.plain).pressable().padding(.vertical, 8).accessibilityAddTraits(.isHeader)
                 MacLink(artist, .title, color: Tide.accent, to: .at(.band(band)))
-                if !sub.isEmpty { Text(sub).mac(.body).foregroundStyle(Tide.textMuted).lineLimit(2).padding(.top, 10) }
+                if !sub.isEmpty { Text(sub).mac(.body).foregroundStyle(Tide.text).lineLimit(2).padding(.top, 10) }
                 MacFlow(gap: 8) { actions }.padding(.top, 18)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(28).frame(maxWidth: .infinity, alignment: .leading)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .background { Color.clear.overlay { Art(url, radius: 0, size: max(width, 1) * 1.3).blur(radius: 60).saturation(1.3).brightness(-0.35).opacity(0.5) }.accessibilityHidden(true) }
+        .background { Color.clear.overlay { Art(url, radius: 0, size: max(width, 1) * 1.3).blur(radius: 60).saturation(1.3).colorMultiply(Color(white: 0.45)).opacity(0.6) }.accessibilityHidden(true) }
         .background(Flat.player).clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous)).opensInTab(page)
         .accessibilityElement(children: .contain)
     }

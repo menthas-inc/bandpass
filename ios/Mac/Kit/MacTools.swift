@@ -193,13 +193,14 @@ struct MacStatus: View {
     }
 }
 
-/// A muted line with its one action at the end.
+/// A muted line with its one action beside it.
 struct MacNote: View {
     let text: String, action: String?, run: () -> Void
     var body: some View {
         HStack(spacing: 12) {
-            Text(text).mac(.body).foregroundStyle(Tide.textMuted).frame(maxWidth: .infinity, alignment: .leading)
-            if let action { Button(action, action: run).buttonStyle(.plain).foregroundStyle(Tide.accent).mac(.body).pointerStyle(.link) }
+            Text(text).mac(.body).foregroundStyle(Tide.textMuted)
+            if let action { Button(action, action: run).buttonStyle(.plain).foregroundStyle(Tide.accent).mac(.body).pointerStyle(.link).fixedSize() }
+            Spacer(minLength: 0)
         }
         .frame(minHeight: 36).accessibilityElement(children: .combine)
     }

@@ -76,7 +76,7 @@ public enum DownloadPage {
     }
 
     /// https, no user and no port, on a subdomain of one of `domains`.
-    static func trusted(_ u: URL, _ domains: [String]) -> Bool {
+    public static func trusted(_ u: URL, _ domains: [String]) -> Bool {
         guard u.scheme == "https", u.user == nil, u.port == nil, let h = u.host else { return false }
         return domains.contains { h.hasSuffix("." + $0) && h.utf8.allSatisfy { ($0 >= 97 && $0 <= 122) || ($0 >= 48 && $0 <= 57) || $0 == 45 || $0 == 46 } }
     }

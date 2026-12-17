@@ -29,7 +29,11 @@ import Observation
     @ObservationIgnored private var lapsed: Set<String> = []
     @ObservationIgnored private let file = URL.applicationSupportDirectory.appending(path: "Bandpass/downloads.json")
 
-    private var call: Call { app.g.press }
+    /// Refusals in a row: after three nothing more is asked.
+    @ObservationIgnored private var refused = 0
+
+    /// One download is the person's press; a list of them goes at the background's pace and leaves the hour's last calls for plays and presses (docs/tech/decisions.md).
+    private var call: Call { model.lines.filter { $0.state != .done && $0.state != .failed && !$0.held }.count > 1 ? app.g.background : app.g.press }
 
     /// Once, at the start: what was not finished is there, waiting for a press (AC-35).
     func start() {
@@ -127,7 +131,11 @@ import Observation
         model = m
         _ = Files.write(String(decoding: m.encoded, as: UTF8.self), to: file)
         check()
-        for id in m.startable() { if let l = m.lines.first(where: { $0.id == id }) { model.begin(id); part[id] = 0; jobs[id] = Task { await run(id, l) } } }
+        for id in m.startable() { if let l = m.lines.first(where: { $0.id == id }) {
+            // One stopped a moment ago lets go of its file first.
+            let before = jobs[id]
+            model.begin(id); part[id] = 0; jobs[id] = Task { await before?.value; await run(id, l) }
+        } }
     }
 
     /// `line`: this one failed, in its words. `all`: nothing more can be asked now, so every line waits.
@@ -171,6 +179,27 @@ import Observation
         }
     }
 
+    /// The file, from its page down. A connection that drops is tried twice more from the start, since an address is good for one go.
+    private func file(_ id: String, _ line: DownloadLine) async throws -> (FileFetcher.Fetched, Int64?) {
+        for wait in [2, 10] {
+            do { return try await once(id, line) } catch Stopped.line(.network), FileFetcher.Failure.network {
+                try Task.checkCancellation()
+                guard app.online else { break }
+                part[id] = 0; try await Task.sleep(for: .seconds(wait))
+            }
+        }
+        return try await once(id, line)
+    }
+    private func once(_ id: String, _ line: DownloadLine) async throws -> (FileFetcher.Fetched, Int64?) {
+        guard let f = try await page(line.key).first(where: { $0.key == line.format }) else { throw Stopped.line(.noFormat) }
+        // The real size, before the file is asked for (AC-31).
+        if let free = MacUnpack.free(standing), !Downloads.fits([f.bytes], free: free) { throw Stopped.line(.noRoom) }
+        let address = try await ready(f)
+        try Task.checkCancellation()
+        change { $0.fetching(id, bytes: f.bytes) }
+        return (try await fetcher.fetch(address) { [weak self] in if self?.jobs[id] != nil { self?.part[id] = $0 } }, f.bytes)
+    }
+
     private func run(_ id: String, _ line: DownloadLine) async {
         let done = Native.backgroundTask()
         defer { done(); if !Task.isCancelled { jobs[id] = nil; part[id] = nil } }
@@ -178,23 +207,21 @@ import Observation
             #if DEBUG
             if Bandpass.demo { try await pretend(id, line); return }
             #endif
-            let formats = try await page(line.key)
-            guard let f = formats.first(where: { $0.key == line.format }), let row = await app.g.db.collection.one("owned", line.key) else { throw Stopped.line(.noFormat) }
-            // The real size, before the file is asked for (AC-31).
-            if let free = MacUnpack.free(standing), !Downloads.fits([f.bytes], free: free) { throw Stopped.line(.noRoom) }
-            let address = try await ready(f)
-            try Task.checkCancellation()
-            change { $0.fetching(id, bytes: f.bytes) }
-            let file = try await fetcher.fetch(address) { [weak self] in if self?.jobs[id] != nil { self?.part[id] = $0 } }
+            let (file, size) = try await file(id, line)
             defer { FileFetcher.discard(file) }
             try Task.checkCancellation()
+            guard let row = await app.g.db.collection.one("owned", line.key) else { throw Stopped.line(.noFormat) }
             change { $0.unpacking(id) }
-            let into = folder, size = f.bytes
+            let into = folder
             let put = try await offMain { Result { try MacUnpack.place(file, artist: row.artist, album: row.title, expected: size, into: into) } }.get()
             change { $0.done(id, folder: put.folder.path, leftOut: put.leftOut, at: nowMs()) }
+            refused = 0
             if !model.lines.contains(where: { $0.state != .done && $0.state != .failed }) { app.say("Downloads finished") }
         } catch {
             if Task.isCancelled { return }
+            #if DEBUG
+            FileHandle.standardError.write(Data("drive: download stopped at \(model.lines.first { $0.id == id }?.state as Any): \(type(of: error)) \((error as? Stopped).map { "\($0)" } ?? (error as? FileFetcher.Failure).map { "\($0)" } ?? "")\n".utf8))
+            #endif
             switch error {
             case Stopped.all(let f):
                 if f == .loggedOut { Session.shared.lapsed() }
@@ -213,7 +240,13 @@ import Observation
             }
         }
     }
-    private func fail(_ id: String, _ why: DownloadFailure) { change { $0.fail(id, why, at: nowMs()) } }
+    private func fail(_ id: String, _ why: DownloadFailure) {
+        refused = why == .notReady ? refused + 1 : 0
+        let enough = refused >= 3
+        if enough { refused = 0; for (o, j) in jobs where o != id { j.cancel() } }
+        change { $0.fail(id, why, at: nowMs()); if enough { $0.stopAll() } }
+        if enough { app.say("Bandcamp isn't handing out files now") }
+    }
 
     #if DEBUG
     /// The made-up session's files: the steps and the words, and an empty folder of the app's own.

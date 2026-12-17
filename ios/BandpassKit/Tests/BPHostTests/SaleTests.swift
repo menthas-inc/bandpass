@@ -59,6 +59,10 @@ private let url = URL(string: "https://nobody.bandcamp.com/album/quiet")!
         #expect(r.status == 200 && r.type == "text/html" && r.body.isEmpty)
         let limited = await host("", status: 429).load(url)
         #expect(limited.status == 429 && limited.retryAfter == "7")
+        // A release that moved to its artist's own domain is an answer, not the challenge: it pauses nothing.
+        let gone = await host("", status: 404).load(url), rig = PacerRig()
+        #expect(await rig.pacer.page(pace: .press) { gone }.body() == .fail(.http(status: 404)))
+        #expect(rig.state.pausedUntil == 0)
         for bad in ["http://nobody.bandcamp.com/album/x", "https://bandcamp.com/album/x", "https://nobody.bandcamp.com/music", "https://nobody.bandcamp.com.evil.com/album/x", "https://damswindle.com/album/x", "https://a@nobody.bandcamp.com/album/x", "https://nobody.bandcamp.com:8443/album/x"] {
             #expect(!PageHost.opens(URL(string: bad)), "\(bad)")
             #expect(await host(html(tralbum, cart, nil)).load(URL(string: bad)!).status == 0)

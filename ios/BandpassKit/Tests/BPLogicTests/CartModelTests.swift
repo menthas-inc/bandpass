@@ -99,4 +99,11 @@ import BPModel
         #expect(CartModel.missing(left, purchases: [row("t1", "Other", 101)], since: 100).map(\.id) == [41])
         #expect(CartModel.missing(left, purchases: [row("t1", "Other", 101), row("a7", "nobody", 102)], since: 100).isEmpty)
     }
+
+    /// Seen live 2026-12-17: `disp_subtotal` "1.61" with the cart's currency beside it, `disp_shipping` and `disp_tax` "0.00".
+    @Test func aBareTotalTakesTheCartsCurrencyAndNothingIsNotShown() {
+        #expect(CartModel.shown("1.61", "EUR") == "€1.61")
+        #expect(CartModel.shown("0.00", "EUR") == nil && CartModel.shown(nil, "EUR") == nil)
+        #expect(CartModel.shown("$31.20", "USD") == "$31.20")
+    }
 }

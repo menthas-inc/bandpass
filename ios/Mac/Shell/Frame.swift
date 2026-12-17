@@ -32,7 +32,8 @@ struct MacShell: View {
                         HStack(spacing: 0) {
                             ZStack(alignment: .top) {
                                 // Clipped to the eye but not to the mouse: it would take the clicks of everything round the page.
-                                TideBackground(into: frames).allowsHitTesting(false)
+                                // Still while another app is in front: the map costs a third of a core to move.
+                                TideBackground(running: app.front, into: frames).allowsHitTesting(false)
                                 // Over a clear ground, so no page can ask the window for more width than there is.
                                 Color.clear.overlay { MacPage(page: tab.page, tab: tab).id(Place(tab: tab.id, place: tab.place, page: tab.page)).frame(maxWidth: .infinity, maxHeight: .infinity) }
                                 if lapsed { LapsedBand(logIn: logIn) }
@@ -47,11 +48,12 @@ struct MacShell: View {
             PlayerBar()
         }
         .background(Tide.mapBase)
-        .tideNote($app.note, inset: Mac.player + 12)
+        .tideNote($app.note, inset: Mac.player + 12, width: 420)
         .sheet(item: $app.adding) { AddList(adding: $0) }
         .sheet(item: Binding { CartStore.shared.buying } set: { CartStore.shared.buying = $0 }) { BuySheet(item: $0) }
         .sheet(isPresented: Binding { CartStore.shared.bought != nil } set: { if !$0 { CartStore.shared.bought = nil } }) { BoughtSheet(rows: CartStore.shared.bought ?? []) }
-        .task { CartStore.shared.refresh() }
+        // After what the page in front asks for, and not for a login that lapsed.
+        .task(id: lapsed) { try? await Task.sleep(for: .seconds(3)); if !lapsed, !Task.isCancelled { CartStore.shared.refresh() } }
         .sheet(isPresented: Binding { nav.keys } set: { nav.keys = $0 }) { KeysSheet() }
         .ignoresSafeArea()
     }
