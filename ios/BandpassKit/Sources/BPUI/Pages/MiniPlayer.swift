@@ -10,20 +10,27 @@ public struct MiniPlayer: View {
     let s: PlayerState
     let onExpand: () -> Void, onPlayPause: () -> Void, onPrevious: () -> Void, onNext: () -> Void, onSeek: (Int64) -> Void, onShare: (() -> Void)?
     let namespace: Namespace.ID?
+    /// 038: the remote's strip, inside the card above the row, sharing its top corners; nil draws the card as it was.
+    let strip: RemoteStrip?
 
     public init(s: PlayerState, onExpand: @escaping () -> Void, onPlayPause: @escaping () -> Void, onPrevious: @escaping () -> Void = {}, onNext: @escaping () -> Void = {},
-                onSeek: @escaping (Int64) -> Void = { _ in }, onShare: (() -> Void)? = nil, namespace: Namespace.ID? = nil) {
-        self.s = s; self.onExpand = onExpand; self.onPlayPause = onPlayPause; self.onPrevious = onPrevious; self.onNext = onNext; self.onSeek = onSeek; self.onShare = onShare; self.namespace = namespace
+                onSeek: @escaping (Int64) -> Void = { _ in }, onShare: (() -> Void)? = nil, namespace: Namespace.ID? = nil, strip: RemoteStrip? = nil) {
+        self.s = s; self.onExpand = onExpand; self.onPlayPause = onPlayPause; self.onPrevious = onPrevious; self.onNext = onNext; self.onSeek = onSeek; self.onShare = onShare; self.namespace = namespace; self.strip = strip
     }
 
     public var body: some View {
-        if let ref = s.ref {
+        if s.ref == nil, let strip {
+            // 038 AC-21: a remote with no queue of its own still shows what plays elsewhere.
+            strip.equatable().clipShape(RoundedRectangle(cornerRadius: Tide.Radius.pill, style: .continuous))
+                .glassEffect(.regular, in: RoundedRectangle(cornerRadius: Tide.Radius.pill, style: .continuous)).padding(.horizontal, 12).padding(.bottom, 8)
+        } else if let ref = s.ref {
             VStack(spacing: 4) {
-                MiniRow(ref: ref, note: s.note, playing: s.playing, starting: s.starting, hasShare: onShare != nil, namespace: namespace, onExpand: onExpand, onPlayPause: onPlayPause,
+                if let strip { strip.equatable().clipShape(UnevenRoundedRectangle(topLeadingRadius: Tide.Radius.pill, topTrailingRadius: Tide.Radius.pill, style: .continuous)).padding(.bottom, 8) }
+                MiniRow(ref: ref, note: s.note, playing: s.playing, starting: s.starting, hasShare: onShare != nil, device: strip?.controls, live: strip?.quiet != true, namespace: namespace, onExpand: onExpand, onPlayPause: onPlayPause,
                         onPrevious: onPrevious, onNext: onNext, onShare: onShare).equatable()
-                MiniScrub(positionMs: s.positionMs, durationMs: s.durationMs, onSeek: onSeek).padding(.horizontal, 16)
+                MiniScrub(positionMs: s.positionMs, durationMs: s.durationMs, onSeek: onSeek).padding(.horizontal, 16).disabled(strip?.quiet == true).opacity(strip?.quiet == true ? 0.4 : 1)
             }
-            .padding(.top, 12).padding(.bottom, 8)
+            .padding(.top, strip == nil ? 12 : 0).padding(.bottom, 8)
             .glassEffect(.regular, in: RoundedRectangle(cornerRadius: Tide.Radius.pill, style: .continuous))
             .padding(.horizontal, 12).padding(.bottom, 8)
         }
@@ -31,12 +38,15 @@ public struct MiniPlayer: View {
 }
 
 private struct MiniRow: View, Equatable {
-    let ref: TrackRef, note: String?, playing: Bool, starting: Bool, hasShare: Bool, namespace: Namespace.ID?
+    let ref: TrackRef, note: String?, playing: Bool, starting: Bool, hasShare: Bool, device: String?, live: Bool, namespace: Namespace.ID?
     let onExpand: () -> Void, onPlayPause: () -> Void, onPrevious: () -> Void, onNext: () -> Void, onShare: (() -> Void)?
 
     static func == (a: MiniRow, b: MiniRow) -> Bool {
-        a.ref == b.ref && a.note == b.note && a.playing == b.playing && a.starting == b.starting && a.hasShare == b.hasShare && a.namespace == b.namespace
+        a.ref == b.ref && a.note == b.note && a.playing == b.playing && a.starting == b.starting && a.hasShare == b.hasShare && a.device == b.device && a.live == b.live && a.namespace == b.namespace
     }
+
+    /// 038 AC-25: while a remote, the control says whose music it presses.
+    private var on: String { device.map { " on \($0)" } ?? "" }
 
     var body: some View {
         #if DEBUG
@@ -61,14 +71,14 @@ private struct MiniRow: View, Equatable {
                 if let onShare { Button(action: onShare) { Label { Text("Share") } icon: { TideIcon.image(.share, size: 20) } }.accessibilityLabel("Share \(ref.title)") }
             }
             ItemHeart(HeartItem(key: "t\(ref.trackId)", type: "t", id: ref.trackId, bandId: ref.bandId), name: ref.title, size: 22)
-            IconButton(.previous, label: "Previous", size: 22, action: onPrevious)
+            IconButton(.previous, label: "Previous", size: 22, enabled: live, action: onPrevious)
             if starting {
                 Button(action: onPlayPause) { ProgressView().tint(Tide.accent).frame(width: 44, height: 44).contentShape(Rectangle()) }
-                    .buttonStyle(.plain).accessibilityLabel("Pause \(ref.title)").accessibilityValue("Starting")
+                    .buttonStyle(.plain).accessibilityLabel("Pause \(ref.title)\(on)").accessibilityValue("Starting")
             } else {
-                IconButton(playing ? .pause : .play, label: "\(playing ? "Pause" : "Play") \(ref.title)", size: 30, action: onPlayPause)
+                IconButton(playing ? .pause : .play, label: "\(playing ? "Pause" : "Play") \(ref.title)\(on)", size: 30, action: onPlayPause)
             }
-            IconButton(.next, label: "Next", size: 22, action: onNext)
+            IconButton(.next, label: "Next", size: 22, enabled: live, action: onNext)
         }
         .padding(.leading, 16).padding(.trailing, 8)
     }

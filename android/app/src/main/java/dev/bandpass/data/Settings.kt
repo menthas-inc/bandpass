@@ -65,6 +65,16 @@ class Settings(private val context: Context, private val box: TokenBox = Keystor
     }
     suspend fun radioStart(r: dev.bandpass.feed.RadioStart) = context.store.edit { it[stringPreferencesKey("radioStart")] = r.name }
 
+    /** 038 AC-24: "Use with my other devices". shortcut: nothing is switched on for the person until spec 038's task D3, so the default is on in a debug build and off elsewhere; then it is on. */
+    val devices: Flow<Boolean> = context.store.data.map { it[booleanPreferencesKey("devices")] ?: dev.bandpass.BuildConfig.DEBUG }
+    suspend fun devices(on: Boolean) = context.store.edit { it[booleanPreferencesKey("devices")] = on }
+    /** A random id this device made once: not a secret, it opens nothing (AC-27). */
+    suspend fun deviceId(): String {
+        var id = ""
+        context.store.edit { p -> id = p[stringPreferencesKey("deviceId")] ?: java.util.UUID.randomUUID().toString().also { p[stringPreferencesKey("deviceId")] = it } }
+        return id
+    }
+
     /** The fans the person follows, from the collection summary: "K you follow" on the story line. */
     private val followingKey = stringSetPreferencesKey("following")
     val following: Flow<Set<Long>> = context.store.data.map { p -> p[followingKey].orEmpty().mapNotNull(String::toLongOrNull).toSet() }

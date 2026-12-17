@@ -24,7 +24,7 @@ let package = Package(
         .testTarget(name: "BPLogicTests", dependencies: ["BPLogic"]),
         .testTarget(name: "BPDataTests", dependencies: ["BPData"]),
         .testTarget(name: "BPSyncTests", dependencies: ["BPSync"]),
-        .testTarget(name: "BPPlayTests", dependencies: ["BPPlay"], swiftSettings: ui),
+        .testTarget(name: "BPPlayTests", dependencies: ["BPPlay", "BPSync"], swiftSettings: ui),
         .testTarget(name: "BPThemeTests", dependencies: ["BPTheme"], swiftSettings: ui),
         .testTarget(name: "BPUITests", dependencies: ["BPUI"], swiftSettings: ui),
     ],

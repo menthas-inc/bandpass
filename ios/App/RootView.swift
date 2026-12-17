@@ -35,7 +35,7 @@ struct RootView: View {
         .environment(\.tideFrames, frames).environment(\.hearts, hearts).environment(\.sounding, p.sounding).environment(\.guest, app.guest).environment(\.pageWidth, width)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if onMac { width = $0 } }
         .tideTheme()
-        .tideNote(app.playerOpen || (app.adding != nil) ? .constant(nil) : $app.note, inset: p.ref == nil ? 60 : 176)
+        .tideNote(app.playerOpen || (app.adding != nil) ? .constant(nil) : $app.note, inset: p.strip == nil ? (p.ref == nil ? 60 : 176) : mini + 70)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in typing = false }
         .fullScreenCover(isPresented: $app.playerOpen) {
@@ -45,6 +45,7 @@ struct RootView: View {
         .fullScreenCover(isPresented: $app.loginOpen) { LoginPage() }
         .onAppear { fullSizeTextOnMac(); app.opened() }
         .onChange(of: phase, initial: true) { _, now in
+            app.front = now != .background; app.linkChanged()
             if now == .active { app.cameToFront(); p.player.appMoved(toBackground: false) } else if now == .background { p.player.appMoved(toBackground: true) }
         }
         .onOpenURL { _ in app.takeHandoff() }
@@ -94,7 +95,7 @@ struct RootView: View {
             if showsMini { MiniPage(zoom: app.tab == tab ? zoom : nil).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { mini = $0 } }
         }
     }
-    private var showsMini: Bool { p.ref != nil && !typing }
+    private var showsMini: Bool { (p.ref != nil || p.strip != nil) && !typing }
     private var room: CGFloat { showsMini ? mini + 8 : 0 }
 
     @ViewBuilder private func page(_ r: Route) -> some View {
@@ -121,8 +122,8 @@ private struct MiniPage: View {
     let zoom: Namespace.ID?
     private let app = AppModel.shared, p = Playing.shared
     var body: some View {
-        MiniPlayer(s: p.state, onExpand: { app.playerOpen = true }, onPlayPause: { p.player.toggle() }, onPrevious: { p.player.previous() }, onNext: { p.player.next() },
-                   onSeek: { p.player.seek(to: Double($0) / 1000) }, onShare: { if let r = p.ref { app.share(r) } }, namespace: zoom)
+        MiniPlayer(s: p.state, onExpand: { app.playerOpen = true }, onPlayPause: { p.toggle() }, onPrevious: { p.shown.previous() }, onNext: { p.shown.next() },
+                   onSeek: { p.shown.seek(to: Double($0) / 1000) }, onShare: { if let r = p.ref { app.share(r) } }, namespace: zoom, strip: p.strip)
     }
 }
 
@@ -147,23 +148,22 @@ struct PlayerPage: View {
             if let ref = p.ref {
                 let mine = back.flatMap { $0.0 == turned?.ref ? $0.1 : nil }
                 PlayerScreen(
-                    s: p.state, onCollapse: { app.playerOpen = false }, onQueue: { app.queueOpen = true }, onPrevious: { p.player.previous() }, onPlayPause: { p.player.toggle() }, onNext: { p.player.next() },
-                    onSeek: { p.player.seek(to: Double($0) / 1000) }, onRetry: { p.player.retry() }, slots: top.map { PlayerSlot(name: $0.name, holds: holding[$0.id, default: 0] > 0) },
+                    s: p.state, onCollapse: { app.playerOpen = false }, onQueue: { app.queueOpen = true }, onPrevious: { p.shown.previous() }, onPlayPause: { p.toggle() }, onNext: { p.shown.next() },
+                    onSeek: { p.shown.seek(to: Double($0) / 1000) }, onRetry: { p.shown.retry() }, slots: top.map { PlayerSlot(name: $0.name, holds: holding[$0.id, default: 0] > 0) },
                     onSlot: { i in if top.indices.contains(i) { app.toggle(top[i], [ref]) } }, onMorePlaylists: { app.adding = .init(what: ref.title, refs: [ref]) },
                     onArtist: { app.leavePlayer(to: .band(ref.bandId)) }, onAlbum: { app.leavePlayer(to: .album(type: ref.type, id: ref.tralbumId, band: ref.bandId, track: ref.trackId)) },
                     onShare: { app.share(ref) }, onLike: app.likeThis.map { ask in { ask(.release(type: ref.type, id: ref.tralbumId, albumId: ref.albumId, title: ref.title, artist: ref.artist, album: ref.album)) } },
                     onMisfit: ref.radio == nil || app.guest ? nil : { misfitOf = ref }, back: mine, onTracks: { turned = Turn(ref: ref, n: mine?.release == nil ? (turned?.n ?? 0) + 1 : turned?.n ?? 0) },
                     onPlayTrack: { tid in if let rel = mine?.release { p.playInQueue(Array(Tracks.refsOf(rel, bandId: ref.bandId).drop { $0.trackId != tid }), "Playing \(rel.title)", "track\(tid)") } },
-                    onPreviousAlbum: { p.player.albumStep(-1) }, onNextAlbum: { p.player.albumStep(1) }, namespace: zoom)
+                    onPreviousAlbum: { p.shown.albumStep(-1) }, onNextAlbum: { p.shown.albumStep(1) }, namespace: zoom, strip: p.strip)
             }
             if let ref = misfitOf { MisfitDialog(ref: ref, onSend: { misfitOf = nil; app.misfit(ref, $0) }, onDismiss: { misfitOf = nil }) }
         }
         .environment(\.tideFrames, frames)
         .tideNote(app.queueOpen || app.adding != nil ? .constant(nil) : $app.note, edge: .top, inset: 60)
         .sheet(isPresented: $app.queueOpen) {
-            QueueScreen(source: p.player.source, items: p.player.queue, index: p.player.index, onMove: { p.player.move(from: $0, to: $1) }, onRemove: { p.player.remove(at: $0) },
-                        // The playing track stays; what is after and before it goes.
-                        onClear: { let q = p.player; for i in stride(from: q.queue.count - 1, through: 0, by: -1) where i != q.index { q.remove(at: i) } })
+            QueueScreen(source: p.source, items: p.shown.queue, index: p.shown.index, onMove: { p.shown.move(from: $0, to: $1) }, onRemove: { p.shown.remove(at: $0) },
+                        onClear: { p.shown.clear() }, enabled: p.strip?.quiet != true)
         }
         .sheet(item: $app.adding) { AddSheet(adding: $0) }
         .task(id: track) { for await h in await lists.holding(track.map { [$0] } ?? []) { holding = h } }

@@ -1,0 +1,8 @@
+data: {"event":"state","player":null,"fresh":true,"now":1797422400000}
+
+data: {"event":"watched","on":false,"now":1797422400000}
+
+data: {"event":"watched","on":true,"now":1797422400000}
+
+data: {"event":"press","id":"7f3a0b1c-0000-4000-8000-000000000001","who":"Mac","press":"pause","now":1797422400000}
+

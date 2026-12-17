@@ -13,6 +13,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-12-17 · Phones: a strip says the music is on another device
+**Surface:** The mini player and the full player on the iPhone, the iPhone app on a Mac and Android, while another device plays (spec 038, not live).
+**Was:** Each device showed and played its own music only.
+**Is:** A solid accent strip above the player's row, "Playing on **Pixel 9**" with one button, Switch here; "Pixel 9 isn't answering" and "Was playing on Pixel 9" with Carry on here. The player under it, the queue and every press are the other device's. The mini player grows by the strip, and the pages' bottom room with it. With no other device playing nothing differs.
+**Why:** The person, 2026-12-16: "mark it in the UI clearly that this is a remote control now", and the solid strip over the quiet one from two pictures.
+**Design system impact:** One new piece, the remote strip, made of the existing accent, ink and pill; no new token.
+
 ### 2026-12-16 · iPhone app on a Mac: larger text, and grids that follow the window
 **Surface:** The iPhone app running in a window on a Mac (Home, Radio, Your radios, Owned, an artist's releases). Nothing changes on an iPhone.
 **Was:** The phone's layout stretched: Feed's tile filled the window with no For you beside it, covers stood two across at any width, and macOS draws the app at 77 %, so text was small.

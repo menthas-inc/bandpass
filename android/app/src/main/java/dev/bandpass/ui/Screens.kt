@@ -93,13 +93,16 @@ internal val LocalPlayerShown = androidx.compose.runtime.compositionLocalOf { fa
 /** The floating mini player's own height with its margin: the bar, its scrubber, and the space under and over them. One number, so a page cannot fall behind when the player grows. */
 internal fun playerRoom() = sz("miniPlayer") + sz("minTouch") + 24.dp
 
+/** 038: the remote's strip above the mini player's row, and its margin: the room the pages leave grows by it, and is 0 with no player elsewhere (AC-23). */
+internal val LocalStripRoom = androidx.compose.runtime.compositionLocalOf { 0.dp }
+
 /** Room under the floating mini player and the navigation bar, so the last row is never covered. */
 @Composable
 internal fun bottomRoom() = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + playerRoomNow())
 
 /** [playerRoom] while the mini player is on screen, none while it is not. */
 @Composable
-internal fun playerRoomNow() = if (LocalPlayerShown.current) playerRoom() else 0.dp
+internal fun playerRoomNow() = if (LocalPlayerShown.current) playerRoom() + LocalStripRoom.current else 0.dp
 
 // ---- Home (frame 01) ----
 
@@ -435,14 +438,14 @@ fun AlbumScreen(
 // ---- Admin (undesigned; the gear on Home) ----
 
 /** 006: the admin screen's Sync section. [line]: its one status line. [asking]: the token field shows (nothing connected, or a token to replace). */
-data class SyncUi(val line: String, val connected: Boolean, val asking: Boolean, val hasServer: Boolean = true)
+data class SyncUi(val line: String, val connected: Boolean, val asking: Boolean, val hasServer: Boolean = true, val devices: Boolean = false)
 data class AdminState(val hour: Int, val day: Int, val pausedUntil: Long, val background: Boolean, val version: String, val radio: dev.bandpass.feed.RadioStart = dev.bandpass.feed.RadioStart.Default)
 
 @Composable
 fun AdminScreen(
     s: AdminState, now: Long, onBack: () -> Unit, onReset: () -> Unit, onBackground: (Boolean) -> Unit, onLogOut: () -> Unit, onPretend429: (() -> Unit)? = null,
     onExport: () -> Unit = {}, onImport: () -> Unit = {},
-    sync: SyncUi? = null, onConnect: (String) -> Unit = {}, onDisconnect: () -> Unit = {},
+    sync: SyncUi? = null, onConnect: (String) -> Unit = {}, onDisconnect: () -> Unit = {}, onDevices: (Boolean) -> Unit = {},
     onRadioStart: (dev.bandpass.feed.RadioStart) -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState())) {
@@ -469,6 +472,11 @@ fun AdminScreen(
             else {
                 if (s.asking) TokenField(onConnect)
                 Text(s.line, style = t("body"), color = Tide.textMuted, modifier = pad.fillMaxWidth().padding(vertical = 14.dp).semantics { liveRegion = LiveRegionMode.Polite })
+                // 038 AC-24: whether this phone can play for, or be played from, the fan's other devices.
+                if (s.connected) Row(pad.fillMaxWidth().defaultMinSize(minHeight = sz("minTouch")).toggleable(s.devices, role = Role.Switch, onValueChange = onDevices), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Use with my other devices", style = t("body"), modifier = Modifier.weight(1f))
+                    Switch(checked = s.devices, onCheckedChange = null, colors = SwitchDefaults.colors(checkedTrackColor = Tide.accent, checkedThumbColor = Tide.onAccent))
+                }
                 if (s.connected) Action("Disconnect this device", onDisconnect)
             }
         }

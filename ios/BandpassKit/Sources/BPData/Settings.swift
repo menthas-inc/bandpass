@@ -84,6 +84,26 @@ public actor Settings {
     public func radioStart() -> AsyncStream<RadioStart> { stream { RadioStart(rawValue: $0["radioStart"]?.string ?? "") ?? .default } }
     public func radioStart(_ r: RadioStart) { edit { $0["radioStart"] = .string(r.rawValue) } }
 
+    // MARK: 038: use with my other devices
+
+    /// "Use with my other devices" (AC-24). shortcut: nothing is switched on for the person until spec 038's task D3, so the default is on in a debug build and off elsewhere; then it is on.
+    public static var devicesDefault: Bool {
+        #if DEBUG
+        true
+        #else
+        false
+        #endif
+    }
+    public func devices() -> AsyncStream<Bool> { stream { $0["devices"]?.bool ?? Self.devicesDefault } }
+    public func devices(_ on: Bool) { edit { $0["devices"] = .bool(on) } }
+    /// A random id this device made once: not a secret, it opens nothing (AC-27).
+    public func deviceId() -> String {
+        if let id = values["deviceId"]?.string { return id }
+        let id = UUID().uuidString.lowercased()
+        edit { $0["deviceId"] = .string(id) }
+        return id
+    }
+
     /// The fans the person follows, from the collection summary: "K you follow" on the story line.
     public func following() -> AsyncStream<Set<Int64>> { stream { Set(($0["following"]?.array ?? []).compactMap { $0.string.flatMap { Int64($0) } }) } }
     public func following(_ ids: Set<Int64>) { edit { $0["following"] = .array(ids.sorted().map { .string(String($0)) }) } }

@@ -275,7 +275,7 @@ struct SettingsPage: View {
             onLogOut: { app.logOut() }, onPretend429: pretend, onExport: { if (app.playlists ?? []).isEmpty { app.say("No playlists to export yet") } else { Task { exporting = PlaylistFile(text: await g.playlists.export()) } } },
             onImport: { importing = true },
             sync: SyncUi(line: note ?? HeardSync.statusLine(state, waiting: waiting, now: nowMs(), online: app.online), connected: state != nil,
-                         asking: state == nil || state?.error == SyncState.refused || state?.error == SyncState.other, hasServer: g.sync.hasServer),
+                         asking: state == nil || state?.error == SyncState.refused || state?.error == SyncState.other, hasServer: g.sync.hasServer, devices: app.devices),
             onConnect: { token in
                 note = "Checking that token"
                 Task {
@@ -286,7 +286,7 @@ struct SettingsPage: View {
                     }
                 }
             },
-            onDisconnect: { app.disconnect(); note = nil }, onRadioStart: { r in Task { await g.settings.radioStart(r) } })
+            onDisconnect: { app.disconnect(); note = nil }, onRadioStart: { r in Task { await g.settings.radioStart(r) } }, onDevices: { on in Task { await g.settings.devices(on) } })
         .reads(0, { await g.db.pacing.flow() }) { pacing = $0 }
         .task(id: state) { if let s = state { waiting = await g.db.play.heardSince(s.pushedAt - 1000).count + g.negatives.pending() } else { waiting = 0 } }
         .fileExporter(isPresented: Binding(get: { exporting != nil }, set: { if !$0 { exporting = nil } }), document: exporting, contentType: .json, defaultFilename: "bandpass-playlists") { r in

@@ -8,14 +8,14 @@ public struct AdminScreen: View {
     let s: AdminState, now: Int64
     let onReset: () -> Void, onBackground: (Bool) -> Void, onLogOut: () -> Void, onPretend429: (() -> Void)?, onExport: () -> Void, onImport: () -> Void
     let sync: SyncUi?, onConnect: (String) -> Void, onDisconnect: () -> Void
-    let onRadioStart: (RadioStart) -> Void
+    let onRadioStart: (RadioStart) -> Void, onDevices: (Bool) -> Void
     @State private var token = ""
 
     public init(s: AdminState, now: Int64, onReset: @escaping () -> Void, onBackground: @escaping (Bool) -> Void, onLogOut: @escaping () -> Void, onPretend429: (() -> Void)? = nil,
                 onExport: @escaping () -> Void = {}, onImport: @escaping () -> Void = {}, sync: SyncUi? = nil, onConnect: @escaping (String) -> Void = { _ in }, onDisconnect: @escaping () -> Void = {},
-                onRadioStart: @escaping (RadioStart) -> Void = { _ in }) {
+                onRadioStart: @escaping (RadioStart) -> Void = { _ in }, onDevices: @escaping (Bool) -> Void = { _ in }) {
         self.s = s; self.now = now; self.onReset = onReset; self.onBackground = onBackground; self.onLogOut = onLogOut; self.onPretend429 = onPretend429
-        self.onExport = onExport; self.onImport = onImport; self.sync = sync; self.onConnect = onConnect; self.onDisconnect = onDisconnect; self.onRadioStart = onRadioStart
+        self.onExport = onExport; self.onImport = onImport; self.sync = sync; self.onConnect = onConnect; self.onDisconnect = onDisconnect; self.onRadioStart = onRadioStart; self.onDevices = onDevices
     }
 
     private var paused: String {
@@ -55,7 +55,11 @@ public struct AdminScreen: View {
                             if sync.asking { tokenField }
                             Text(sync.line).tide(.body).foregroundStyle(Tide.textMuted).frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(.horizontal, 16).padding(.vertical, 14).accessibilityAddTraits(.updatesFrequently)
-                            if sync.connected { Rectangle().fill(Tide.outline).frame(height: 0.5).padding(.leading, 16); TideCell("Disconnect this device", color: Tide.accent, divider: false, action: onDisconnect) }
+                            if sync.connected {
+                                Rectangle().fill(Tide.outline).frame(height: 0.5).padding(.leading, 16)
+                                SwitchRow("Use with my other devices", isOn: Binding(get: { sync.devices }, set: { onDevices($0) }))
+                                TideCell("Disconnect this device", color: Tide.accent, divider: false, action: onDisconnect)
+                            }
                         }
                     }
                 }

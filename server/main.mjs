@@ -22,6 +22,7 @@ import { Taste, tasteBody } from "./taste.mjs";
 import { Picks, picksBody } from "./picks.mjs";
 import { Atlas } from "./scenes.mjs";
 import { MAX_RESULT, openCrawl } from "./crawl.mjs";
+import { Remote } from "./remote.mjs";
 import { HEADERS as OPS_HEADERS, Ops, file as opsFile } from "./ops.mjs";
 
 const OPS_ACTIONS = ["pause", "resume", "faster", "slower", "reset", "reset_ceiling", "set", "auto"];
@@ -39,6 +40,10 @@ const LIKE_WALKS = 4;             // at once, whoever asks: each walk holds its 
 const DAY = 86_400_000;
 const MAX_UPLOAD = 8 * 1024 * 1024;
 const MAX_SYNC = 1024 * 1024;
+const MAX_REMOTE = 2 * 1024 * 1024;       // 5,000 tracks with their words (038)
+const REMOTE_STATES_A_MINUTE = 240;   // per fan, apart from the syncs' writes (038 AC-30)
+const REMOTE_PRESSES_A_MINUTE = 120;
+const HELD_LIMIT = 4 * 1024 * 1024;   // a reader that lets this much wait is closed
 const MAX_PLAYLISTS = 4 * 1024 * 1024;   // five thousand tracks with their titles
 const SQLITE_FULL = 13;
 const MINUTE = 60_000;
@@ -102,6 +107,34 @@ function readJson(req, limit) {
     });
   });
 }
+
+/** The one answer the handler neither ends nor hangs up on (spec 038): `open(res)` is called once the head is out, and its log line is written at the close. */
+class Held { constructor(open) { this.open = open; } }
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** The asking device: a random id it made, and its kind as the system gives it (AC-4). */
+function deviceOf(req) {
+  const device = req.headers["x-device"], name = req.headers["x-device-name"];
+  if (!UUID.test(device ?? "") || !/^[\x20-\x7e]{1,40}$/.test(name ?? "")) throw new HttpError(400, "x-device and x-device-name");
+  return { device: device.toLowerCase(), name };
+}
+function remoteLive({ remote }, note, fanId, req) {
+  const { device, name } = deviceOf(req);
+  if (!remote.canOpen(fanId, device)) throw new HttpError(503, "busy");
+  const token = /^Bearer (.+)$/.exec(req.headers.authorization)[1];
+  note(`devices=${(remote.fans.get(fanId)?.conns.size ?? 0) + 1}`);
+  return new Held((res) => {
+    const conn = { fan: fanId, device, name, token,
+      send: (e) => { if (res.destroyed || res.writableEnded) return; res.write(`data: ${JSON.stringify(e)}\n\n`); if (res.writableLength > HELD_LIMIT) { remote.drop(conn); res.destroy(); } },
+      close: () => res.end() };
+    res.on("close", () => remote.drop(conn));
+    remote.live(conn);
+  });
+}
+/** A device's post or press. */
+const remoteCall = (apply) => ({ remote }, body, note, fanId, req) => {
+  const { device, name } = deviceOf(req);
+  return apply(remote, fanId, device, name, body, note);
+};
 
 /** The crawl (spec 024), or a 409: with it off, its routes say so and do nothing (AC-17). */
 const crawlOf = (ctx) => { if (!ctx.crawl) throw new HttpError(409, "the crawl is off"); return ctx.crawl; };
@@ -238,6 +271,18 @@ export const ROUTES = [
   { method: "POST", path: "/crawl/users", auth: "upload", limit: 1_024, run: (ctx, body) => crawlOf(ctx).setUser(body) },
   { method: "POST", path: "/crawl/rate", auth: "upload", limit: 1_024, run: (ctx, body) => crawlOf(ctx).rateAct(body) },
   ...OPS_ROUTES,
+  // Spec 038: remote control. A held event stream a device keeps while it has a reason to, and the two posts; nothing is stored (AC-29), and the log holds counts and a press's kind.
+  { method: "GET", path: "/remote/live", auth: "fan", run: (ctx, _, note, fanId, req) => remoteLive(ctx, note, fanId, req) },
+  { method: "POST", path: "/remote/state", auth: "fan", own: ["rstates", REMOTE_STATES_A_MINUTE], quiet: true, limit: MAX_REMOTE, run: remoteCall((remote, fan, device, name, body, note) => {
+    const out = remote.state(fan, device, name, body);
+    if (Array.isArray(body.queue)) note(`rows=${body.queue.length}`);
+    return out.conflict ? new Raw(409, { "Content-Type": "application/json" }, JSON.stringify(out.conflict)) : out;
+  }) },
+  { method: "POST", path: "/remote/press", auth: "fan", own: ["rpresses", REMOTE_PRESSES_A_MINUTE], limit: MAX_REMOTE, run: remoteCall((remote, fan, device, name, body, note) => {
+    const out = remote.press(fan, device, name, body);
+    note(`press=${body.press}`); const rows = body.queue?.items ?? body.refs; if (Array.isArray(rows)) note(`rows=${rows.length}`);
+    return out;
+  }) },
   { method: "GET", path: "/me", auth: "fan", run: (_, __, ___, fanId) => ({ fanId }) },
   { method: "POST", path: "/sync/heard", auth: "fan", limit: MAX_SYNC, run: ({ state }, body, note, fanId) => {
     if (!body || typeof body !== "object") throw new HttpError(400, "body");
@@ -380,11 +425,11 @@ export class Minute {
 }
 
 /** The request handler. Its log lines hold the route, the status, the time, a fan id and counts: never a body, a key or a name (BP-6). */
-export function createApp({ archive, state, uploadKey, workerKey = null, crawl = null, ops = null, log = console.log, now = Date.now, dataDir = null, seal = null, take = null, scrub = null, mode = "off", like = dataDir ? new Like(path.join(dataDir, "like", "index.db")) : null, taste = dataDir ? new Taste(path.join(dataDir, "vectors", "vectors.db")) : null, atlas = dataDir ? new Atlas(path.join(dataDir, "scenes2", "atlas.db"), path.join(dataDir, "like", "index.db")) : null, picks = dataDir ? new Picks(path.join(dataDir, "picks", "picks.db"), path.join(dataDir, "like", "index.db")) : null }) {
+export function createApp({ archive, state, uploadKey, workerKey = null, crawl = null, ops = null, log = console.log, now = Date.now, dataDir = null, seal = null, take = null, scrub = null, mode = "off", like = dataDir ? new Like(path.join(dataDir, "like", "index.db")) : null, taste = dataDir ? new Taste(path.join(dataDir, "vectors", "vectors.db")) : null, atlas = dataDir ? new Atlas(path.join(dataDir, "scenes2", "atlas.db"), path.join(dataDir, "like", "index.db")) : null, picks = dataDir ? new Picks(path.join(dataDir, "picks", "picks.db"), path.join(dataDir, "like", "index.db")) : null, remote = new Remote({ now, valid: (c) => state.fanOf(c.token) === c.fan }) }) {
   if (typeof uploadKey !== "string" || uploadKey.length < 32) throw new Error("the upload key is missing or shorter than 32 characters");
   // No worker's key, or one that is the operator's own: nothing opens the worker's routes.
   const keys = { upload: uploadKey, worker: typeof workerKey === "string" && workerKey.length >= 32 && workerKey !== uploadKey ? workerKey : null };
-  const ctx = { archive, state, crawl, ops, dataDir, seal, take, scrub, mode, like, now, likes: new Minute(), results: new Minute(), opens: new Minute(), asking: new Map(), supplied: new Map(), taste, tasted: new Map(), tasting: new Map(), atlas, scenesAsking: new Map(), picks, picked: new Map(), picking: new Map() };
+  const ctx = { archive, state, crawl, ops, dataDir, seal, take, scrub, mode, like, now, likes: new Minute(), results: new Minute(), opens: new Minute(), asking: new Map(), supplied: new Map(), taste, tasted: new Map(), tasting: new Map(), atlas, scenesAsking: new Map(), picks, picked: new Map(), picking: new Map(), remote, rstates: new Minute(), rpresses: new Minute() };
   const wrong = new Minute(); const writes = new Minute(); const reads = new Minute(); const closed = new Map();
   return async (req, res) => {
     const t0 = Date.now(); const notes = [];
@@ -412,18 +457,26 @@ export function createApp({ archive, state, uploadKey, workerKey = null, crawl =
         }
         if (fanId !== null) {
           notes.push(`fan=${fanId}`);
-          if (req.method === "POST" && writes.add(fanId, now()) > WRITES_A_MINUTE) throw new HttpError(429, "too many writes this minute");
+          // A route with a count of its own (038) is apart from the syncs', and refused as they are, before its body is read.
+          const [seen, cap] = route.own ? [ctx[route.own[0]], route.own[1]] : [writes, WRITES_A_MINUTE];
+          if (req.method === "POST" && seen.add(fanId, now()) > cap) throw new HttpError(429, "too many writes this minute");
           if (route.metered && reads.add(fanId, now()) > READS_A_MINUTE) throw new HttpError(429, "too many reads this minute");
         }
       }
       const body = route.limit ? await readJson(req, route.limit) : undefined;
       out = await route.run(ctx, body, (n) => notes.push(n), fanId, req);
       status = out instanceof Raw ? out.status : 200;
-      quiet = Boolean(route.quiet) && notes.length === 0;
+      quiet = Boolean(route.quiet) && (notes.length === 0 || (status === 200 && notes.every((n) => n.startsWith("fan="))));
     } catch (e) {
       if (e instanceof Refused) { status = e.status; out = { error: e.message }; }
       else if (e?.errcode === SQLITE_FULL) { status = 507; out = { error: "the volume is full" }; }
       else notes.push(`err=${String(e?.code ?? e?.name ?? "unknown").slice(0, 40)}`);
+    }
+    if (out instanceof Held) {
+      res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "X-Accel-Buffering": "no" }); res.flushHeaders();
+      res.on("close", () => log([req.method, pathname, 200, `${Date.now() - t0}ms`, ...notes].join(" ")));
+      try { out.open(res); } catch { res.destroy(); }      // nothing of one connection may end the process
+      return;
     }
     // A body this server did not read to its end (no key, no such route, too large) is not read at all: answer and hang up.
     const hangUp = !req.complete;
@@ -467,7 +520,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   }
   // The Like index's weights are read at start and again when a night has put a new file there (looked for every ten minutes).
   const like = new Like(path.join(DATA, "like", "index.db")); like.warm(); setInterval(() => like.warm(), 600_000).unref();
-  const app = createApp({ archive, state, uploadKey: process.env.BANDPASS_UPLOAD_KEY, workerKey: process.env.BANDPASS_WORKER_KEY, crawl, ops: Ops.fromEnv(process.env), dataDir: DATA, seal, take, scrub, mode, like });
+  const remote = new Remote({ valid: (c) => state.fanOf(c.token) === c.fan });
+  setInterval(() => { try { remote.tick(); } catch (e) { console.log(`remote tick err=${String(e?.code ?? e?.name).slice(0, 40)}`); } }, 1_000).unref();      // a busy database must not end the server
+  const app = createApp({ archive, state, uploadKey: process.env.BANDPASS_UPLOAD_KEY, workerKey: process.env.BANDPASS_WORKER_KEY, crawl, ops: Ops.fromEnv(process.env), dataDir: DATA, seal, take, scrub, mode, like, remote });
   const port = Number(process.env.PORT ?? 8080);
   http.createServer(app).listen(port, "::", () => console.log(`bandpass server on :${port}`));
 }

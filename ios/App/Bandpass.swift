@@ -68,6 +68,14 @@ import UIKit
         picks = PickBook { ask, keys in await sync.picks(ask, keys) }
     }
 
+    /// 038: the held connection to the other devices, nil with no server, no token or no id (a guest has no token).
+    func remoteTransport() async -> HttpRemote? {
+        let host = Bundle.main.object(forInfoDictionaryKey: "SyncHost") as? String ?? ""
+        guard !host.isEmpty, let server = HttpServer(base: "https://\(host)"), await settings.syncStore.token() != nil else { return nil }
+        let kind = ProcessInfo.processInfo.isiOSAppOnMac ? "Mac" : UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
+        return server.remote(token: { [store = settings.syncStore] in await store.token() }, device: await settings.deviceId(), name: kind)
+    }
+
     /// The person's own press: one second apart.
     nonisolated var press: Call { let p = pacer; return { await p.call($0, pace: .press) } }
     /// Work the person did not press: two seconds apart.

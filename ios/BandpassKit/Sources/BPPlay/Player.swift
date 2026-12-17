@@ -104,6 +104,10 @@ public struct PlayerPorts {
     @ObservationIgnored private var halves = 0
     @ObservationIgnored private var observers: [() -> Void] = []
     @ObservationIgnored private var outbox: Task<Void, Never>?
+    /// 038: called when the person starts sound here (a press, the lock screen, the car, Siri); never by the system, a restore or a track ending.
+    @ObservationIgnored public var onStart: (() -> Void)?
+    /// A bare play from outside (the lock screen, the car, Siri) while this device is a remote: 038 AC-17 takes the music here instead. True when it did.
+    @ObservationIgnored public var takeOver: (() -> Bool)?
 
     init(ports: PlayerPorts, makeEngine: @escaping () -> any PlayerEngine, timers: any Timers) {
         self.ports = ports; self.makeEngine = makeEngine; self.timers = timers
@@ -158,6 +162,7 @@ public struct PlayerPorts {
 
     public func play(_ refs: [TrackRef], source: String, start: Int = 0) {
         guard !refs.isEmpty else { return }
+        onStart?()
         logListen(ended: false)
         entries = refs.map(entry)
         index = min(max(start, 0), refs.count - 1)
@@ -165,11 +170,53 @@ public struct PlayerPorts {
         begin()
     }
 
+    /// What a move to another device takes along (038 AC-11): the track's count behind Bandcamp's free limit (0 when this device had not counted it), the seconds really played and whether it was heard.
+    public struct Moved: Sendable, Equatable {
+        public var plays: Int, playedS: Int, heard: Bool
+        public init(plays: Int, playedS: Int, heard: Bool) { self.plays = plays; self.playedS = playedS; self.heard = heard }
+    }
+
+    /// What this device gives up with the track it plays: read once it is paused.
+    public func carry() async -> Moved {
+        guard let ref = current else { return Moved(plays: 0, playedS: 0, heard: false) }
+        return Moved(plays: countedFor == ref.trackId ? await ports.plays(ref.trackId) : 0, playedS: playedS, heard: heardFor == ref.trackId)
+    }
+
+    /// Given up to another device: what it played goes with the track, so no listen row is written here (038 AC-11).
+    public func handedOver() { playedS = 0; heardFor = -1 }
+
+    /// 038 AC-15: a queue at its place, from another device or the last one known. `moved` (Switch here) puts the other's play in place of a new one: the count as the larger of the two, the seconds and the heard
+    /// mark carried, so the track is neither counted nor logged twice. `paused` moves music that was paused and leaves it so.
+    public func start(_ q: SavedQueue, moved: Moved? = nil, paused: Bool = false) {
+        guard !q.items.isEmpty else { return }
+        onStart?()
+        logListen(ended: false)
+        entries = q.items.map(entry)
+        index = min(max(q.index, 0), entries.count - 1)
+        source = q.source
+        if paused { waiting = false; waitToken?.cancel(); cancelInflight(); setWants(false); resetTrack(); settleState() } else { begin() }
+        // After begin() has cleared them.
+        pendingSeek = q.positionMs > 0 ? Double(q.positionMs) / 1000 : nil
+        progress.seconds = pendingSeek ?? 0
+        if let m = moved, let id = current?.trackId {
+            playedS = m.playedS
+            if m.heard { heardFor = id }
+            if m.plays > 0 {
+                countedFor = id
+                let plays = ports.plays, put = ports.putPlays
+                write { if await plays(id) < m.plays { await put(Plays(trackId: id, count: m.plays)) } }
+            }
+        }
+        save(positionMs: q.positionMs)
+        notify()
+    }
+
     /// PLAY-21: a press inside an album: its tracks go after the playing item and the list it came from carries on.
     public func insertAlbum(_ refs: [TrackRef], source: String) {
         guard !refs.isEmpty else { return }
         guard !entries.isEmpty else { play(refs, source: source); return }
         let (queue, at) = Tracks.insertAlbum(self.queue, index, refs)
+        onStart?()
         logListen(ended: false)
         var old = entries[...]
         entries = queue.map { r in
@@ -218,6 +265,14 @@ public struct PlayerPorts {
         finishTransition(keepNote: false)
     }
 
+    /// The playing track stays, with its place and its sound; what is before and after it goes.
+    public func clear() {
+        guard let uid = currentUid else { return }
+        entries = entries.filter { $0.uid == uid }
+        index = 0
+        afterEdit()
+    }
+
     public func move(from: Int, to: Int) {
         guard entries.indices.contains(from), entries.indices.contains(to), let uid = currentUid else { return }
         let e = entries.remove(at: from)
@@ -229,6 +284,7 @@ public struct PlayerPorts {
     /// A press on a queue row: that track plays.
     public func jump(to i: Int) {
         guard entries.indices.contains(i) else { return }
+        onStart?()
         setWants(true); waiting = false; resumeAfterInterruption = false
         transition(to: i, ended: false)
     }
@@ -240,7 +296,9 @@ public struct PlayerPorts {
         notify()
     }
 
-    public func play() {
+    public func play() { if takeOver?() == true || entries.isEmpty { return }; onStart?(); resume() }
+
+    private func resume() {
         guard !entries.isEmpty else { return }
         resumeAfterInterruption = false; waiting = false; waitToken?.cancel()
         if !wantsToPlay { note = nil }
@@ -270,6 +328,7 @@ public struct PlayerPorts {
     /// Pressing Play after a failure loads the track again: asked fresh.
     public func retry() {
         guard let uid = currentUid else { return }
+        onStart?()
         waiting = false; waitToken?.cancel(); resumeAfterInterruption = false; note = nil
         invalidate(uid)
         setWants(true)
@@ -298,7 +357,7 @@ public struct PlayerPorts {
         } else {
             let again = resumeAfterInterruption && shouldResume
             resumeAfterInterruption = false
-            if again { play() }
+            if again { resume() }
         }
     }
 

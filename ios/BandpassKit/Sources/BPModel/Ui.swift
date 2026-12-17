@@ -396,7 +396,9 @@ public struct AlbumState: Sendable, Equatable {
 public struct SyncUi: Sendable, Equatable, Hashable {
     public var line: String
     public var connected: Bool, asking: Bool, hasServer: Bool
-    public init(line: String, connected: Bool, asking: Bool, hasServer: Bool = true) { self.line = line; self.connected = connected; self.asking = asking; self.hasServer = hasServer }
+    /// 038 AC-24: "Use with my other devices".
+    public var devices: Bool
+    public init(line: String, connected: Bool, asking: Bool, hasServer: Bool = true, devices: Bool = false) { self.line = line; self.connected = connected; self.asking = asking; self.hasServer = hasServer; self.devices = devices }
 }
 
 public struct AdminState: Sendable, Equatable, Hashable {

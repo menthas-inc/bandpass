@@ -140,3 +140,22 @@ struct StartSettingsTests {
         #expect(await first(settings().radioStart()) == .close)
     }
 }
+
+/// Spec 038 AC-24: the switch and the id a device makes for itself.
+struct DevicesSettingsTests {
+    let file = tempDir().appendingPathComponent("settings.json")
+    func settings() -> Settings { Settings(file: file, box: PlainBox()) }
+
+    @Test func theSwitchDefaultsToTheBuildsAndIsKept() async {
+        #expect(await first(settings().devices()) == Settings.devicesDefault)
+        await settings().devices(!Settings.devicesDefault)
+        #expect(await first(settings().devices()) == !Settings.devicesDefault)
+    }
+
+    @Test func theIdIsMadeOnceAndKeptAcrossRestarts() async {
+        let id = await settings().deviceId()
+        #expect(UUID(uuidString: id) != nil && id == id.lowercased())
+        #expect(await settings().deviceId() == id)
+        #expect(await Settings(box: PlainBox()).deviceId() != id)
+    }
+}

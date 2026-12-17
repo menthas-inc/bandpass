@@ -53,6 +53,9 @@ enum CollectionPart: Int { case owned, wishlist, playlists, following }
     var starts: [PickList: Start] = [:]
     var chosenLists: Set<PickList> = []
     var radioStart = RadioStart.default
+    /// 038: "Use with my other devices", and whether the app is in front (a background refresh starts it with no window); the connection follows both.
+    var devices = Settings.devicesDefault
+    var front = false
 
     // ---- Where the person is ----
     var tab = AppTab.home
@@ -131,10 +134,12 @@ enum CollectionPart: Int { case owned, wishlist, playlists, following }
         watch({ await g.settings.starts() }) { self.starts = $0 }
         watch({ await g.settings.chosen() }) { self.chosenLists = $0 }
         watch({ await g.settings.radioStart() }) { self.radioStart = $0 }
+        watch({ await g.settings.devices() }) { self.devices = $0; self.linkChanged() }
         watch({ await g.settings.sync() }) { s in
             let changed = s?.fanId != self.standing?.fanId
             self.standing = s
-            if changed { self.connectionChanged() }
+            if changed { self.connectionChanged(); Playing.shared.link.disconnect() }
+            self.linkChanged()
         }
         watch({ Net.shared.changes() }) { up in
             let back = up && !self.online
@@ -170,6 +175,14 @@ enum CollectionPart: Int { case owned, wishlist, playlists, following }
             FeedSchedule.apply(await g.settings.prefsNow().refreshedAt > 0 && p.background)
             g.startBackfill()
         }
+    }
+
+    /// 038 AC-3: connected only with the switch on, a server login (a guest has none) and the app in front, or this device playing.
+    func linkChanged() {
+        let link = Playing.shared.link
+        guard devices, connected != nil, front || link.role == .player else { link.disconnect(); return }
+        if link.connected { return }
+        Task { if let t = await g.remoteTransport(), devices, connected != nil, front || link.role == .player, !link.connected { link.connect(t) } }
     }
 
     /// Every time the app comes to the front; the sync itself keeps to once a minute.

@@ -22,6 +22,8 @@ public struct PlayerScreen: View {
     let onArtist: () -> Void, onAlbum: () -> Void, onShare: () -> Void, onLike: (() -> Void)?, onMisfit: (() -> Void)?
     let back: CoverBack?, onTracks: () -> Void, onPlayTrack: (Int64) -> Void, onPreviousAlbum: () -> Void, onNextAlbum: () -> Void
     let namespace: Namespace.ID?
+    /// 038: the remote's strip, a row under the top bar; nil draws the player as it was.
+    let strip: RemoteStrip?
 
     public init(s: PlayerState, onCollapse: @escaping () -> Void, onQueue: @escaping () -> Void, onPrevious: @escaping () -> Void, onPlayPause: @escaping () -> Void,
                 onNext: @escaping () -> Void, onSeek: @escaping (Int64) -> Void, onRetry: @escaping () -> Void,
@@ -29,11 +31,11 @@ public struct PlayerScreen: View {
                 onArtist: @escaping () -> Void = {}, onAlbum: @escaping () -> Void = {}, onShare: @escaping () -> Void = {},
                 onLike: (() -> Void)? = nil, onMisfit: (() -> Void)? = nil,
                 back: CoverBack? = nil, onTracks: @escaping () -> Void = {}, onPlayTrack: @escaping (Int64) -> Void = { _ in },
-                onPreviousAlbum: @escaping () -> Void = {}, onNextAlbum: @escaping () -> Void = {}, namespace: Namespace.ID? = nil) {
+                onPreviousAlbum: @escaping () -> Void = {}, onNextAlbum: @escaping () -> Void = {}, namespace: Namespace.ID? = nil, strip: RemoteStrip? = nil) {
         self.s = s; self.onCollapse = onCollapse; self.onQueue = onQueue; self.onPrevious = onPrevious; self.onPlayPause = onPlayPause; self.onNext = onNext; self.onSeek = onSeek
         self.onRetry = onRetry; self.slots = slots; self.onSlot = onSlot; self.onMorePlaylists = onMorePlaylists; self.onArtist = onArtist; self.onAlbum = onAlbum; self.onShare = onShare
         self.onLike = onLike; self.onMisfit = onMisfit; self.back = back; self.onTracks = onTracks; self.onPlayTrack = onPlayTrack; self.onPreviousAlbum = onPreviousAlbum
-        self.onNextAlbum = onNextAlbum; self.namespace = namespace
+        self.onNextAlbum = onNextAlbum; self.namespace = namespace; self.strip = strip
     }
 
     public var body: some View {
@@ -42,11 +44,11 @@ public struct PlayerScreen: View {
             GeometryReader { c in
             ScrollView {
             VStack(spacing: 0) {
-                PlayerTop(side: min(c.size.width + (Tide.Size.playerPad - 12) * 2 - Tide.Size.playerPad * 2, max(150, c.size.height - 440)), ref: ref, source: s.source, note: s.note, back: back, hasLike: onLike != nil, hasMisfit: onMisfit != nil, onCollapse: onCollapse, onQueue: onQueue, onPrevious: onPrevious,
+                PlayerTop(side: min(c.size.width + (Tide.Size.playerPad - 12) * 2 - Tide.Size.playerPad * 2, max(150, c.size.height - 440)), ref: ref, source: s.source, note: s.note, back: back, hasLike: onLike != nil, hasMisfit: onMisfit != nil, strip: strip, onCollapse: onCollapse, onQueue: onQueue, onPrevious: onPrevious,
                           onNext: onNext, onRetry: onRetry, onArtist: onArtist, onAlbum: onAlbum, onShare: onShare, onLike: onLike, onMisfit: onMisfit, onTracks: onTracks, onPlayTrack: onPlayTrack)
                     .equatable()
-                PlayerScrub(positionMs: s.positionMs, durationMs: s.durationMs, playing: s.playing, onSeek: onSeek)
-                PlayerBottom(title: ref.title, playing: s.playing, starting: s.starting, slots: slots, onPrevious: onPrevious, onPlayPause: onPlayPause, onNext: onNext, onSlot: onSlot,
+                PlayerScrub(positionMs: s.positionMs, durationMs: s.durationMs, playing: s.playing, onSeek: onSeek).disabled(strip?.quiet == true).opacity(strip?.quiet == true ? 0.4 : 1)
+                PlayerBottom(title: strip?.controls.map { "\(ref.title) on \($0)" } ?? ref.title, live: strip?.quiet != true, playing: s.playing, starting: s.starting, slots: slots, onPrevious: onPrevious, onPlayPause: onPlayPause, onNext: onNext, onSlot: onSlot,
                              onMorePlaylists: onMorePlaylists, onPreviousAlbum: onPreviousAlbum, onNextAlbum: onNextAlbum)
                     .equatable()
             }
@@ -85,7 +87,7 @@ private struct PlayerScrub: View {
 private struct PlayerTop: View, Equatable {
     @Environment(\.dynamicTypeSize) private var type
     private var big: Bool { type.isAccessibilitySize }
-    let side: CGFloat, ref: TrackRef, source: String, note: String?, back: CoverBack?, hasLike: Bool, hasMisfit: Bool
+    let side: CGFloat, ref: TrackRef, source: String, note: String?, back: CoverBack?, hasLike: Bool, hasMisfit: Bool, strip: RemoteStrip?
     let onCollapse: () -> Void, onQueue: () -> Void, onPrevious: () -> Void, onNext: () -> Void, onRetry: () -> Void
     let onArtist: () -> Void, onAlbum: () -> Void, onShare: () -> Void, onLike: (() -> Void)?, onMisfit: (() -> Void)?, onTracks: () -> Void, onPlayTrack: (Int64) -> Void
     @State private var turned = false
@@ -93,7 +95,7 @@ private struct PlayerTop: View, Equatable {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     // The closures are the screen's own and do not change what is drawn.
-    static func == (a: PlayerTop, b: PlayerTop) -> Bool { a.side == b.side && a.ref == b.ref && a.source == b.source && a.note == b.note && a.back == b.back && a.hasLike == b.hasLike && a.hasMisfit == b.hasMisfit }
+    static func == (a: PlayerTop, b: PlayerTop) -> Bool { a.side == b.side && a.ref == b.ref && a.source == b.source && a.note == b.note && a.back == b.back && a.hasLike == b.hasLike && a.hasMisfit == b.hasMisfit && a.strip == b.strip }
 
     private func turn(_ on: Bool) { withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.45)) { turned = on }; if on { onTracks() } }
 
@@ -103,6 +105,7 @@ private struct PlayerTop: View, Equatable {
         #endif
         VStack(alignment: .leading, spacing: 0) {
             bar
+            if let strip { strip.clipShape(RoundedRectangle(cornerRadius: Tide.Radius.control, style: .continuous)).padding(.bottom, 8) }
             Flip(angle: turned ? 180 : 0,
                  front: cover,
                  back: CoverTracks(back: back, playing: ref.trackId, onPlay: onPlayTrack, onCover: { turn(false) }))
@@ -258,12 +261,12 @@ private struct CoverTracks: View {
 
 /// The transport and the playlists: drawn again when play, a note or a playlist changes, never for the position.
 private struct PlayerBottom: View, Equatable {
-    let title: String, playing: Bool, starting: Bool, slots: [PlayerSlot]
+    let title: String, live: Bool, playing: Bool, starting: Bool, slots: [PlayerSlot]
     let onPrevious: () -> Void, onPlayPause: () -> Void, onNext: () -> Void, onSlot: (Int) -> Void, onMorePlaylists: () -> Void, onPreviousAlbum: () -> Void, onNextAlbum: () -> Void
     @Environment(\.guest) private var guest
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    static func == (a: PlayerBottom, b: PlayerBottom) -> Bool { a.title == b.title && a.playing == b.playing && a.starting == b.starting && a.slots == b.slots }
+    static func == (a: PlayerBottom, b: PlayerBottom) -> Bool { a.title == b.title && a.live == b.live && a.playing == b.playing && a.starting == b.starting && a.slots == b.slots }
 
     var body: some View {
         #if DEBUG
@@ -272,17 +275,17 @@ private struct PlayerBottom: View, Equatable {
         VStack(spacing: 0) {
             // The album jumps at the edges, the track skips larger and spread evenly with play in the room between.
             HStack(spacing: 0) {
-                IconButton(.previousAlbum, label: "Previous album", size: 28, tint: Tide.textMuted, action: onPreviousAlbum)
+                IconButton(.previousAlbum, label: "Previous album", size: 28, tint: Tide.textMuted, enabled: live, action: onPreviousAlbum)
                 HStack(spacing: 0) {
                     Spacer(minLength: 0)
-                    IconButton(.previous, label: "Previous", size: 36, action: onPrevious)
+                    IconButton(.previous, label: "Previous", size: 36, enabled: live, action: onPrevious)
                     Spacer(minLength: 0)
                     PlayButton(title: title, playing: playing || starting, starting: starting, diameter: Tide.Size.play, action: onPlayPause)
                     Spacer(minLength: 0)
-                    IconButton(.next, label: "Next", size: 36, action: onNext)
+                    IconButton(.next, label: "Next", size: 36, enabled: live, action: onNext)
                     Spacer(minLength: 0)
                 }
-                IconButton(.nextAlbum, label: "Next album", size: 28, tint: Tide.textMuted, action: onNextAlbum)
+                IconButton(.nextAlbum, label: "Next album", size: 28, tint: Tide.textMuted, enabled: live, action: onNextAlbum)
             }
             .padding(.vertical, 16)
             if !guest { playlists }
@@ -338,10 +341,12 @@ func queueMove(from: IndexSet, to: Int, count: Int) -> (from: Int, to: Int)? {
 public struct QueueScreen: View {
     let source: String, items: [TrackRef], index: Int
     let onMove: (Int, Int) -> Void, onRemove: (Int) -> Void, onClear: () -> Void
+    /// 038 AC-17: a quiet player's queue can be read and not changed.
+    let enabled: Bool
     @Environment(\.dismiss) private var dismiss
 
-    public init(source: String, items: [TrackRef], index: Int, onMove: @escaping (Int, Int) -> Void, onRemove: @escaping (Int) -> Void, onClear: @escaping () -> Void) {
-        self.source = source; self.items = items; self.index = index; self.onMove = onMove; self.onRemove = onRemove; self.onClear = onClear
+    public init(source: String, items: [TrackRef], index: Int, onMove: @escaping (Int, Int) -> Void, onRemove: @escaping (Int) -> Void, onClear: @escaping () -> Void, enabled: Bool = true) {
+        self.enabled = enabled; self.source = source; self.items = items; self.index = index; self.onMove = onMove; self.onRemove = onRemove; self.onClear = onClear
     }
 
     public var body: some View {
@@ -349,13 +354,14 @@ public struct QueueScreen: View {
             HStack(spacing: 8) {
                 GlassButton(.close, label: "Close the queue") { dismiss() }
                 Text("Queue").tide(.sheetTitle).accessibilityAddTraits(.isHeader).frame(maxWidth: .infinity)
-                TextAction("Clear", action: onClear)
+                TextAction("Clear", action: onClear).disabled(!enabled).opacity(enabled ? 1 : 0.4)
             }
             .padding(.horizontal, 12).padding(.top, 14)
             Text(source).tide(.caption).foregroundStyle(Tide.textMuted).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, pad).padding(.top, 10).padding(.bottom, 4)
             List {
                 ForEach(items.indices, id: \.self) { i in row(i) }
                     .onMove { from, to in if let m = queueMove(from: from, to: to, count: items.count) { onMove(m.from, m.to) } }
+                    .moveDisabled(!enabled)
             }
             .listStyle(.plain).scrollContentBackground(.hidden)
             // The handles are always there, as on Android; the minus controls are not (a row goes by its X or VoiceOver's Remove).
@@ -373,7 +379,7 @@ public struct QueueScreen: View {
                 Text(r.artist).tide(.caption).foregroundStyle(Tide.textMuted).lineLimit(2)
             }
             Spacer(minLength: 8)
-            if !playing { IconButton(.close, label: "Remove \(r.title)") { onRemove(i) } }
+            if !playing { IconButton(.close, label: "Remove \(r.title)", enabled: enabled) { onRemove(i) } }
         }
         .frame(minHeight: Tide.Size.trackRow)
         .listRowBackground(playing ? Tide.playingRow : Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets(top: 0, leading: pad, bottom: 0, trailing: 4))

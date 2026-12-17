@@ -92,6 +92,18 @@ object Bandpass {
         taste ?: context.applicationContext.let { app -> dev.bandpass.feed.TasteScores { keys -> sync(app).taste(keys) } }.also { taste = it }
     }
 
+    /** 038: this device among the fan's others; one a process, on the main thread as the player is. */
+    @Volatile private var link: dev.bandpass.play.RemoteLink? = null
+    fun link(context: Context): dev.bandpass.play.RemoteLink = link ?: synchronized(this) {
+        link ?: dev.bandpass.play.RemoteLink(dev.bandpass.play.HandlerTimers, android.os.SystemClock::elapsedRealtime,
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)).also { link = it }
+    }
+    /** 038: the three routes of this device. The token is read at each call; its id is its own, its name the kind the system gives (AC-4). Null with no server in this build. */
+    fun remote(context: Context): dev.bandpass.sync.RemoteTransport? = BuildConfig.SYNC_SERVER.takeIf { serverAllowed(it, BuildConfig.DEBUG) }?.let { base ->
+        val store = settings(context)
+        dev.bandpass.sync.HttpRemote(base, { store.syncStore.token() }, { store.deviceId() }, dev.bandpass.sync.RemoteWire.kind(android.os.Build.MODEL))
+    }
+
     /** 036: https only; a debug build also takes plain http to the emulator's host or localhost, the two the debug network config lets through. */
     fun serverAllowed(url: String, debug: Boolean) = url.startsWith("https://") || (debug && Regex("http://(10\\.0\\.2\\.2|localhost)(:\\d{1,5})?(/.*)?").matches(url))
 

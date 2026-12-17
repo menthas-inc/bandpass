@@ -40,7 +40,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.media3.common.MediaMetadata
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import androidx.navigation.NavType
@@ -96,6 +95,9 @@ import dev.bandpass.data.Prefs
 import dev.bandpass.data.ReleaseRow
 import dev.bandpass.play.Hearts
 import dev.bandpass.play.PlaybackService
+import dev.bandpass.play.PlayerControls
+import dev.bandpass.play.RemoteLink
+import dev.bandpass.play.SessionControls
 import dev.bandpass.play.Playing
 import dev.bandpass.play.TrackRef
 import dev.bandpass.play.Tracks
@@ -369,6 +371,20 @@ private fun App() {
         { context.applicationContext.let { app -> MediaController.Builder(app, SessionToken(app, ComponentName(app, PlaybackService::class.java))).buildAsync().await() } },
         { it.release() },
     )
+    // 038: the screens read and press `shown`, a start goes to `out`; both are the session's own until another device plays.
+    val own = remember(controller) { controller?.let(::SessionControls) }
+    val link = remember { Bandpass.link(context) }
+    val role by link.role.collectAsState()
+    val moving by link.moving.collectAsState()
+    val remote = link.remote
+    val remoteSeen by remote.changes.collectAsState()      // what the other device says is drawn at once, not at the next tick
+    val away = role is RemoteLink.Role.Remote || role is RemoteLink.Role.Quiet
+    val shown: PlayerControls? = link.shown(own)
+    /** The same two as they are now, for what runs on after a press (Play all reads for minutes, and the music may move meanwhile). */
+    val ownNow by androidx.compose.runtime.rememberUpdatedState(own)
+    fun shownNow() = link.shown(ownNow)
+    fun outNow() = link.out(ownNow)
+    var stripHeight by remember { mutableStateOf(0.dp) }
     var tick by remember { mutableStateOf(0) }
     LaunchedEffect(controller) { while (true) { delay(500); tick++ } }
     var starting by remember { mutableStateOf<String?>(null) }
@@ -376,20 +392,47 @@ private fun App() {
     var firstRead by remember { mutableStateOf(false) }
     /** Which Play all owns [firstRead]: a cancelled one's finally runs after the next press set it. */
     var playGen by remember { mutableStateOf(0) }
-    val note by Playing.note.collectAsState()
-    val player = controller?.let { c ->
+    val ownNote by Playing.note.collectAsState()
+    val note = if (away) remote.note else ownNote
+    val player = shown?.let { c ->
         tick.let { } // read the ticker so position and state recompose twice a second
-        val ref = c.currentMediaItem?.let(PlaybackService::refOf)
+        remoteSeen.let { }
         // The ring ends when sound starts, or when the start failed or was paused (UX review); a slow load is not a failure.
-        if (!firstRead && (c.isPlaying || (note != null && note !in PlaybackService.LOADING) || !c.playWhenReady)) starting = null
+        if (!firstRead && (c.playing || (note != null && note !in PlaybackService.LOADING) || !c.wantsToPlay)) starting = null
         // Waiting to sound, after a resume, a seek or a skip too: the ring, not a Play that seems to do nothing (2026-12-13).
-        val loading = c.playWhenReady && c.playbackState == androidx.media3.common.Player.STATE_BUFFERING
-        PlayerState(ref, c.playlistMetadata.title?.toString() ?: "", c.isPlaying, starting != null || loading, c.currentPosition.coerceAtLeast(0), c.duration.coerceAtLeast(0), note)
+        PlayerState(c.current, if (away) remote.line else c.source, c.playing, starting != null || c.starting, c.positionMs, c.durationMs, note)
     }
     // The background's lines take the loaded track's cover; graphite with nothing loaded.
     val coverLines = rememberCoverLines(player?.ref?.let { TrackRef.artUrl(it.artId, 16) })
     var expanded by rememberSaveable { mutableStateOf(false) }
     var queueOpen by rememberSaveable { mutableStateOf(false) }
+    // 038: what the person hears of a role (AC-22), and no player left open on nothing when it ends (AC-20).
+    val view = androidx.compose.ui.platform.LocalView.current
+    var wasAway by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(role) {
+        val device = link.strip(false)?.device
+        val before = wasAway
+        @Suppress("DEPRECATION")
+        (link.spoken ?: before?.let { "No longer controlling $it" })?.let(view::announceForAccessibility)
+        wasAway = device
+        if (device == null && before != null && own?.current == null) { expanded = false; queueOpen = false }
+    }
+    androidx.compose.runtime.DisposableEffect(link) { link.say = { m -> scope.launch { snackbar.brief(m) } }; onDispose { link.say = {} } }
+    // The activity holds the connection while it is in front, with the switch on and a token (AC-24).
+    val devicesOn by settings.devices.collectAsState(false)
+    val syncFan by remember { settings.sync.map { it?.fanId } }.collectAsState(null)
+    var linkFan by remember { mutableStateOf<Long?>(null) }
+    var front by remember { mutableStateOf(true) }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_START) { front = true }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { front = false }
+    LaunchedEffect(devicesOn, syncFan, front) {
+        // Another fan's token put in place of this one's: the held connection is the old fan's.
+        if (syncFan != null && linkFan != null && syncFan != linkFan) link.disconnect()
+        if (syncFan != null) linkFan = syncFan
+        link.hold("front", devicesOn && syncFan != null && front) { Bandpass.remote(context) }
+    }
+    val strip = link.strip(shown?.wantsToPlay == true)?.let { w -> dev.bandpass.ui.StripUi(w.words, w.device, w.button, moving, w.quiet, { stripHeight = it }) { scope.launch { link.takeHere() } } }
+    val stripRoom = if (strip != null) stripHeight + 8.dp else 0.dp
 
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
@@ -453,24 +496,17 @@ private fun App() {
     // Play all's appending job: any other play replaces the queue, so it stops appending.
     var playAllJob by remember { mutableStateOf<Job?>(null) }
     /** The player connects a moment after the app opens: a press before then says so rather than doing nothing (the audit, 2026-12-14). */
-    fun playerOrSay(): MediaController? = controller ?: null.also { scope.launch { snackbar.brief("The player is starting. Try again in a moment.") } }
-    fun startQueue(refs: List<TrackRef>, source: String, startKey: String) {
+    fun playerOrSay(): PlayerControls? = outNow() ?: null.also { scope.launch { snackbar.brief("The player is starting. Try again in a moment.") } }
+    /** 038 AC-5: a press waits (two seconds at most) for the first word of where the music is, so it goes to the right device; not while this one already plays. */
+    fun settled(press: () -> Unit) { if (link.settled.value || ownNow?.wantsToPlay == true) press() else scope.launch { link.settled.first { it }; press() } }
+    fun startQueue(refs: List<TrackRef>, source: String, startKey: String) = settled(fun() {
         val c = playerOrSay() ?: return
         if (refs.isEmpty()) { scope.launch { snackbar.brief("Nothing here can play") }; return }
         if (Build.VERSION.SDK_INT >= 33) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-        starting = startKey
-        c.playlistMetadata = MediaMetadata.Builder().setTitle(source).build()
-        c.setMediaItems(refs.map(PlaybackService::itemOf), 0, 0)
-        c.prepare(); c.play()
-    }
-    /** Pause stops a wait as well as sound; Play after a failure loads the track again, as Retry does. */
-    fun togglePlay() {
-        val c = playerOrSay() ?: return
-        if (c.playWhenReady && c.playbackState != androidx.media3.common.Player.STATE_IDLE && c.playbackState != androidx.media3.common.Player.STATE_ENDED) { c.pause(); return }
-        Playing.note.value = null
-        if (c.playbackState == androidx.media3.common.Player.STATE_IDLE) c.prepare()
-        c.play()
-    }
+        if (c === ownNow) starting = startKey
+        c.play(refs, source)
+    })
+    fun togglePlay() = settled { (shownNow() ?: playerOrSay())?.toggle() }
     // The current release's row pauses and resumes it, as its Pause and Play say, rather than starting it again (2026-12-14).
     fun play(refs: List<TrackRef>, source: String, startKey: String) {
         playAllJob?.cancel()
@@ -478,26 +514,18 @@ private fun App() {
     }
     // A press inside an album goes into the queue after the playing item; the list it came from carries on after it (2026-11-17).
     /** The player's |<< and >>|: to the next release in the queue, or back to the start of the one before. */
-    fun albumStep(delta: Int) {
-        val c = controller ?: return
-        val queue = (0 until c.mediaItemCount).map { PlaybackService.refOf(c.getMediaItemAt(it)) ?: TrackRef(0, "", 0, 0) }
-        Tracks.albumStep(queue, c.currentMediaItemIndex, delta)?.let { c.seekTo(it, 0) }
-    }
+    fun albumStep(delta: Int) { shown?.albumStep(delta) }
 
     /** A press on an album's tracks (its screen, or the album behind the player): logged as from the album. */
-    fun playInQueue(tracks: List<TrackRef>, source: String, startKey: String) {
+    fun playInQueue(tracks: List<TrackRef>, source: String, startKey: String) = settled(fun() {
         val refs = tracks.map { it.copy(origin = Origins.ALBUM) }
         val c = playerOrSay() ?: return
         if (refs.isEmpty()) return
-        if (c.mediaItemCount == 0) { play(refs, source, startKey); return }
-        val queue = (0 until c.mediaItemCount).mapNotNull { PlaybackService.refOf(c.getMediaItemAt(it)) }
-        if (queue.size != c.mediaItemCount) { play(refs, source, startKey); return }
+        if (c.queue.isEmpty()) { play(refs, source, startKey); return }
         playAllJob?.cancel()
-        val (next, start) = Tracks.insertAlbum(queue, c.currentMediaItemIndex, refs)
         starting = startKey
-        c.setMediaItems(next.map(PlaybackService::itemOf), start, 0)
-        c.prepare(); c.play()
-    }
+        c.insertAlbum(refs, c.source)
+    })
 
     // The system's share sheet with the item's page; the link is read for this press and not kept.
     // One at a time, with a notice while the link is read (up to 16 s on a slow line), and why it failed (the audit, 2026-12-14).
@@ -579,7 +607,7 @@ private fun App() {
             startQueue(if (head != null && first.first.type == "a") dev.bandpass.feed.Picks.playFrom(all, head, dev.bandpass.feed.PickList.Artist in chosenLists) else all, source, first.first.key)
             for (r in shown.dropWhile { it != first.first }.drop(1)) {
                 val lead = releaseOf(r.type, r.id, r.bandId)?.let { leadOf(it, r.bandId) } ?: continue
-                controller?.addMediaItem(PlaybackService.itemOf(started(listOf(lead.copy(origin = origin)), dev.bandpass.feed.PickList.Artist).first()))
+                outNow()?.append(started(listOf(lead.copy(origin = origin)), dev.bandpass.feed.PickList.Artist))
             }
         }
     }
@@ -592,13 +620,12 @@ private fun App() {
         val got = Tracks.read(db, Bandpass.press(context), type, id, bandId)
         notice.cancel()
         val refs = (got as? Got.Ok)?.value?.let { refsOf(it, bandId) }.orEmpty().map { it.copy(queued = true, origin = origin, scene = radio.first, sceneName = radio.second, guest = guest) }
-        val c = controller
+        link.settled.first { it }
+        val c = outNow()
         if (refs.isEmpty() || c == null) { snackbar.brief(failedLine((got as? Got.Fail)?.failure, "Couldn't add this to the queue")); return@launch }
-        if (c.mediaItemCount == 0) { play(refs, title, key); return@launch }
-        val at = c.currentMediaItemIndex
-        val queue = (0 until c.mediaItemCount).mapNotNull { PlaybackService.refOf(c.getMediaItemAt(it)) }
-        if (queue.drop(at + 1).any { it.queued && it.releaseKey == key }) { snackbar.brief("Already in the queue"); return@launch }
-        c.addMediaItems(Tracks.queueAt(queue, at), refs.map(PlaybackService::itemOf))
+        if (c.queue.isEmpty()) { play(refs, title, key); return@launch }
+        if (c.queue.drop(c.index + 1).any { it.queued && it.releaseKey == key }) { snackbar.brief("Already in the queue"); return@launch }
+        c.add(refs)
         snackbar.brief("Added to the queue")
     } }
 
@@ -800,7 +827,7 @@ private fun App() {
     /** 034: the radio the track on the player came from, kept with the queue, and what a press on one does. */
     val airing = player?.ref?.radio
     val onAir = remember(startingScene, airing, sceneIndex, myScenes) { dev.bandpass.ui.OnAir.of(startingScene, airing, sceneIndex?.scenes.orEmpty(), myScenes.orEmpty()) }
-    val radioPress = dev.bandpass.ui.RadioPress(open = { h -> radioNav.navigate("scene/${h.id}") }, play = { h -> if (onAir.playing == h.id) controller?.run { if (isPlaying) pause() else play() } else playScene(h) })
+    val radioPress = dev.bandpass.ui.RadioPress(open = { h -> radioNav.navigate("scene/${h.id}") }, play = { h -> if (onAir.playing == h.id) shown?.run { if (playing) pause() else play() } else playScene(h) })
     val app = context.applicationContext
     /** A thin seed's buyers (AC-24): the list the phone already holds, else its first page, one call at the press pace; never kept. */
     suspend fun buyersOf(type: String, id: Long): Got<List<Long>> =
@@ -1000,7 +1027,8 @@ private fun App() {
     }
 
     // Pages leave room under them for the mini player only while it is drawn (the condition below, where MiniPlayer is).
-    androidx.compose.runtime.CompositionLocalProvider(dev.bandpass.ui.LocalPlayerShown provides (player?.ref != null && !expanded && !queueOpen && mode != null && mode != LoginRules.Shown.LogInAgain)) {
+    androidx.compose.runtime.CompositionLocalProvider(dev.bandpass.ui.LocalPlayerShown provides (player?.ref != null && !expanded && !queueOpen && mode != null && mode != LoginRules.Shown.LogInAgain),
+        dev.bandpass.ui.LocalStripRoom provides stripRoom) {
     Box(Modifier.fillMaxSize().tideBackground(running = !expanded && !queueOpen, lines = coverLines)) {
         if (mode == null) Unit else if (mode == LoginRules.Shown.LogInAgain) {
             LapsedScreen(onLogIn = { login.launch(Intent(context, LoginActivity::class.java)) }, onListen = { listening = true })
@@ -1634,7 +1662,8 @@ private fun App() {
                 AdminScreen(
                     sync = dev.bandpass.ui.SyncUi(
                         syncNote ?: dev.bandpass.sync.HeardSync.statusLine(syncState, waiting, System.currentTimeMillis()), connected = syncState != null,
-                        asking = syncState == null || syncState?.error == dev.bandpass.sync.SyncState.REFUSED || syncState?.error == dev.bandpass.sync.SyncState.OTHER, hasServer = heardSync.hasServer),
+                        asking = syncState == null || syncState?.error == dev.bandpass.sync.SyncState.REFUSED || syncState?.error == dev.bandpass.sync.SyncState.OTHER, hasServer = heardSync.hasServer, devices = devicesOn),
+                    onDevices = { on -> scope.launch { settings.devices(on) } },
                     onConnect = { token -> scope.launch {
                         syncNote = "Checking that token"
                         syncNote = try {
@@ -1673,7 +1702,7 @@ private fun App() {
         if (player?.ref != null && !expanded && !queueOpen && mode != null && mode != LoginRules.Shown.LogInAgain) {
             MiniPlayer(player, heart = { WithShare(player.ref.title, { share(player.ref) }) { if (!guest) heartOf("t${player.ref.trackId}", "t", player.ref.trackId, player.ref.bandId, player.ref.title)() } },
                 onExpand = { expanded = true }, onPlayPause = { togglePlay() },
-                onPrevious = { controller?.seekToPrevious() }, onNext = { controller?.seekToNext() }, onSeek = { controller?.seekTo(it) },
+                onPrevious = { shown?.previous() }, onNext = { shown?.next() }, onSeek = { shown?.seek(it) }, strip = strip,
                 modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 8.dp))
         }
         val nowHolding by remember(player?.ref?.trackId) { playlists.holding(listOfNotNull(player?.ref?.trackId)) }.collectAsState(emptyMap())
@@ -1696,9 +1725,9 @@ private fun App() {
             Box(Modifier.fillMaxSize().tideBackground(player = true, running = !queueOpen, lines = coverLines).blockTouches()) {
                 PlayerScreen(player, heart = if (guest) ({}) else heartOf("t${player.ref.trackId}", "t", player.ref.trackId, player.ref.bandId, player.ref.title), guest = guest,
                     onCollapse = { expanded = false }, onQueue = { queueOpen = true },
-                    onPrevious = { controller?.seekToPrevious() }, onPlayPause = { togglePlay() },
-                    onNext = { controller?.seekToNext() }, onSeek = { controller?.seekTo(it) },
-                    onRetry = { Playing.note.value = null; controller?.run { prepare(); play() } },
+                    onPrevious = { shown?.previous() }, onPlayPause = { togglePlay() },
+                    onNext = { shown?.next() }, onSeek = { shown?.seek(it) },
+                    onRetry = { shown?.retry() },
                     onShare = { share(player.ref) },
                     onArtist = { expanded = false; nav.navigate("band/${player.ref.bandId}") },
                     onAlbum = { expanded = false; nav.navigate("album/${player.ref.type}/${player.ref.tralbumId}/${player.ref.bandId}?track=${player.ref.trackId}") },
@@ -1708,21 +1737,19 @@ private fun App() {
                     onLike = likeThis?.let { ask -> { ask(LikeSeed.release(player.ref.type, player.ref.tralbumId, player.ref.albumId, player.ref.title, player.ref.artist, player.ref.album)) } },
                     onMisfit = if (guest) null else { { misfitOf = player.ref } },
                     back = back, onTracks = { turnedOn = player.ref; if (back?.release == null) turns++ },
-                    onPreviousAlbum = { albumStep(-1) }, onNextAlbum = { albumStep(1) },
+                    onPreviousAlbum = { albumStep(-1) }, onNextAlbum = { albumStep(1) }, strip = strip,
                     // As the album page's track row plays (onPlayTrack there).
                     onPlayTrack = { tid -> behind?.let { rel -> playInQueue(refsOf(rel, player.ref.bandId).dropWhile { it.trackId != tid }, "Playing ${rel.title}", "track$tid") } })
             }
         }
-        if (queueOpen && controller != null) {
+        if (queueOpen && shown != null) {
             BackHandler { queueOpen = false }
-            val c = controller!!
+            val c = shown
             tick.let { } // read the ticker so position and state recompose twice a second
-            val refs = (0 until c.mediaItemCount).mapNotNull { PlaybackService.refOf(c.getMediaItemAt(it)) }
             Box(Modifier.fillMaxSize().tideBackground(lines = coverLines).blockTouches()) {
-                QueueSheet(player?.source ?: "", refs, c.currentMediaItemIndex,
-                    onMove = { from, to -> c.moveMediaItem(from, to) }, onRemove = { c.removeMediaItem(it) },
-                    onClear = { val i = c.currentMediaItemIndex; c.removeMediaItems(i + 1, c.mediaItemCount); if (i > 0) c.removeMediaItems(0, i) },
-                    onClose = { queueOpen = false })
+                QueueSheet(player?.source ?: "", c.queue, c.index,
+                    onMove = { from, to -> c.move(from, to) }, onRemove = { c.remove(it) }, onClear = { c.clear() },
+                    onClose = { queueOpen = false }, enabled = strip?.quiet != true)
             }
         }
         misfitOf?.let { ref -> dev.bandpass.ui.MisfitDialog(ref, { why -> misfitOf = null; misfit(ref, why) }) { misfitOf = null } }
@@ -1730,7 +1757,7 @@ private fun App() {
             val holding by remember(refs) { playlists.holding(refs.map { it.trackId }) }.collectAsState(emptyMap())
             PlaylistSheet(what, allPlaylists, holding, refs.size, onToggle = { togglePlaylist(it, refs) }, onCreate = { createPlaylist(it, refs) }, onDismiss = { adding = null }, snackbar = snackbar)
         }
-        Notices(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 128.dp))
+        Notices(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 128.dp + stripRoom))
     }
     }
 }

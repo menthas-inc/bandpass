@@ -28,6 +28,9 @@ public struct HttpServer: Server {
     /// The list's tag as it may be sent back in a header: printable, short, or none at all.
     public static func tag(_ header: String?) -> String { header.flatMap { tagPattern.matches($0) ? $0 : nil } ?? "" }
 
+    /// Spec 038: the three remote-control routes of a device, over this server's connection rules.
+    public func remote(token: @escaping @Sendable () async -> String?, device: String, name: String) -> HttpRemote { HttpRemote(base: base, token: token, device: device, name: name, session: session) }
+
     public func me(token: String) async -> Answer<Int64> { await call(token, "/me", nil) { Wire.fan($0) } }
     public func heard(token: String, since: Int64, add: [Heard], now: Int64) async -> Answer<HeardPage> { await call(token, "/sync/heard", Wire.heardBody(since: since, add: add)) { Wire.heardPage($0, now: now) } }
     public func playlists(token: String, since: Int64, lists: [Playlist], tracks: [PlaylistTrack]) async -> Answer<PlaylistPage> { await call(token, "/sync/playlists", Wire.playlistsBody(since: since, lists: lists, tracks: tracks)) { Wire.playlistPage($0) } }
@@ -159,6 +162,6 @@ public struct HttpServer: Server {
 }
 
 /// A redirect is not followed: the 302 itself is the answer.
-private final class NoRedirect: NSObject, URLSessionTaskDelegate, Sendable {
+final class NoRedirect: NSObject, URLSessionTaskDelegate, Sendable {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
 }

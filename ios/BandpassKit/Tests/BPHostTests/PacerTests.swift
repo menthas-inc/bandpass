@@ -144,7 +144,8 @@ final class PacerRig: PacingStore, Caller, @unchecked Sendable {
     }
 
     /// PACE-01: a call that suspends mid-flight still blocks the next one, and turns come in the order they were asked.
-    @Test func callsRunOneAtATimeInTheOrderAsked() async {
+    /// On the main actor so the second and third are asked in that order: two free tasks may start either way on a busy machine, and the test then waited for ever.
+    @Test @MainActor func callsRunOneAtATimeInTheOrderAsked() async {
         let gate = SlowCaller()
         let pacer = Pacer(caller: gate, store: PacerRig(), clock: { 5_000_000_000 }, sleep: { _ in }, reload: {})
         let order = Box<[Int]>([])

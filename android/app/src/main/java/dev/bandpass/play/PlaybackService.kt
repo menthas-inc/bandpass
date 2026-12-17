@@ -68,17 +68,13 @@ class PlaybackService : MediaLibraryService() {
     /** Tracks that failed one after another with none sounding between them (PlayRules.SKIPS_MAX). */
     private var skipped = 0
     private val current = MutableStateFlow<TrackRef?>(null)
-    private var heardFor = -1L
+    private val tally = Tally()
+    private val link by lazy { Bandpass.link(this) }
     /** Stopped for want of a connection: the queue starts again when the network is back. */
     private var waiting = false
     /** The pause [hold] made, not yet seen by onPlayWhenReadyChanged. */
     private var ownPause = false
     private var slowLine: kotlinx.coroutines.Job? = null
-    private var countedFor = -1L
-    /** Seconds the current track has sounded: what its play is logged with (006 AC-30). */
-    private var playedS = 0
-    /** The current track's length in whole seconds, read while it is current: at a transition the player has moved on. */
-    private var durationS: Int? = null
     private val playlists by lazy { Playlists(Bandpass.db(this)) }
     private val sources by lazy { LibrarySources(this) }
     private val library by lazy { Library(sources) }
@@ -125,10 +121,9 @@ class PlaybackService : MediaLibraryService() {
                 val ref = item?.let(::refOf)
                 logListen(ended = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT)
                 current.value = ref
-                heardFor = -1
-                playedS = 0
-                durationS = null
-                countedFor = -1
+                // 038 AC-11: what a move brought is set after the change has cleared the tally, or the sound starting would count the track again.
+                val brought = tally.transition(ref?.trackId)
+                if (brought > 0 && ref != null) scope.launch { if ((db.play().plays(ref.trackId)?.count ?: 0) < brought) db.play().putPlays(Plays(ref.trackId, brought)) }
                 Playing.note.value = null
                 save(player)
             }
@@ -138,17 +133,21 @@ class PlaybackService : MediaLibraryService() {
                 waiting = false
                 // A play counts once its track sounds, not when the queue passes over it (S3: a paused queue skipped through every track).
                 val ref = current.value ?: return
-                if (countedFor == ref.trackId) return
-                countedFor = ref.trackId
+                if (tally.countedFor == ref.trackId) return
+                tally.countedFor = ref.trackId
                 scope.launch { db.play().putPlays(Plays(ref.trackId, (db.play().plays(ref.trackId)?.count ?: 0) + 1)) }
             }
             // A pause by the person ends a wait: nothing starts again behind their back. The service's own pause, from inside
             // onPlayerError, arrives here after the handler set the wait (Media3 defers nested events), so it is passed over once.
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 slowWatch(player)
+                // 038: only the person starts sound for the link; audio focus lost and returned, a headset unplugged and a track ending are not them.
+                if (startsByPerson(playWhenReady, reason)) link.started()
                 if (playWhenReady) return
                 if (ownPause) ownPause = false else waiting = false
             }
+            /** One change of the real player, for the link to post once. */
+            override fun onEvents(p: Player, events: Player.Events) { link.changed() }
             /** The last track of a queue ends with no transition after it. */
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_ENDED) logListen(ended = true)
@@ -200,10 +199,20 @@ class PlaybackService : MediaLibraryService() {
             }
         })
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        session = MediaLibrarySession.Builder(this, player, Callback()).setSessionActivity(open).build()
+        val asked = SessionPlayer(player) { session?.let { s -> s.controllerForCurrentRequest?.let { !ours(s, it) && link.playByOther() } } ?: false }
+        session = MediaLibrarySession.Builder(this, asked, Callback()).setSessionActivity(open).build()
+        // 038: the real player is the link's; the service holds the link while this phone is the player, the activity while it is in front.
+        link.local = ServiceLocal(player, tally) { db.play().plays(it)?.count ?: 0 }
+        val settings = Bandpass.settings(this)
+        scope.launch {
+            combine(settings.devices, settings.sync, link.role) { on, sync, role -> on && sync != null && role == RemoteLink.Role.Player }
+                .distinctUntilChanged().collect { link.hold("service", it) { Bandpass.remote(this@PlaybackService) } }
+        }
+        // Loading slowly, No connection: the line changes with no word from the player.
+        scope.launch { Playing.note.collect { link.changed() } }
         dev.bandpass.work.Backfill.start(this)
         scope.launch {
-            dev.bandpass.Net.online.collect { up -> if (up && waiting) { waiting = false; Playing.note.value = null; player.prepare(); player.play() } }
+            dev.bandpass.Net.online.collect { up -> if (up && waiting) { waiting = false; Playing.note.value = null; link.again { player.prepare(); player.play() } } }
         }
 
         // Heard at three seconds sounded, with its release (AC-25): the same count the play is logged with, so a logged play has at least three.
@@ -211,11 +220,11 @@ class PlaybackService : MediaLibraryService() {
             while (true) {
                 delay(1_000)
                 val ref = current.value ?: continue
-                if (player.duration != C.TIME_UNSET) durationS = (player.duration / 1000).toInt()
-                if (player.isPlaying) playedS++
+                if (player.duration != C.TIME_UNSET) tally.durationS = (player.duration / 1000).toInt()
+                if (player.isPlaying) tally.playedS++
                 // Spec 037 AC-4: a guest's track leaves no heard mark, and with none no listen row (logListen needs it).
-                if (player.isPlaying && heardFor != ref.trackId && PlayRules.heard(playedS * 1_000L) && PlayRules.records(ref, Session.current.value is Session.State.In)) {
-                    heardFor = ref.trackId
+                if (player.isPlaying && tally.heardFor != ref.trackId && PlayRules.heard(tally.playedS * 1_000L) && PlayRules.records(ref, Session.current.value is Session.State.In)) {
+                    tally.heardFor = ref.trackId
                     val at = System.currentTimeMillis()
                     db.play().heard(PlayRules.heardKeys(ref).map { Heard(it, at) })
                     // 006: what was just heard goes up now, screen on or off, so another device hides it (at most one sync a minute).
@@ -245,8 +254,8 @@ class PlaybackService : MediaLibraryService() {
      */
     private fun logListen(ended: Boolean) {
         val ref = current.value ?: return
-        val row = PlayRules.listen(ref, heardFor == ref.trackId, playedS, ended, System.currentTimeMillis(), durationS) ?: return
-        heardFor = -1; playedS = 0; durationS = null
+        val row = PlayRules.listen(ref, tally.heardFor == ref.trackId, tally.playedS, ended, System.currentTimeMillis(), tally.durationS) ?: return
+        tally.heardFor = -1; tally.playedS = 0; tally.durationS = null
         scope.launch {
             Bandpass.db(this@PlaybackService).play().run { listen(row); dropListens(row.at - LISTENS_KEPT_MS) }
             Bandpass.syncNow(this@PlaybackService)
@@ -275,7 +284,7 @@ class PlaybackService : MediaLibraryService() {
         val id = player.currentMediaItem?.mediaId
         scope.launch {
             delay(afterMs.coerceAtLeast(0))
-            if (waiting && player.currentMediaItem?.mediaId == id) { waiting = false; Playing.note.value = null; player.prepare(); player.play() }
+            if (waiting && player.currentMediaItem?.mediaId == id) { waiting = false; Playing.note.value = null; link.again { player.prepare(); player.play() } }
         }
     }
 
@@ -336,7 +345,7 @@ class PlaybackService : MediaLibraryService() {
                         MediaSession.MediaItemsWithStartPosition(accept(queue), at, C.TIME_UNSET)
                     } ?: asGiven
                     CarPlay.AsGiven -> asGiven
-                }
+                }.also { if (!ours(session, controller)) link.startedElsewhere() }      // 038: a list picked in the car or by voice plays here and claims
             }
 
         override fun onCustomCommand(session: MediaSession, controller: MediaSession.ControllerInfo, command: SessionCommand, args: Bundle): ListenableFuture<SessionResult> =
@@ -356,7 +365,7 @@ class PlaybackService : MediaLibraryService() {
             }
 
         override fun onPlaybackResumption(session: MediaSession, controller: MediaSession.ControllerInfo, isForPlayback: Boolean): ListenableFuture<MediaSession.MediaItemsWithStartPosition> =
-            scope.future { resumption() ?: error("no queue") }
+            scope.future { if (isForPlayback && link.playByOther()) error("this phone is a remote: the music goes on from here instead"); resumption() ?: error("no queue") }
 
         override fun onGetLibraryRoot(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, params: LibraryParams?): ListenableFuture<LibraryResult<MediaItem>> =
             Futures.immediateFuture(LibraryResult.ofItem(MediaItem.Builder().setMediaId(Library.ROOT).setMediaMetadata(MediaMetadata.Builder().setIsBrowsable(true).setIsPlayable(false).build()).build(), params))
@@ -383,6 +392,9 @@ class PlaybackService : MediaLibraryService() {
             scope.future { lapsedError<ImmutableList<MediaItem>>(params) ?: LibraryResult.ofItemList(library.search(query).drop((page.toLong() * pageSize).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()).take(pageSize), params) }
     }
 
+    /** This app's own screen (not the notification, which is the phone's own controls). */
+    private fun ours(session: MediaSession, controller: MediaSession.ControllerInfo) = controller.packageName == packageName && !session.isMediaNotificationController(controller)
+
     private suspend fun resumption(): MediaSession.MediaItemsWithStartPosition? {
         val q = Bandpass.db(this).play().queue()?.state?.let(SavedQueue::decode) ?: return null
         return MediaSession.MediaItemsWithStartPosition(q.items.map(::itemOf), q.index, q.positionMs)
@@ -399,6 +411,8 @@ class PlaybackService : MediaLibraryService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = session
 
     override fun onDestroy() {
+        link.hold("service", false) { null }
+        link.local = NoLocal
         session?.run { player.release(); release() }
         session = null
         scope.cancel()

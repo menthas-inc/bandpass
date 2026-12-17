@@ -7,6 +7,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.LaunchedEffect
@@ -64,6 +66,7 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -81,6 +84,9 @@ data class PlayerState(
     val ref: TrackRef?, val source: String, val playing: Boolean, val starting: Boolean,
     val positionMs: Long, val durationMs: Long, val note: String?,
 )
+
+/** 038 AC-20: the remote's strip: the words with the device's name in them, one button, and its own height reported for the room the pages leave. */
+data class StripUi(val words: String, val device: String, val button: String, val busy: Boolean, val quiet: Boolean = false, val onHeight: (androidx.compose.ui.unit.Dp) -> Unit = {}, val onPress: () -> Unit)
 
 private fun time(ms: Long) = (ms / 1000).let { "%d:%02d".format(it / 60, it % 60) }
 
@@ -120,8 +126,12 @@ fun PlayerScreen(
     onPreviousAlbum: () -> Unit = {}, onNextAlbum: () -> Unit = {},
     /** Spec 037: a guest's player: no playlists, names that are not links, a cover that does not turn. */
     guest: Boolean = false,
+    /** Spec 038: music playing on another device; null draws the player as it was. */
+    strip: StripUi? = null,
 ) {
     val ref = s.ref ?: return
+    // 038 AC-17: while the other device does not answer only Play does anything, and it plays here.
+    val on = strip?.quiet != true
     val flat = animationsOff()
     var turned by remember { mutableStateOf(false) }
     val turn by animateFloatAsState(if (turned) 180f else 0f, if (flat) snap() else tween(450), label = "turn")
@@ -148,12 +158,13 @@ fun PlayerScreen(
                 }
             }
         }
+        if (strip != null) RemoteStrip(strip, Modifier.padding(bottom = 8.dp).clip(rad("control")))
         // Swipe down on the upper half collapses the player, as the chevron and back do (AC-20); across it, left is Next and
         // right is Previous in the queue (the person, 2026-12-05).
         var pull by remember { mutableFloatStateOf(0f) }
         var slide by remember { mutableFloatStateOf(0f) }
-        val next by rememberUpdatedState(onNext)
-        val previous by rememberUpdatedState(onPrevious)
+        val next by rememberUpdatedState(if (on) onNext else ({}))
+        val previous by rememberUpdatedState(if (on) onPrevious else ({}))
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().pointerInput(Unit) {
             detectVerticalDragGestures(onDragEnd = { if (pull > 120.dp.toPx()) onCollapse(); pull = 0f }) { c, d -> c.consume(); pull += d }
         }.pointerInput(Unit) {
@@ -191,23 +202,23 @@ fun PlayerScreen(
             Text("Retry", style = t("secondary"), color = Tide.accent, modifier = Modifier.defaultMinSize(minHeight = sz("minTouch")).clickable(role = Role.Button, onClick = onRetry).padding(8.dp))
         }
         // Material's own wavy progress as the scrubber; it seeks like a slider, for a finger and for TalkBack (AC-21).
-        Seekable(s, onSeek, Modifier.fillMaxWidth()) { p ->
+        Seekable(s, onSeek, Modifier.fillMaxWidth(), on) { p ->
             LinearWavyProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth(),
                 color = Tide.accent, trackColor = Tide.surfaceSelected, amplitude = { if (flat) 0f else 1f })
         }
         Row { Text(time(s.positionMs), style = t("time"), color = Tide.textMuted); Spacer(Modifier.weight(1f)); Text(time(s.durationMs), style = t("time"), color = Tide.textMuted) }
         // The album jumps at the edges, the track skips larger and spread evenly with play in the room between (the person, 2026-11-19).
         Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconAction(R.drawable.ic_previous_album, "Previous album", onPreviousAlbum, tint = Tide.textMuted, size = 28.dp)
+            IconAction(R.drawable.ic_previous_album, "Previous album", onPreviousAlbum, tint = Tide.textMuted, enabled = on, size = 28.dp)
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                IconAction(R.drawable.ic_previous, "Previous", onPrevious, Modifier.size(sz("transportSide")), size = 36.dp)
+                IconAction(R.drawable.ic_previous, "Previous", onPrevious, Modifier.size(sz("transportSide")), enabled = on, size = 36.dp)
                 Box(Modifier.size(sz("play")).clip(CircleShape).background(Tide.accent), contentAlignment = Alignment.Center) {
-                    PlayButton(s.playing || s.starting, s.starting && !flat, ref.title, onPlayPause, size = 32.dp, tint = Tide.onAccent)
+                    PlayButton(s.playing || s.starting, s.starting && !flat, playLabel(ref, strip), onPlayPause, size = 32.dp, tint = Tide.onAccent)
                     if (s.starting && flat) Text("…", color = Tide.onAccent, modifier = Modifier.semantics { contentDescription = "Starting" })
                 }
-                IconAction(R.drawable.ic_next, "Next", onNext, Modifier.size(sz("transportSide")), size = 36.dp)
+                IconAction(R.drawable.ic_next, "Next", onNext, Modifier.size(sz("transportSide")), enabled = on, size = 36.dp)
             }
-            IconAction(R.drawable.ic_next_album, "Next album", onNextAlbum, tint = Tide.textMuted, size = 28.dp)
+            IconAction(R.drawable.ic_next_album, "Next album", onNextAlbum, tint = Tide.textMuted, enabled = on, size = 28.dp)
         }
         if (!guest) PlayerPlaylists(slots, onSlot, onMorePlaylists)
         Spacer(Modifier.height(16.dp))
@@ -254,9 +265,11 @@ private fun CoverTracks(back: CoverBack?, playing: Long, onPlay: (Long) -> Unit,
 
 /** The floating mini player above every page (AC-20); a press anywhere but its controls opens the player. */
 @Composable
-fun MiniPlayer(s: PlayerState, heart: @Composable () -> Unit, onExpand: () -> Unit, onPlayPause: () -> Unit, modifier: Modifier = Modifier, onPrevious: () -> Unit = {}, onNext: () -> Unit = {}, onSeek: (Long) -> Unit = {}) {
+fun MiniPlayer(s: PlayerState, heart: @Composable () -> Unit, onExpand: () -> Unit, onPlayPause: () -> Unit, modifier: Modifier = Modifier, onPrevious: () -> Unit = {}, onNext: () -> Unit = {}, onSeek: (Long) -> Unit = {}, strip: StripUi? = null) {
     val ref = s.ref ?: return
+    val on = strip?.quiet != true
     Column(modifier.padding(horizontal = 12.dp).fillMaxWidth().clip(rad("row")).background(Tide.miniPlayer)) {
+        if (strip != null) RemoteStrip(strip, Modifier.padding(bottom = 8.dp))
         Row(Modifier.defaultMinSize(minHeight = sz("miniPlayer")).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).clickable(role = Role.Button, onClick = onExpand).semantics(mergeDescendants = true) { contentDescription = "Open the player, ${ref.title} by ${ref.artist}" }.padding(vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
@@ -269,14 +282,14 @@ fun MiniPlayer(s: PlayerState, heart: @Composable () -> Unit, onExpand: () -> Un
             }
             heart()
             // Skip both ways from any list, without opening the player (the person, 2026-11-03).
-            IconAction(R.drawable.ic_previous, "Previous", onPrevious)
-            PlayButton(s.playing || s.starting, s.starting, ref.title, onPlayPause)
-            IconAction(R.drawable.ic_next, "Next", onNext)
+            IconAction(R.drawable.ic_previous, "Previous", onPrevious, enabled = on)
+            PlayButton(s.playing || s.starting, s.starting, playLabel(ref, strip), onPlayPause)
+            IconAction(R.drawable.ic_next, "Next", onNext, enabled = on)
         }
         // Scrub from any list (the person, 2026-11-03): the times either side, the bar a full 48 dp to touch.
         Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(time(s.positionMs), style = t("time"), color = Tide.textMuted)
-            Seekable(s, onSeek, Modifier.weight(1f).padding(horizontal = 10.dp)) { p ->
+            Seekable(s, onSeek, Modifier.weight(1f).padding(horizontal = 10.dp), on) { p ->
                 Canvas(Modifier.fillMaxWidth().height(14.dp)) {
                     val y = size.height / 2
                     val x = size.width * p
@@ -290,9 +303,37 @@ fun MiniPlayer(s: PlayerState, heart: @Composable () -> Unit, onExpand: () -> Un
     }
 }
 
+/** 038 AC-22: the play control says whose music it presses; a quiet player's Play is Carry on here, so it names nobody. */
+private fun playLabel(ref: TrackRef, strip: StripUi?) = if (strip == null || strip.quiet) ref.title else "${ref.title} on ${strip.device}"
+
+/** Solid accent: "Playing on **Pixel 9**" and one button. The name is in 500 and truncates first; from a font scale of 1.5 the button goes under the words. */
+@Composable
+internal fun RemoteStrip(strip: StripUi, modifier: Modifier = Modifier) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val parts = strip.words.split(strip.device, limit = 2)
+    val before = parts[0]; val after = parts.getOrElse(1) { "" }
+    // One thing to TalkBack, with the device's name in it (AC-22).
+    @Composable fun words(m: Modifier) = Row(m.semantics(mergeDescendants = true) { contentDescription = strip.words }) {
+        Text(before, style = t("secondary"), color = Tide.onAccent, maxLines = 1)
+        Text(strip.device, style = t("secondary").copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium), color = Tide.onAccent, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        Text(after, style = t("secondary"), color = Tide.onAccent, maxLines = 1)
+    }
+    @Composable fun pill() = Box(Modifier.defaultMinSize(minHeight = sz("minTouch")).clickable(role = Role.Button, enabled = !strip.busy, onClick = strip.onPress)
+        .semantics { contentDescription = strip.button; stateDescription = if (strip.busy) "Working" else "" }, contentAlignment = Alignment.Center) {
+        Box(Modifier.defaultMinSize(minHeight = 32.dp).clip(CircleShape).background(Tide.miniPlayer).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+            Text(strip.button, style = t("secondary"), color = Tide.text, maxLines = 1, modifier = Modifier.alpha(if (strip.busy) 0f else 1f))
+            if (strip.busy) androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), color = Tide.text, strokeWidth = 2.dp)
+        }
+    }
+    val base = modifier.fillMaxWidth().background(Tide.accent).defaultMinSize(minHeight = sz("minTouch")).padding(start = 16.dp, end = 8.dp)
+        .onSizeChanged { with(density) { strip.onHeight(it.height.toDp()) } }
+    if (density.fontScale >= 1.5f) Column(base.padding(vertical = 8.dp)) { words(Modifier.fillMaxWidth()); pill() }
+    else Row(base, verticalAlignment = Alignment.CenterVertically) { words(Modifier.weight(1f)); Spacer(Modifier.width(12.dp)); pill() }
+}
+
 /** Seeks like a slider, by a tap, a drag or TalkBack's set-progress, at the full 48 dp height; [bar] draws it at the given fraction. */
 @Composable
-private fun Seekable(s: PlayerState, onSeek: (Long) -> Unit, modifier: Modifier, bar: @Composable (Float) -> Unit) {
+private fun Seekable(s: PlayerState, onSeek: (Long) -> Unit, modifier: Modifier, enabled: Boolean = true, bar: @Composable (Float) -> Unit) {
     val fraction = if (s.durationMs > 0) (s.positionMs.toFloat() / s.durationMs).coerceIn(0f, 1f) else 0f
     var drag by remember { mutableFloatStateOf(-1f) }
     Box(modifier.height(sz("minTouch"))
@@ -300,22 +341,22 @@ private fun Seekable(s: PlayerState, onSeek: (Long) -> Unit, modifier: Modifier,
             contentDescription = "Position"
             stateDescription = "${time(s.positionMs)} of ${time(s.durationMs)}"
             progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
-            setProgress { v -> onSeek((v.coerceIn(0f, 1f) * s.durationMs).toLong()); true }
+            if (enabled) setProgress { v -> onSeek((v.coerceIn(0f, 1f) * s.durationMs).toLong()); true } else disabled()
         }
-        .pointerInput(s.durationMs) { detectTapGestures { onSeek((it.x / size.width * s.durationMs).toLong()) } }
+        .then(if (!enabled) Modifier.alpha(0.4f) else Modifier.pointerInput(s.durationMs) { detectTapGestures { onSeek((it.x / size.width * s.durationMs).toLong()) } }
         .pointerInput(s.durationMs) {
             detectHorizontalDragGestures(onDragEnd = { if (drag >= 0) onSeek((drag * s.durationMs).toLong()); drag = -1f }) { c, _ -> drag = (c.position.x / size.width).coerceIn(0f, 1f) }
-        }, contentAlignment = Alignment.Center) { bar(if (drag >= 0) drag else fraction) }
+        }), contentAlignment = Alignment.Center) { bar(if (drag >= 0) drag else fraction) }
 }
 
 /** The queue (undesigned; feature spec item 13): reorder by dragging the handle, or by TalkBack's move actions. */
 @Composable
-fun QueueSheet(source: String, items: List<TrackRef>, index: Int, onMove: (Int, Int) -> Unit, onRemove: (Int) -> Unit, onClear: () -> Unit, onClose: () -> Unit) {
+fun QueueSheet(source: String, items: List<TrackRef>, index: Int, onMove: (Int, Int) -> Unit, onRemove: (Int) -> Unit, onClear: () -> Unit, onClose: () -> Unit, enabled: Boolean = true) {
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconAction(R.drawable.ic_close, "Close the queue", onClose)
             Text("Queue", style = t("sheetTitle"), modifier = Modifier.weight(1f).semantics { heading() })
-            Text("Clear", style = t("body"), color = Tide.accent, modifier = Modifier.defaultMinSize(minHeight = sz("minTouch")).clickable(role = Role.Button, onClick = onClear).padding(12.dp))
+            Text("Clear", style = t("body"), color = if (enabled) Tide.accent else Tide.textDisabled, modifier = Modifier.defaultMinSize(minHeight = sz("minTouch")).clickable(enabled, role = Role.Button, onClick = onClear).padding(12.dp))
         }
         Text(source, style = t("caption"), color = Tide.textMuted, modifier = Modifier.padding(horizontal = 20.dp))
         LazyColumn {
@@ -324,19 +365,19 @@ fun QueueSheet(source: String, items: List<TrackRef>, index: Int, onMove: (Int, 
                 val rowPx = with(androidx.compose.ui.platform.LocalDensity.current) { sz("trackRow").toPx() }
                 Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = sz("trackRow")).playingRow(i == index).padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(sz("minTouch"))
-                        .pointerInput(i) { detectDragGesturesAfterLongPress(onDragEnd = { val to = (i + (dy / rowPx).roundToInt()).coerceIn(0, items.lastIndex); if (to != i) onMove(i, to); dy = 0f }) { c, d -> c.consume(); dy += d.y } }
+                        .pointerInput(i, enabled) { if (enabled) detectDragGesturesAfterLongPress(onDragEnd = { val to = (i + (dy / rowPx).roundToInt()).coerceIn(0, items.lastIndex); if (to != i) onMove(i, to); dy = 0f }) { c, d -> c.consume(); dy += d.y } }
                         .semantics {
                             contentDescription = "Reorder ${r.title}"
-                            customActions = listOfNotNull(
+                            if (enabled) customActions = listOfNotNull(
                                 if (i > 0) CustomAccessibilityAction("Move up") { onMove(i, i - 1); true } else null,
                                 if (i < items.lastIndex) CustomAccessibilityAction("Move down") { onMove(i, i + 1); true } else null,
                             )
-                        }, contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_drag_handle), null, tint = Tide.textMuted) }
+                        }, contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_drag_handle), null, tint = if (enabled) Tide.textMuted else Tide.textDisabled) }
                     Column(Modifier.weight(1f)) {
                         Text(r.title, style = t("rowTitle"), color = if (i == index) Tide.accent else Tide.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(r.artist, style = t("caption"), color = Tide.textMuted, maxLines = 1)
                     }
-                    if (i != index) IconAction(R.drawable.ic_close, "Remove ${r.title}", { onRemove(i) })
+                    if (i != index) IconAction(R.drawable.ic_close, "Remove ${r.title}", { onRemove(i) }, enabled = enabled)
                 }
             }
         }

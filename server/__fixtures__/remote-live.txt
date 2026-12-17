@@ -1,0 +1,4 @@
+data: {"event":"state","player":{"name":"Pixel 9"},"v":1,"queue":[{"bandId":1111,"type":"a","tralbumId":2222,"trackId":3333,"title":"Lantern Hours","artist":"The Quiet Ferry","artId":4444,"album":"Salt Marsh","lead":true,"albumId":0,"queued":false,"origin":"fy","scene":12,"sceneName":"Dub techno","pick":3333,"how":"fit","guest":false},{"bandId":1111,"type":"a","tralbumId":2222,"trackId":3334,"title":"Tide Table","artist":"The Quiet Ferry","artId":4444,"album":"Salt Marsh","lead":false,"albumId":2222,"queued":false,"origin":"","scene":-1,"sceneName":"","pick":0,"how":"","guest":false}],"source":"","index":0,"positionMs":41000,"ageMs":0,"sounding":true,"starting":false,"durationMs":215000,"note":"","now":1797422400000}
+
+data: {"event":"state","player":{"name":"Pixel 9"},"v":1,"index":0,"positionMs":41500,"ageMs":0,"sounding":false,"starting":false,"durationMs":215000,"note":"","did":"7f3a0b1c-0000-4000-8000-000000000001","now":1797422400000}
+

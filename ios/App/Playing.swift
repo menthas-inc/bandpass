@@ -10,7 +10,14 @@ import UIKit
 /// The one player with its lock screen, its hearts and its car, and the person's play presses (Android's MainActivity play functions).
 @MainActor @Observable final class Playing {
     static let shared = Playing()
+    /// The device's own: the lock screen, the car, Siri and the audio session stay on it.
     let player: Player
+    /// 038: this device among the fan's others.
+    let link: RemoteLink
+    /// Where a start goes: the other device while this one is its remote. Once that has gone quiet a start is this device's own, so none is lost to a silent player (AC-17).
+    var out: any PlayerControls { if case .remote = link.role { link.remote } else { player } }
+    /// What the screens draw, and what the controls and the queue's edits press: the other device's music while this is a remote or it has gone quiet (then only Play does anything).
+    var shown: any PlayerControls { switch link.role { case .remote, .quiet: link.remote; case .none, .player: player } }
     let hearts: Hearts
     let library: LibrarySources
     let controls: CarControls
@@ -39,8 +46,28 @@ import UIKit
         let (changes, feed) = AsyncStream<[PlaylistSummary]>.makeStream()
         Task { for await l in await lists.all() { feed.yield(l) } }
         car = CarModel(sources: library, player: player, lapsed: { Session.shared.current == .lapsed }, playlists: changes)
+        link = RemoteLink(player: player)
+        link.say = { AppModel.shared.say($0) }
         player.onChange { [weak self] in self?.settle() }
+        watchLink()
     }
+
+    /// The role moves the connection and is read aloud; the other device's start ending ends the row's ring.
+    private func watchLink() {
+        withObservationTracking { _ = (link.role, link.remote.starting) } onChange: { [weak self] in Task { @MainActor in self?.linkMoved(); self?.watchLink() } }
+    }
+    private func linkMoved() {
+        // AC-22: becoming a remote, the player going quiet, and being a remote no longer; not each pause.
+        if link.role != announced {
+            if let w = link.spoken { UIAccessibility.post(notification: .announcement, argument: w); other = link.strip(sounding: false)?.device }
+            else if let was = other { UIAccessibility.post(notification: .announcement, argument: "No longer controlling \(was)"); other = nil }
+            announced = link.role
+        }
+        if case .remote = link.role, starting != nil, !link.remote.starting, !firstRead { starting = nil }
+        AppModel.shared.linkChanged()
+    }
+    @ObservationIgnored private var announced = RemoteLink.Role.none
+    @ObservationIgnored private var other: String?
 
     /// The top three and whether each holds the track, as either changes.
     private static func slots(_ lists: Playlists, _ track: Int64) -> AsyncStream<[NowPlayingSlot]> {
@@ -54,16 +81,23 @@ import UIKit
 
     /// The ring ends when sound starts, or when the start failed or was paused; a slow load is not a failure.
     private func settle() {
-        if !firstRead, starting != nil, player.playing || !player.wantsToPlay || (player.note != nil && player.note != Player.slow && player.note != Player.noNetYet) { starting = nil }
+        if !firstRead, starting != nil, out.playing || !out.wantsToPlay || (out.note != nil && out.note != Player.slow && out.note != Player.noNetYet) { starting = nil }
     }
 
-    var ref: TrackRef? { player.current }
-    var isStarting: Bool { starting != nil || player.starting }
-    var sounding: Bool { player.playing || isStarting }
+    var ref: TrackRef? { shown.current }
+    /// The queue's line, with whose queue it is (AC-20).
+    var source: String { switch link.role { case .remote, .quiet: link.remote.line; case .none, .player: player.source } }
+    var isStarting: Bool { starting != nil || shown.starting }
+    var sounding: Bool { shown.playing || isStarting }
+    /// The remote's strip for the card and the player, nil while this device is the player or alone.
+    var strip: RemoteStrip? {
+        guard let w = link.strip(sounding: shown.wantsToPlay) else { return nil }
+        return RemoteStrip(words: w.words, device: w.device, button: w.button, busy: link.moving, quiet: w.quiet, onPress: { Task { await self.link.takeHere() } })
+    }
     /// What the player and the mini player draw; read it where it is drawn, it changes twice a second.
     var state: PlayerState {
-        PlayerState(ref: player.current, source: player.source, playing: player.playing, starting: isStarting, positionMs: Int64(player.progress.seconds * 1000),
-                    durationMs: Int64((player.progress.duration ?? 0) * 1000), note: player.note)
+        PlayerState(ref: shown.current, source: source, playing: shown.playing, starting: isStarting, positionMs: Int64(shown.progress.seconds * 1000),
+                    durationMs: Int64((shown.progress.duration ?? 0) * 1000), note: shown.note)
     }
 
     private func say(_ t: String, _ action: String? = nil, _ on: (() -> Void)? = nil) { AppModel.shared.say(t, action, on) }
@@ -72,13 +106,26 @@ import UIKit
     private func startQueue(_ refs: [TrackRef], _ source: String, _ key: String) {
         if refs.isEmpty { starting = nil; say("Nothing here can play"); return }
         let guest = AppModel.shared.guest
-        player.play(refs.map { var t = $0; t.guest = guest; return t }, source: source)
+        let queue = refs.map { var t = $0; t.guest = guest; return t }
         starting = key
+        settled { [self] in
+            guard starting == key else { return }
+            out.play(queue, source: source)
+            // A press the other device never takes: the ring ends in five seconds (AC-8).
+            if case .remote = link.role { Task { try? await Task.sleep(for: .seconds(5)); if starting == key { starting = nil } } }
+        }
     }
+    /// 038 AC-5: until the first answer says who plays (two seconds at most) a press waits, so it lands on the right device. What sounds here already does not wait to be paused.
+    private func settled(_ press: @escaping () -> Void) {
+        if link.settled || player.wantsToPlay { press(); return }
+        Task { while !link.settled { try? await Task.sleep(for: .milliseconds(50)) }; press() }
+    }
+    /// The play control.
+    func toggle() { settled { [self] in shown.toggle() } }
     /// The current release's row pauses and resumes it rather than starting it again.
     func play(_ refs: [TrackRef], _ source: String, _ key: String) {
         stopPlayAll()
-        if Scenes.starts(key, ref?.releaseKey, starting != nil) { startQueue(refs, source, key) } else { player.toggle() }
+        if Scenes.starts(key, ref?.releaseKey, starting != nil) { startQueue(refs, source, key) } else { toggle() }
     }
     private func stopPlayAll() { playAllJob?.cancel(); playAllJob = nil; playGen += 1; firstRead = false }
 
@@ -86,10 +133,12 @@ import UIKit
     func playInQueue(_ tracks: [TrackRef], _ source: String, _ key: String) {
         let refs = tracks.map { var t = $0; t.origin = Origins.album; return t }
         if refs.isEmpty { return }
-        if player.queue.isEmpty { play(refs, source, key); return }
-        stopPlayAll()
-        player.insertAlbum(refs, source: player.source)
-        starting = key
+        settled { [self] in
+            if out.queue.isEmpty { play(refs, source, key); return }
+            stopPlayAll()
+            out.insertAlbum(refs, source: out.source)
+            starting = key
+        }
     }
 
     /// Play all on an artist: the newest release now, then each next one's lead track as its details land, at the press pace.
@@ -115,7 +164,7 @@ import UIKit
         if let lead, refs.first?.type == "a", let head = app.started([lead], .artist).first { refs = Picks.playFrom(refs, head, chosen: app.chosenLists.contains(.artist)) }
         startQueue(refs, source, key)
     }
-    private func more(_ gen: Int, _ ref: TrackRef) { if playGen == gen { player.append(AppModel.shared.started([ref], .artist)) } }
+    private func more(_ gen: Int, _ ref: TrackRef) { if playGen == gen { out.append(AppModel.shared.started([ref], .artist)) } }
 
     /// An album's tracks go next, behind earlier adds; with nothing queued they start. `origin`: the list the row is on.
     func addToQueue(type: String, id: Int64, bandId: Int64, title: String, origin: String = "", scene: Int64 = -1, sceneName: String = "") {
@@ -129,10 +178,11 @@ import UIKit
             case .fail(let f): why = f
             }
             if refs.isEmpty { say(line(why, "Couldn't add this to the queue")); return }
-            let queue = player.queue
+            while !link.settled { try? await Task.sleep(for: .milliseconds(50)) }
+            let queue = out.queue
             if queue.isEmpty { AppModel.shared.note = nil; play(refs, title, key); return }
-            if queue.dropFirst(player.index + 1).contains(where: { $0.queued && $0.releaseKey == key }) { say("Already in the queue"); return }
-            player.insert(refs, at: Tracks.queueAt(queue, player.index))
+            if queue.dropFirst(out.index + 1).contains(where: { $0.queued && $0.releaseKey == key }) { say("Already in the queue"); return }
+            out.add(refs)
             say("Added to the queue")
         }
     }
@@ -169,7 +219,7 @@ import UIKit
             if let first = list.first { startScene(h.id, h.name, list, first.key) } else { say(Scenes.nothing) }
         }
     }
-    func pressRadio(_ h: SceneHit) { if onAir.playing == h.id { player.toggle() } else { playScene(h) } }
+    func pressRadio(_ h: SceneHit) { if onAir.playing == h.id { toggle() } else { playScene(h) } }
 
     // ---- Hearts ----
 

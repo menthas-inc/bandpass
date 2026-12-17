@@ -53,6 +53,14 @@ Bandpass starts from offload's harness, not its stack: the spec cycle, the revie
 
 ## Server
 
+- ✅ **One device plays and the fan's others are its remote, over one held connection each (2026-12-17, spec 038, the person's call; not deployed).**
+  - **Shape.** `GET /remote/live` is a held `text/event-stream`; the device's state and a remote's presses go up as two POSTs. Node's own HTTP and the phones' own HTTP do it, with no library. The server keeps one record a fan in memory (`server/remote.mjs`): nothing is written to a disk, and a deploy forgets it.
+  - **Who plays.** A start by the person is a claim and the last one wins. The stream and the posts are two connections, so either may overtake the other; both carry the server's clock, and a device drops what was said before its own last claim or loss.
+  - **Cost.** A device is connected while its app is in front or while it plays, so a phone in a pocket holds nothing. Beats are ten seconds apart only while a remote watches.
+  - **Android's lock screen, car and headset.** The media session holds `SessionPlayer`, which turns a play by anyone but our own screen into Switch here while the phone is a remote. `onPlayerCommandRequest` cannot do it: it is told play and pause as one command.
+  - *Rejected:* a WebSocket (a dependency on the server); push messages (a third party, and late); Chromecast or AirPlay (they move the sound, not the app's queue, and not between these three).
+  - *Accepted:* one fan's token can keep the server busy with huge queues; only fans the operator added have one.
+
 - ✅ **Two routes need no token: the list of radios and one radio's albums (2026-12-16, spec 037, the person's call).** `GET /open/scenes/names` and `POST /open/scenes/radio` answer what the fan routes answer, which are unchanged and still behind a token. Both are the same for every asker and hold nothing of a fan. Metered in memory by address, 60 a minute an address and 600 a minute for everyone, so a flood of them cannot take the fans' routes; the address is never logged. The phones ask them with no Authorization header, for a guest or when not connected. A guest's plays are written nowhere on the phone or the server. *Rejected:* one token shared by every install (it is public the day it ships), and the lists as a file on a public bucket (a second copy to keep in step with the atlas).
 
 - ✅ **A quarter of For you is kept for bands the fan owns nothing from (2026-12-14, the person's call).** The night's lists were 98 to 100% from bands the fan already owns (minim 200 of 200 over 77 bands, the person 196 of 200), so New to me was empty. `recs2.share` keeps the ranker's top 150 as they were and fills the last 50 with the best-scored albums whose `own_band` is 0, all in score order; recall@100 cannot move. Wishlisted and followed bands still count as new here; the devices' New to me leaves them out.
