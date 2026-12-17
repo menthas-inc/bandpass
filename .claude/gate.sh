@@ -24,4 +24,5 @@ fi
 if touches '^ios/'; then
   step "the iPhone app's tests failed (QUAL-1)." "(cd ios/BandpassKit && swift test --quiet)"
   step "the iPhone app does not build (QUAL-1)." "(cd ios && xcodebuild -quiet -project Bandpass.xcodeproj -scheme Bandpass -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/dd build)"
+  step "the Mac app does not build (QUAL-1)." "(cd ios && xcodebuild -quiet -project Bandpass.xcodeproj -scheme BandpassMac -destination 'platform=macOS' -derivedDataPath .build/dd-native CODE_SIGNING_ALLOWED=NO build)"
 fi

@@ -102,6 +102,7 @@ final class FakeEngine: PlayerEngine {
     var seeks: [Double] = []
     var position = 0.0
     var duration: Double? = 180
+    var volume: Float = 1
     func sync(_ items: [EngineItem]) { self.items = items; syncs.append(items) }
     func play() { playRequested = true }
     func pause() { playRequested = false }
@@ -134,14 +135,15 @@ final class FakeEngine: PlayerEngine {
     let inflight = Box(0), peak = Box(0)
     let gates = Box<[Int64: Gate]>([:])
     let failures = Box<[Int64: Error]>([:])
-    let savedQueue = Box<QueueRow?>(nil)
+    let rows = Box<[Int: QueueRow]>([:])
+    let droppedRows = Log<Int>()
     let version = Box(0)
     /// 036: what the resolver served in place of a lead's pick, by the lead's track: the track and its title.
     let serve = Box<[Int64: (Picks.Served, String)]>([:])
     var player: Player!
 
     init(restoring: QueueRow? = nil) {
-        savedQueue.value = restoring
+        if let restoring { rows.value[restoring.id] = restoring }
         let clock = timers.clock
         let ports = PlayerPorts(
             resolve: { [asked, askedTracks, gates, failures, inflight, peak, version, serve] ref, fresh in
@@ -158,8 +160,9 @@ final class FakeEngine: PlayerEngine {
             listen: { [listens] in listens.add($0) },
             dropListens: { [drops] in drops.add($0) },
             syncNow: { [synced] in synced.value += 1 },
-            queue: { [savedQueue] in savedQueue.value },
-            putQueue: { [queues, savedQueue] in queues.add($0); savedQueue.value = $0 },
+            queue: { [rows] in rows.value[$0] },
+            putQueue: { [queues, rows] in queues.add($0); rows.value[$0.id] = $0 },
+            dropQueue: { [droppedRows, rows] in droppedRows.add($0); rows.value[$0] = nil },
             now: { clock.value },
             online: { [online] in online.value }, loggedIn: { [loggedIn] in loggedIn.value },
             beginBackgroundTask: { [backgroundBegun, backgroundEnded] in backgroundBegun.value += 1; return { backgroundEnded.value += 1 } },

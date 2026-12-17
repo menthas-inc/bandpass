@@ -4,6 +4,8 @@ import SwiftUI
 @MainActor enum Native {
     /// This device among the fan's others (038).
     static var kind: String { ProcessInfo.processInfo.isiOSAppOnMac ? "Mac" : UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone" }
+    /// The phone's first open reads the feed to find out whether a login is there; the Mac waits for the login page.
+    static let asksBeforeLogin = true
     static func announce(_ words: String) { UIAccessibility.post(notification: .announcement, argument: words) }
     static func open(_ url: URL) { UIApplication.shared.open(url, options: [:], completionHandler: nil) }
     static func share(_ text: String) { ShareSheet.show(text) }

@@ -242,3 +242,10 @@ Bandpass starts from offload's harness, not its stack: the spec cycle, the revie
 - ✅ **The sync says `phone`.** The server knows two kinds of device and an iPhone is the second of them; a third would split the play record for nothing.
 - ✅ **The car is Apple's templates over the same tree as Android Auto's.** Voice is Siri's `INPlayMediaIntent`, handled in the app. A real car needs Apple's CarPlay entitlement (`docs/specs/035-ios-app/carplay-request.md`); the simulator does not.
 - ✅ **A shared link goes through the app group, not the URL.** Any app can open `bandpass://`, so the address carries nothing: the share sheet leaves the link where only our two processes can read it, and the app takes it once.
+
+## Mac app
+
+- ✅ **A native Mac target beside the iPhone's, over the same package and the same model (2026-12-17, spec 039, the person's call).** `ios/Mac` has its own window, `ios/Shared` the model and the player's wiring, and each app has two small files of its own by the same names: `Native.swift` (what only it can do) and `Nav.swift` (where the person is). *The iPhone app running on the Mac was the way there and stays until this one replaces it.*
+- ✅ **Sandboxed with the hardened runtime, and two entitlements until files come: the sandbox and outgoing connections.** The Music folder and a picked folder are added by the download slice. 🔶 The server's token is sealed by a key in the login keychain: the data-protection keychain needs an access group, which on the Mac needs a provisioning profile, so it waits for one.
+- ✅ **One player, one saved queue a tab.** The `queue` table already had a row id; the iPhone's is 0 and a tab's is its own id, never used twice. The player swaps rows when a play is pressed in another tab, so failures, media keys, the listen log and the other devices see one player as before.
+- ✅ **Pages are looked at with `-demo` (debug builds).** Every call answers "no connection" inside the process, because each copy of the app paces itself alone and one more copy with the person's login reached Bandcamp's limit on 2026-12-17.

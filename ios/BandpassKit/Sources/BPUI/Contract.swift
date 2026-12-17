@@ -3,7 +3,7 @@ import BPTheme
 import SwiftUI
 
 /// Every page that can be pushed. The screens hand back closures; the app turns them into these.
-public enum Route: Hashable, Sendable {
+public enum Route: Hashable, Sendable, Codable {
     case album(type: String, id: Int64, band: Int64, track: Int64 = 0)
     case band(Int64), fan(Int64), playlist(String)
     case like(String), recent, history, fans, settings

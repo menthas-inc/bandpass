@@ -104,12 +104,12 @@ rule gets a sister that reads both files after a full run with planted addresses
 
 ## Permissions
 
-Entitlements, all with the sandbox and the hardened runtime on:
+Entitlements, all with the sandbox and the hardened runtime on. The window's slice has the first only; the files' come with slice 4:
 
 - `network.client`: Bandcamp and our server.
 - `assets.music.read-write`: the Music folder, the default place for files.
 - `files.user-selected.read-write` and `files.bookmarks.app-scope`: another folder, when the person picks one.
-- `keychain-access-groups` (its own): the server's token. `KeychainBox` uses the data-protection keychain on the Mac too.
+- `keychain-access-groups` (its own): the server's token. Waits for a provisioning profile, which the Mac asks for before it allows a group; until then `KeychainBox` uses the login keychain there (2026-12-17).
 
 Not asked for: incoming connections, the Downloads folder, Apple events, the microphone and camera. No extension permission changes.
 

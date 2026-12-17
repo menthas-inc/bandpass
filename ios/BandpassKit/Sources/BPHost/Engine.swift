@@ -3,6 +3,8 @@ import WebKit
 import BPModel
 #if canImport(UIKit)
 import UIKit
+#elseif canImport(AppKit)
+import AppKit
 #endif
 
 /// How one of the two web views is set up (ENG-17, ENG-21): the parked page makes JSON calls only, so it loads no images (2.3 MB of
@@ -50,6 +52,17 @@ public final class Engine: NSObject, Caller {
 
     /// Puts `hostView` at the back of `parent`.
     public func attach(to parent: UIView) { parent.insertSubview(hostView, at: 0) }
+    #elseif canImport(AppKit)
+    /// The same on the Mac: 1 by 1 point, clipped, nearly transparent, out of reach of the mouse and of accessibility.
+    public let hostView: NSView = {
+        let v = Inert(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
+        v.wantsLayer = true; v.clipsToBounds = true; v.alphaValue = 0.01; v.setAccessibilityElement(false)
+        return v
+    }()
+
+    /// Puts `hostView` at the back of `parent`.
+    public func attach(to parent: NSView) { parent.addSubview(hostView, positioned: .below, relativeTo: nil) }
+    private final class Inert: NSView { override func hitTest(_ p: NSPoint) -> NSView? { nil } }
     #endif
 
     public override convenience init() { self.init(loadHome: { $0.load(URLRequest(url: Engine.home)) }, prelude: nil, sleep: { ms in try? await Task.sleep(for: .milliseconds(ms)) }) }
@@ -134,9 +147,7 @@ public final class Engine: NSObject, Caller {
             w.stopLoading()
             w.configuration.userContentController.removeAllUserScripts()
             w.configuration.userContentController.removeScriptMessageHandler(forName: Bridge.name, contentWorld: Self.world)
-            #if canImport(UIKit)
             w.removeFromSuperview()
-            #endif
         }
         web = nil
         gate.reset()
@@ -176,9 +187,7 @@ public final class Engine: NSObject, Caller {
         #if DEBUG
         w.isInspectable = true
         #endif
-        #if canImport(UIKit)
         hostView.addSubview(w)
-        #endif
         web = w
         gate.reset()
         navigation = loadHome(w)

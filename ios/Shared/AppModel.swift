@@ -165,7 +165,9 @@ import SwiftUI
         Task {
             let p = await g.settings.prefsNow()
             // Opening the app refreshes a feed older than five minutes (AC-7).
-            if nowMs() - p.refreshedAt > 5 * 60_000 { await refresh(pressed: false) }
+            // The Mac asks nothing of Bandcamp before its first login (039 AC-46), and reads the feed right after it.
+            let known = LoginRules.shows(Session.shared.current, everRefreshed: p.refreshedAt > 0, listening: false) == .full
+            if nowMs() - p.refreshedAt > 5 * 60_000, known || Native.asksBeforeLogin { await refresh(pressed: false) }
             // Someone who never logged in has no feed to read in the background.
             Native.refreshInBackground(await g.settings.prefsNow().refreshedAt > 0 && p.background)
             g.startBackfill()

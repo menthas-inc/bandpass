@@ -29,6 +29,8 @@ protocol PlayerEngine: AnyObject {
     func seek(_ seconds: Double)
     var position: Double { get }
     var duration: Double? { get }
+    /// 0 to 1, the Mac's volume; the iPhone never sets it.
+    var volume: Float { get set }
 }
 
 /// Delayed work, with a clock the tests hold.

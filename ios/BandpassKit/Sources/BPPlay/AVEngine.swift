@@ -114,6 +114,7 @@ final class AVEngine: PlayerEngine {
     func play() { player.play() }
     func pause() { player.pause() }
     func seek(_ seconds: Double) { player.seek(to: CMTime(seconds: seconds, preferredTimescale: 1000)) }
+    var volume: Float { get { player.volume } set { player.volume = newValue } }
     var position: Double { let s = player.currentTime().seconds; return s.isFinite ? s : 0 }
     var duration: Double? { let s = player.currentItem?.duration.seconds; return s.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } }
 }

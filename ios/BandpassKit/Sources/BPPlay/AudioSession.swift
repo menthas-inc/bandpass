@@ -31,10 +31,16 @@ import AVFAudio
     }
 }
 #else
-/// The Mac has no audio session to take: a play only plays.
+import AppKit
+
+/// The Mac has no audio session to take: a play only plays. Going to sleep pauses, and waking plays nothing (039 AC-12).
 @MainActor public final class SystemAudioSession: AudioSessionPort {
-    public init() {}
+    private var notes: [NSObjectProtocol] = []
+    private let center: NotificationCenter
+    public init(center: NotificationCenter = NSWorkspace.shared.notificationCenter) { self.center = center }
     public func activate() {}
-    public func observe(_ player: Player) {}
+    public func observe(_ player: Player) {
+        notes.append(center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { _ in MainActor.assumeIsolated { player.routeLost() } })
+    }
 }
 #endif

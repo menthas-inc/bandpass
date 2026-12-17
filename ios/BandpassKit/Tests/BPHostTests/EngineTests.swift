@@ -50,6 +50,20 @@ window.fetch = async (path, init) => {
         e.closeIdle()
     }
 
+    #if canImport(AppKit)
+    /// The Mac's twin of the iPhone's host view: the web view lives in it while open, and is gone from it when closed.
+    @Test func theWebViewIsInTheHostViewWhileOpenAndGoneWhenClosed() async throws {
+        let e = engine()
+        #expect(e.hostView.subviews.isEmpty)
+        _ = await e.call(Request("/ok"))
+        let w = try #require(e.webView)
+        #expect(w.superview === e.hostView); #expect(e.hostView.frame.size == CGSize(width: 1, height: 1))
+        #expect(e.hostView.alphaValue < 0.1); #expect(!e.hostView.isAccessibilityElement())
+        e.closeIdle()
+        #expect(e.hostView.subviews.isEmpty)
+    }
+    #endif
+
     @Test func aCallTimesOutAsNetworkAndAReadyPageStaysOpen() async {
         let e = engine()
         _ = await e.call(Request("/ok")) // the page is ready now

@@ -1,13 +1,11 @@
-#if canImport(UIKit)
 import SwiftUI
 import WebKit
-import UIKit
 
 /// Bandcamp's own login page, shown once (feature spec item 2, AC-1; ENG-21 to ENG-23). Bandpass never reads the form; the session lands
 /// in the persistent website data store the parked page shares, and `controller` runs the check when a page that is not the login page
 /// finishes. Popups are refused; `openExternal` takes the pages that go to the browser (the app passes `UIApplication.shared.open`,
 /// which a package that an app extension links must not call itself). Downloads are blocked; the platform's own user agent.
-public struct LoginWebView: UIViewRepresentable {
+@MainActor public struct LoginWebView {
     let controller: LoginController
     let openExternal: @MainActor (URL) -> Void
 
@@ -17,7 +15,7 @@ public struct LoginWebView: UIViewRepresentable {
 
     public func makeCoordinator() -> Coordinator { Coordinator(controller, openExternal) }
 
-    public func makeUIView(context: Context) -> WKWebView {
+    private func make(_ context: Context) -> WKWebView {
         let w = WKWebView(frame: .zero, configuration: Engine.configuration(.login))
         w.navigationDelegate = context.coordinator
         w.uiDelegate = context.coordinator
@@ -30,8 +28,6 @@ public struct LoginWebView: UIViewRepresentable {
         w.load(URLRequest(url: URL(string: "https://bandcamp.com/login")!))
         return w
     }
-
-    public func updateUIView(_ w: WKWebView, context: Context) {}
 
     @MainActor public final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         let controller: LoginController
@@ -55,5 +51,17 @@ public struct LoginWebView: UIViewRepresentable {
         }
         public func webView(_ w: WKWebView, createWebViewWith c: WKWebViewConfiguration, for a: WKNavigationAction, windowFeatures f: WKWindowFeatures) -> WKWebView? { nil }
     }
+}
+
+// The platform's own representable around the one web view and the one Coordinator.
+#if canImport(UIKit)
+extension LoginWebView: UIViewRepresentable {
+    public func makeUIView(context: Context) -> WKWebView { make(context) }
+    public func updateUIView(_ w: WKWebView, context: Context) {}
+}
+#else
+extension LoginWebView: NSViewRepresentable {
+    public func makeNSView(context: Context) -> WKWebView { make(context) }
+    public func updateNSView(_ w: WKWebView, context: Context) {}
 }
 #endif

@@ -13,8 +13,10 @@ public struct PlayerPorts {
     public var listen: @Sendable (Listen) async -> Void
     public var dropListens: @Sendable (_ before: Int64) async -> Void
     public var syncNow: @Sendable () async -> Void
-    public var queue: @Sendable () async -> QueueRow?
+    /// The queue saved under a row: the iPhone's is row 0, the Mac keeps one a tab (039).
+    public var queue: @Sendable (Int) async -> QueueRow?
     public var putQueue: @Sendable (QueueRow) async -> Void
+    public var dropQueue: @Sendable (Int) async -> Void
     public var now: @Sendable () -> Int64
     /// Whether the phone has a connection (the words of a wait differ).
     public var online: @Sendable () -> Bool
@@ -25,11 +27,11 @@ public struct PlayerPorts {
     public var session: any AudioSessionPort
     public init(resolve: @escaping @Sendable (TrackRef, Bool) async throws -> String, served: @escaping @Sendable (TrackRef) async -> (Picks.Served, String)? = { _ in nil },
                 heard: @escaping @Sendable ([Heard]) async -> Void, listen: @escaping @Sendable (Listen) async -> Void, dropListens: @escaping @Sendable (Int64) async -> Void,
-                syncNow: @escaping @Sendable () async -> Void, queue: @escaping @Sendable () async -> QueueRow?, putQueue: @escaping @Sendable (QueueRow) async -> Void,
+                syncNow: @escaping @Sendable () async -> Void, queue: @escaping @Sendable (Int) async -> QueueRow?, putQueue: @escaping @Sendable (QueueRow) async -> Void, dropQueue: @escaping @Sendable (Int) async -> Void = { _ in },
                 now: @escaping @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) }, online: @escaping @Sendable () -> Bool = { true }, loggedIn: @escaping @Sendable () -> Bool = { true },
                 beginBackgroundTask: @escaping () -> (() -> Void) = { {} }, session: any AudioSessionPort) {
         self.resolve = resolve; self.served = served; self.heard = heard; self.listen = listen; self.dropListens = dropListens; self.syncNow = syncNow
-        self.queue = queue; self.putQueue = putQueue; self.now = now; self.online = online; self.loggedIn = loggedIn; self.beginBackgroundTask = beginBackgroundTask; self.session = session
+        self.queue = queue; self.putQueue = putQueue; self.dropQueue = dropQueue; self.now = now; self.online = online; self.loggedIn = loggedIn; self.beginBackgroundTask = beginBackgroundTask; self.session = session
     }
 }
 
@@ -66,6 +68,8 @@ public struct PlayerPorts {
     /// What the player says that the screens draw: a failed or skipped track, a wait.
     public private(set) var note: String?
     public let progress = Progress()
+    /// The row the queue is saved under: the iPhone's is always 0, the Mac's is its playing tab's (039).
+    public private(set) var row = 0
     private var entries: [Entry] = []
     public var queue: [TrackRef] { entries.map(\.ref) }
     public var current: TrackRef? { entries.indices.contains(index) ? entries[index].ref : nil }
@@ -99,6 +103,7 @@ public struct PlayerPorts {
     @ObservationIgnored private var halves = 0
     @ObservationIgnored private var observers: [() -> Void] = []
     @ObservationIgnored private var outbox: Task<Void, Never>?
+    @ObservationIgnored private var level: Float = 1
     /// 038: called when the person starts sound here (a press, the lock screen, the car, Siri); never by the system, a restore or a track ending.
     @ObservationIgnored public var onStart: (() -> Void)?
     /// A bare play from outside (the lock screen, the car, Siri) while this device is a remote: 038 AC-17 takes the music here instead. True when it did.
@@ -116,6 +121,12 @@ public struct PlayerPorts {
     private func attach() { engine.onEvent = { [weak self] e in self?.on(e) } }
 
     // MARK: Reading
+
+    /// 0 to 1, the Mac's; it outlives a track and a media services reset. The iPhone never sets it.
+    public var volume: Float {
+        get { access(keyPath: \.volume); return level }
+        set { withMutation(keyPath: \.volume) { level = min(max(newValue, 0), 1); engine.volume = level } }
+    }
 
     /// Seconds into the current track, read when asked.
     public func position() -> Double { held.isEmpty ? (pendingSeek ?? 0) : engine.position }
@@ -141,11 +152,41 @@ public struct PlayerPorts {
         outbox = Task { await before?.value; await work() }
     }
 
+    // MARK: The queue under a row (039)
+
+    /// The queue as it stands with its place, nil when empty.
+    public var saved: SavedQueue? {
+        entries.isEmpty ? nil : SavedQueue(source: source, items: queue, index: index, positionMs: Int64(position() * 1000))
+    }
+
+    /// Gives up the queue it has (saved with its place under the old row, the track's listen written as any leaving of a track is) and holds `q` paused at its place under the new
+    /// row: nothing is asked of Bandcamp, no audio session is taken and `onStart` is not called.
+    public func swap(to row: Int, _ q: SavedQueue?) {
+        logListen(ended: false)
+        save(positionMs: Int64(position() * 1000))
+        self.row = row
+        waiting = false; resumeAfterInterruption = false; waitToken?.cancel(); cancelInflight()
+        wantsToPlay = false; note = nil; skipped = 0
+        entries = q?.items.map(entry) ?? []
+        index = entries.isEmpty ? 0 : min(max(q?.index ?? 0, 0), entries.count - 1)
+        source = q?.source ?? ""
+        resetTrack()
+        pendingSeek = (q?.positionMs ?? 0) > 0 ? Double(q!.positionMs) / 1000 : nil
+        progress.seconds = pendingSeek ?? 0
+        settleState()
+    }
+
+    func readRow(_ r: Int) async -> SavedQueue? {
+        await ports.queue(r).flatMap { SavedQueue.decode($0.state) }.flatMap { $0.items.isEmpty ? nil : $0 }
+    }
+    /// Behind the writes already made, so a late save cannot bring the row back.
+    func dropRow(_ r: Int) { let drop = ports.dropQueue; write { await drop(r) } }
+
     // MARK: Presses
 
     /// The saved queue, back and paused at its place; nothing is asked of Bandcamp and the audio session is left alone until play.
     public func restore() async {
-        guard let row = await ports.queue(), entries.isEmpty, let q = SavedQueue.decode(row.state), !q.items.isEmpty else { return }
+        guard let saved = await ports.queue(row), entries.isEmpty, let q = SavedQueue.decode(saved.state), !q.items.isEmpty else { return }
         guard entries.isEmpty else { return }
         entries = q.items.map(entry)
         index = min(max(q.index, 0), entries.count - 1)
@@ -362,6 +403,7 @@ public struct PlayerPorts {
         let place = held.isEmpty ? pendingSeek : engine.position
         engine.onEvent = nil
         engine = makeEngine()
+        engine.volume = level
         attach()
         held = []; playing = false
         pendingSeek = place
@@ -645,6 +687,7 @@ public struct PlayerPorts {
     private func save(positionMs: Int64) {
         guard !entries.isEmpty else { return }
         let q = SavedQueue(source: source, items: queue, index: index, positionMs: positionMs), put = ports.putQueue
-        write { await put(QueueRow(id: 0, state: q.encode())) }
+        let row = row
+        write { await put(QueueRow(id: row, state: q.encode())) }
     }
 }

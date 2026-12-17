@@ -84,6 +84,10 @@ public actor Settings {
     public func radioStart() -> AsyncStream<RadioStart> { stream { RadioStart(rawValue: $0["radioStart"]?.string ?? "") ?? .default } }
     public func radioStart(_ r: RadioStart) { edit { $0["radioStart"] = .string(r.rawValue) } }
 
+    /// 039: the Mac's volume, 0 to 1; the iPhone never sets it.
+    public func volume() -> AsyncStream<Float> { stream { Float($0["volume"]?.double ?? 1) } }
+    public func volume(_ v: Float) { edit { $0["volume"] = .double(Double(v)) } }
+
     // MARK: 038: use with my other devices
 
     /// "Use with my other devices" (AC-24). shortcut: nothing is switched on for the person until spec 038's task D3, so the default is on in a debug build and off elsewhere; then it is on.

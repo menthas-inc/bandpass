@@ -116,7 +116,9 @@ public struct PlayDao: Sendable {
     public nonisolated(nonsending) func queueMisfit(_ row: QueuedMisfit) async { await db.insertIgnore([row]) }
     public nonisolated(nonsending) func misfits() async -> [QueuedMisfit] { await db.list(QueuedMisfit.self, "ORDER BY at") }
     public nonisolated(nonsending) func dropMisfits(_ rows: [QueuedMisfit]) async { await db.runAll("DELETE FROM misfit_queue WHERE scene = ? AND `key` = ? AND track = ? AND at = ?", rows.map { [$0.scene, $0.key, $0.track, $0.at] }) }
-    public nonisolated(nonsending) func queue() async -> QueueRow? { await db.list(QueueRow.self, "WHERE id = 0").first }
+    /// The queue saved under a row: the iPhone's is 0, the Mac's one a tab (039).
+    public nonisolated(nonsending) func queue(_ id: Int = 0) async -> QueueRow? { await db.list(QueueRow.self, "WHERE id = ?", [id]).first }
+    public nonisolated(nonsending) func dropQueue(_ id: Int) async { await db.run("DELETE FROM queue WHERE id = ?", [id]) }
     public nonisolated(nonsending) func putQueue(_ row: QueueRow) async { await db.upsert([row]) }
 }
 

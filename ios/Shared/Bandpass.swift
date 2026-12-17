@@ -38,7 +38,11 @@ import Foundation
         // A database that cannot be opened leaves the app nothing to show and nothing to lose by stopping: memory would look like an empty collection.
         db = try! Database(url: folder.appending(path: "bandpass.db"))
         let engine = engine, db = db
-        pacer = Pacer(caller: engine, store: SQLitePacingStore(db), reload: { await engine.reload() })
+        var caller: any Caller = engine, reload: @Sendable () async -> Void = { await engine.reload() }
+        #if DEBUG
+        if Self.demo { caller = Offline(); reload = {} }
+        #endif
+        pacer = Pacer(caller: caller, store: SQLitePacingStore(db), reload: reload)
         settings = BPData.Settings(file: folder.appending(path: "settings.json"), box: KeychainBox())
         fetchers = Fetchers(
             feedOlder: { await Feed.older($0, fanId: $1, olderThanSeconds: $2) },
@@ -59,7 +63,7 @@ import Foundation
         sceneNames = KeptAnswer(file: folder.appending(path: "scene-names.txt"))
         sceneMine = KeptAnswer(file: folder.appending(path: "scene-mine.txt"))
         // The address is the build's (Config/Local.xcconfig); with none the app sends nothing.
-        let host = Bundle.main.object(forInfoDictionaryKey: "SyncHost") as? String ?? ""
+        let host = Self.syncHost
         let sync = HeardSync(server: host.isEmpty ? nil : HttpServer(base: "https://\(host)"), store: settings.syncStore, heard: HeardTable(db), lists: playlists,
                              listens: ListenLog(db), negatives: negatives, recs: RecTable(db, picks: fanPicks), actions: ActionOutbox(db), misfits: MisfitOutbox(db))
         self.sync = sync
@@ -68,9 +72,22 @@ import Foundation
         picks = PickBook { ask, keys in await sync.picks(ask, keys) }
     }
 
+    static var syncHost: String {
+        #if DEBUG
+        if demo { return "" }
+        #endif
+        return Bundle.main.object(forInfoDictionaryKey: "SyncHost") as? String ?? ""
+    }
+
+    #if DEBUG
+    /// `-demo` (debug builds only): a session of a made-up fan, and every call to Bandcamp or the server answers "no connection" inside the process. The one place that says so.
+    nonisolated static let demo = ProcessInfo.processInfo.arguments.contains("-demo")
+    private struct Offline: Caller { func call(_ request: Request) async -> Reply { Reply(id: 0, status: 0) } }
+    #endif
+
     /// 038: the held connection to the other devices, nil with no server, no token or no id (a guest has no token).
     func remoteTransport() async -> HttpRemote? {
-        let host = Bundle.main.object(forInfoDictionaryKey: "SyncHost") as? String ?? ""
+        let host = Self.syncHost
         guard !host.isEmpty, let server = HttpServer(base: "https://\(host)"), await settings.syncStore.token() != nil else { return nil }
         return server.remote(token: { [store = settings.syncStore] in await store.token() }, device: await settings.deviceId(), name: Native.kind)
     }
@@ -133,7 +150,7 @@ extension Bandpass {
         return Player(ports: PlayerPorts(
             resolve: { try await resolver.url($0, fresh: $1) }, served: { await resolver.served($0) },
             heard: { await db.play.heard($0) }, listen: { await db.play.listen($0) }, dropListens: { await db.play.dropListens($0) },
-            syncNow: { await Bandpass.shared.syncNow() }, queue: { await db.play.queue() }, putQueue: { await db.play.putQueue($0) }, online: { Net.shared.online }, loggedIn: { if case .in = Session.shared.current { true } else { false } },
+            syncNow: { await Bandpass.shared.syncNow() }, queue: { await db.play.queue($0) }, putQueue: { await db.play.putQueue($0) }, dropQueue: { await db.play.dropQueue($0) }, online: { Net.shared.online }, loggedIn: { if case .in = Session.shared.current { true } else { false } },
             beginBackgroundTask: { Native.backgroundTask() }, session: session))
     }
 
