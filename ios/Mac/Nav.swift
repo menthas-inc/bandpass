@@ -53,8 +53,12 @@ import Observation
         Task {
             // First, so the login page follows at once: a login that only lapsed would leave the window and a band over it.
             await g.settings.refreshed(0)
+            #if DEBUG
             // The made-up session has no page to clear.
             if Bandpass.demo { Session.shared.lapsed() } else { await g.engine.logOut(session: .shared) }
+            #else
+            await g.engine.logOut(session: .shared)
+            #endif
             await g.db.forgetRead()
             await g.settings.following([]); await g.sceneMine.forget()
         }

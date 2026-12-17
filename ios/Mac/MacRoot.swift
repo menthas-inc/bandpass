@@ -45,11 +45,16 @@ private struct LoginPage: View {
     @MainActor private static func check() async -> Bool { let g = Bandpass.shared; return await LoginCheck.run(reload: { await g.engine.reload() }, call: g.press) }
     var body: some View {
         LoginFrame(onClose: onClose) {
+            #if DEBUG
             // The made-up session calls nothing of Bandcamp, its login page neither.
-            if Bandpass.demo { Color.clear } else { LoginWebView(controller: controller, openExternal: { browse($0.absoluteString) }) }
+            if Bandpass.demo { Color.clear } else { web }
+            #else
+            web
+            #endif
         }
-            .onChange(of: controller.done) { _, done in if done { onClose?(); app.loggedIn() } }
+        .onChange(of: controller.done) { _, done in if done { onClose?(); app.loggedIn() } }
     }
+    private var web: some View { LoginWebView(controller: controller, openExternal: { browse($0.absoluteString) }) }
 }
 
 private struct EngineHost: NSViewRepresentable {
