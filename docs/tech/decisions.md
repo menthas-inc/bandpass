@@ -53,7 +53,7 @@ Bandpass starts from offload's harness, not its stack: the spec cycle, the revie
 
 ## Server
 
-- ✅ **One device plays and the fan's others are its remote, over one held connection each (2026-12-17, spec 038, the person's call; not deployed).**
+- ✅ **One device plays and the fan's others are its remote, over one held connection each (2026-12-17, spec 038, the person's call; on the server since 2026-12-17, in no installed app yet).**
   - **Shape.** `GET /remote/live` is a held `text/event-stream`; the device's state and a remote's presses go up as two POSTs. Node's own HTTP and the phones' own HTTP do it, with no library. The server keeps one record a fan in memory (`server/remote.mjs`): nothing is written to a disk, and a deploy forgets it.
   - **Who plays.** A start by the person is a claim and the last one wins. The stream and the posts are two connections, so either may overtake the other; both carry the server's clock, and a device drops what was said before its own last claim or loss.
   - **Cost.** A device is connected while its app is in front or while it plays, so a phone in a pocket holds nothing. Beats are ten seconds apart only while a remote watches.

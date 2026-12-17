@@ -38,5 +38,7 @@ Each starts with the test named, seen red first (QUAL-3). Nothing is switched on
 
 - [x] **D1** Both apps against a local server, the emulator and the iPhone simulator: S1 to S4, S8 to S10 of `docs/usability/038-remote-control.md`. A press from the background on each, with the parked page closed. Done 2026-12-17; what was not seen is in that file under Runs and goes to D4.
 - [x] **D2** `docs/tech/decisions.md` (the held connection) and `design/decisions.md` (the strip, the taller mini player).
-- [ ] **D3** The server's deploy, then the Pixel and the Mac, each at the person's word. The Mac connected to the server in Settings first. Read right after: a held connection lives past five minutes and is back within seconds of its end.
+- [~] **D3** The server's deploy, then the Pixel and the Mac, each at the person's word. The Mac connected to the server in Settings first. Read right after: a held connection lives past five minutes and is back within seconds of its end.
+  *Server deployed 2026-12-17 1:14 AM EST from dda256c4 (`railway up --service server`). Read live: `/remote/live`, `/remote/state` and `/remote/press` answer 401 with no token, where `/remote/live` was 404 before; health and the
+  open radios 200. No installed app has it: at the person's word the Pixel and the Mac were left out. Not read, since it takes a fan's token: a held connection past five minutes through Railway. The switch's default is still off outside debug builds.*
 - [ ] **D4** The live pass with the person: S1 to S11. The Pixel's battery over an hour of playing alone, with the switch on and off.
