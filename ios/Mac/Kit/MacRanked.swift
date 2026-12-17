@@ -15,13 +15,18 @@ import SwiftUI
     var noun = ("release", "releases")
     /// What the list's first read waits for, so a slow order's reads come after it.
     var after: Task<Void, Never>?
+    /// One filter of the page's own over the ranked items, as the wishlist's Not in cart.
+    var extra: (chip: MacChipSpec, keeps: (MacItem) -> Bool)?
     let item: (Row) -> MacItem
 
     var keys: [String] { unique(rows.map { Taste.key($0.key, $0.type, $0.albumId) }) }
     var ready: Bool { l.ranked != nil }
     var taste: Bool { l.sel.order == .taste }
     /// Kept by the filters, in order, and by the field over the list.
-    var items: [MacItem] { let q = tab.look.query; return (l.ranked?.items ?? []).map(item).filter { ListText.keeps($0.title, $0.artist, q) } }
+    var items: [MacItem] { let q = tab.look.query; let own = extra.flatMap { $0.chip.on ? $0.keeps : nil }
+        return (l.ranked?.items ?? []).map(item).filter { ListText.keeps($0.title, $0.artist, q) && own?($0) != false }
+    }
+    var anyFilter: Bool { let s = l.sel; return s.albumsOnly || s.notOwned || s.unheardOnly || s.purchasable || s.hiddenOnly || extra?.chip.on == true || l.scenes.resolve(AppModel.shared, keys).ui?.any == true }
     private var on: SceneOn { l.scenes.resolve(AppModel.shared, keys).on }
     var ask: ListHold<Row>.Ask { l.ask(rows, on) }
 
@@ -32,29 +37,42 @@ import SwiftUI
             else if n.order == o { n.reversed.toggle() } else { n.order = o; n.reversed = false }
         }
     }
-    func clear() { edit { $0.albumsOnly = false; $0.notOwned = false; $0.unheardOnly = false; $0.purchasable = false; $0.hiddenOnly = false } }
+    func clear() {
+        edit { $0.albumsOnly = false; $0.notOwned = false; $0.unheardOnly = false; $0.purchasable = false; $0.hiddenOnly = false }
+        if let e = extra, e.chip.on { e.chip.toggle() }
+        l.scenes.resolve(AppModel.shared, keys).ui?.none(); tab.look.query = ""
+    }
+
+    var orders: [MacOrderItem] {
+        let sel = l.sel
+        let all: [(ListOrder, String)] = [(.position, position), (.supporters, "Supporters"), (.following, "Bought by fans you follow")] + (AppModel.shared.connected == nil ? [] : [(.taste, Order.taste.label)]) + [(.random, "Random")]
+        return all.map { o, name in .entry(name, chosen: sel.order == o, reversed: sel.reversed, shuffle: o == .random) { choose(o) } }
+    }
+    var chips: [MacChipSpec] {
+        let sel = l.sel, c = l.ranked?.counts ?? ListCounts(albums: 0, purchasable: 0, notOwned: 0, unheard: 0)
+        return (extra.map { [$0.chip] } ?? []) + filters.map { f in
+            switch f {
+            case .unheard: MacChipSpec(name: "Unheard", count: c.unheard, on: sel.unheardOnly) { edit { $0.unheardOnly.toggle() } }
+            case .albums: MacChipSpec(name: "Albums only", count: c.albums, on: sel.albumsOnly) { edit { $0.albumsOnly.toggle() } }
+            case .notOwned: MacChipSpec(name: "Not owned", count: c.notOwned, on: sel.notOwned) { edit { $0.notOwned.toggle() } }
+            case .purchasable: MacChipSpec(name: "Purchasable", count: c.purchasable, on: sel.purchasable) { edit { $0.purchasable.toggle() } }
+            }
+        }
+    }
 
     /// `reading`: the list itself is still being read, so the counts are of what is here (AC-15).
     func tools(shown: Int, reading: Bool) -> some View {
-        let sel = l.sel, c = l.ranked?.counts ?? ListCounts(albums: 0, purchasable: 0, notOwned: 0, unheard: 0), sc = l.scenes.resolve(AppModel.shared, keys), held = rows.count
-        let orders: [(ListOrder, String)] = [(.position, position), (.supporters, "Supporters"), (.following, "Bought by fans you follow")] + (AppModel.shared.connected == nil ? [] : [(.taste, Order.taste.label)]) + [(.random, "Random")]
-        return MacTools(order: sel.orderLabel(position), reversed: sel.reversed,
-                        orders: orders.map { o, name in .entry(name, chosen: sel.order == o, reversed: sel.reversed, shuffle: o == .random) { choose(o) } },
-                        chips: filters.map { f in
-                            switch f {
-                            case .unheard: MacChipSpec(name: "Unheard", count: c.unheard, on: sel.unheardOnly) { edit { $0.unheardOnly.toggle() } }
-                            case .albums: MacChipSpec(name: "Albums only", count: c.albums, on: sel.albumsOnly) { edit { $0.albumsOnly.toggle() } }
-                            case .notOwned: MacChipSpec(name: "Not owned", count: c.notOwned, on: sel.notOwned) { edit { $0.notOwned.toggle() } }
-                            case .purchasable: MacChipSpec(name: "Purchasable", count: c.purchasable, on: sel.purchasable) { edit { $0.purchasable.toggle() } }
-                            }
-                        },
-                        filtersOn: sc.ui?.any == true ? 1 : 0,
+        let sel = l.sel, held = rows.count
+        return MacTools(order: sel.orderLabel(position), reversed: sel.reversed, orders: orders, chips: chips,
+                        filtersOn: filtersOn,
                         count: (shown == held ? held.formatted() : "\(shown.formatted()) of \(held.formatted())") + " " + (held == 1 ? noun.0 : noun.1) + (reading ? ", read so far" : ""),
-                        query: Binding { tab.look.query } set: { tab.look.query = $0 }, table: Binding { tab.look.table } set: { tab.look.table = $0 }) {
-            MacTasteLine(note: l.taste.note, retry: { l.chooseTaste(keys) })
-            MacStartGroup(s: AppModel.shared.startUi(list, l.picks.note))
-            if let ui = sc.ui { MacScenes(scenes: ui) }
-        }
+                        query: Binding { tab.look.query } set: { tab.look.query = $0 }, table: Binding { tab.look.table } set: { tab.look.table = $0 }) { filterGroups }
+    }
+    var filtersOn: Int { l.scenes.resolve(AppModel.shared, keys).ui?.any == true ? 1 : 0 }
+    @ViewBuilder var filterGroups: some View {
+        MacTasteLine(note: l.taste.note, retry: { l.chooseTaste(keys) })
+        MacStartGroup(s: AppModel.shared.startUi(list, l.picks.note))
+        if let ui = l.scenes.resolve(AppModel.shared, keys).ui { MacScenes(scenes: ui) }
     }
 
     /// The lines a list says, then its items. `status`: what the list's own read ended with. `none`: the words where the list holds nothing at all.
@@ -65,8 +83,7 @@ import SwiftUI
         MacStatus(status: status, failed: failed, retry: retry)
         if rows.isEmpty { if status == .ready { MacEmpty(title: none, action: nil) {} } }
         else if let r = l.ranked {
-            if r.items.isEmpty { MacEmpty(title: "Nothing left under these filters", action: "Clear filters") { clear() } }
-            else if items.isEmpty { MacEmpty(title: "Nothing here matches", action: "Clear the field") { tab.look.query = "" } }
+            if items.isEmpty { MacEmpty(title: r.items.isEmpty || anyFilter ? "Nothing left under these filters" : "Nothing here matches", action: "Clear filters") { clear() } }
         }
         MacItems(items: items, table: tab.look.table, group: l.sel.order == .position ? group : nil, play: play)
     }

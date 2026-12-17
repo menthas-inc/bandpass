@@ -400,7 +400,9 @@ public enum Collections {
 /// A buyer shown on a story: fan id and photo id; names stay in the adapter.
 public struct Thumb: Sendable, Equatable, Hashable {
     public var fanId: Int64, imageId: Int64
-    public init(fanId: Int64, imageId: Int64) { self.fanId = fanId; self.imageId = imageId }
+    /// The fan's own name, where the answer says it: drawn, never kept.
+    public var name: String
+    public init(fanId: Int64, imageId: Int64, name: String = "") { self.fanId = fanId; self.imageId = imageId; self.name = name }
 }
 
 public struct CollectorsPage: Sendable, Equatable, Hashable {

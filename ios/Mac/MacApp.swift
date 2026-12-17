@@ -80,6 +80,8 @@ private struct ViewItems: View {
         Divider()
         Button("Playing") { nav.panel = nav.panel == .playing ? nil : .playing }
         Button("Queue") { nav.panel = nav.panel == .queue ? nil : .queue }
+        Button("Cart") { nav.panel = nav.panel == .cart ? nil : .cart }
+        Button("Downloads") { nav.panel = nav.panel == .downloads ? nil : .downloads }
         Divider()
     }
 }

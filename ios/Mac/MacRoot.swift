@@ -32,7 +32,7 @@ struct MacRoot: View {
         .tideTheme()
         .task { await TabKeeper.shared.start() }
         .onAppear { app.front = NSApp.isActive; app.opened() }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in app.front = true; app.linkChanged(); app.cameToFront() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in app.front = true; app.linkChanged(); app.cameToFront(); CartStore.shared.cameBack() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in app.front = false; app.linkChanged() }
     }
 }

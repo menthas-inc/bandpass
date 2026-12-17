@@ -101,7 +101,7 @@ import SwiftUI
             // An item by its name, wherever it is in the menu bar.
             func find(_ m: NSMenu?) -> (NSMenu, Int)? { for (i, x) in (m?.items ?? []).enumerated() { if x.title == rest { return (m!, i) }; if let f = find(x.submenu) { return f } }; return nil }
             if let (m, i) = find(NSApp.mainMenu) { m.delegate?.menuNeedsUpdate?(m); NSLog("drive: \(rest) is \(m.items[i].isEnabled ? "on" : "off"), playing \(Playing.shared.ref != nil)"); m.performActionForItem(at: i) } else { NSLog("drive: no menu item \(rest)") }
-        case "key": press(["space": " ", "left": "\u{F702}", "right": "\u{F703}", "tab": "\t"][p.last == "cmd" ? p[1] : rest] ?? p[1])
+        case "key": press(["space": " ", "left": "\u{F702}", "right": "\u{F703}", "up": "\u{F700}", "down": "\u{F701}", "tab": "\t"][p.last == "cmd" ? p[1] : rest] ?? p[1])
         case "type": for c in rest { press(String(c)) }
         case "wait": try? await Task.sleep(for: .seconds(Double(rest) ?? 1))
         case "shot":

@@ -97,6 +97,7 @@ import BPModel
         let sent = Sent()
         let call: Call = { r in sent.add(r); return reply(Fixtures.text(r.path.hasSuffix("/initial") ? "supporters-initial.json" : "supporters-thumbs.json")) }
         let first = ok(Collectors.parseInitial(Fixtures.text("supporters-initial.json")))
+        #expect(first.fans.allSatisfy { !$0.name.isEmpty })
         #expect(first.more && first.token != nil, "the fixture's first page says there is more")
         let one = ok(await Collectors.fetch(call, type: "a", id: 5, pages: 1))
         #expect(sent.requests.map(\.path) == ["/api/tralbumcollectors/2/initial"])

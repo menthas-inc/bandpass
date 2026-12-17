@@ -70,7 +70,7 @@ private struct Go: View {
 }
 
 /// Alone in reading the position, which moves twice a second.
-private struct Position: View {
+struct Position: View {
     private let p = Playing.shared
     var body: some View {
         let s = p.shown

@@ -100,7 +100,7 @@ extension AppModel {
     }
 }
 
-/// The menu of a cover or a row, by right-click and by •••: the same items (AC-17a). Buying and downloading come with their slices.
+/// The menu of a cover or a row, by right-click and by •••: the same items (AC-17a).
 struct MacItemMenu: View {
     let item: MacItem
     private let app = AppModel.shared
@@ -120,6 +120,7 @@ struct MacItemMenu: View {
         }
         if let like = app.likeThis, MacPage.has(.at(.like(""))) { Button("More like this") { like(item.seed) } }
         if !item.heard { Button("Mark as heard") { app.markHeard(item.key) } }
+        if !owned { Button("Buy…") { CartStore.shared.buying = item } }
         Divider()
         Button("Copy link") { app.share(item.shared) }
         Button("Open on Bandcamp") { app.openOnBandcamp(item) }

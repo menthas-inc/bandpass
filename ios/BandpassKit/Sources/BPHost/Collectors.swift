@@ -7,9 +7,9 @@ public enum Collectors {
     public static let defaultPages = 2
 
     private static func rows(_ list: [JSONValue], _ more: Bool) -> Got<CollectorsPage> {
-        let rows = list.compactMap { r in r["fan_id"]?.int64.map { (fan: $0, image: r["image_id"]?.int64, token: r["token"]?.string) } }
+        let rows = list.compactMap { r in r["fan_id"]?.int64.map { (fan: $0, image: r["image_id"]?.int64, name: r["name"]?.string, token: r["token"]?.string) } }
         if !list.isEmpty && rows.isEmpty { return .fail(.shape) }
-        return .ok(CollectorsPage(fans: rows.map { Thumb(fanId: $0.fan, imageId: $0.image.flatMap { $0 > 0 ? $0 : nil } ?? 0) }, more: more, token: rows.last { $0.token != nil }?.token))
+        return .ok(CollectorsPage(fans: rows.map { Thumb(fanId: $0.fan, imageId: $0.image.flatMap { $0 > 0 ? $0 : nil } ?? 0, name: String(($0.name ?? "").prefix(80))) }, more: more, token: rows.last { $0.token != nil }?.token))
     }
 
     public static func parseInitial(_ body: String) -> Got<CollectorsPage> {
@@ -18,6 +18,11 @@ public enum Collectors {
 
     public static func parsePage(_ body: String) -> Got<CollectorsPage> {
         decode(body) { v in v["results"]?.array.flatMap { l in v["more_available"]?.bool.map { (l, $0) } } }.then { rows($0.0, $0.1) }
+    }
+
+    /// The first page alone, with the names: an album's page shows it and keeps nothing of it (039 AC-42).
+    public static func first(_ call: Call, type: String, id: Int64) async -> Got<CollectorsPage> {
+        await call(Request("/api/tralbumcollectors/2/initial", method: "POST", json: .object(["tralbum_type": .string(type), "tralbum_id": .int(id), "reviews_count": 0, "thumbs_count": .int(pageSize)]))).body().then(parseInitial)
     }
 
     /// Up to two pages of 500, the desktop's page cap; the paging token stays in this function. `pages`: 1 for a thin Like this seed, one call (spec 020 AC-24).

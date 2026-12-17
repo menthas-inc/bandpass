@@ -16,6 +16,8 @@ import Observation
     var panel: Panel?
     /// The sheet of shortcuts (AC-44).
     var keys = false
+    /// What up and down do on the page in front; only the wishlist has it.
+    @ObservationIgnored var arrows: ((Int) -> Void)?
     /// Nothing but the background is drawn until the saved tabs are read (AC-8), so no page reads twice.
     var ready = false
     /// A new tab flashes once.
@@ -50,6 +52,7 @@ import Observation
         app.stopWalk()
         startOver(guest: true); queues.turn(to: front.id)
         names = [:]; panel = nil
+        CartStore.shared.clear()
         Task {
             // First, so the login page follows at once: a login that only lapsed would leave the window and a band over it.
             await g.settings.refreshed(0)

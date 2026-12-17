@@ -45,11 +45,36 @@ struct MacFlow: Layout {
 }
 
 /// A menu's button in the look of a chip.
-private struct MacMenuChip: View {
+struct MacMenuChip: View {
     let title: String, icon: TideIcon.Name, on: Bool
     var body: some View {
         HStack(spacing: 6) { TideIcon(icon, size: 16); Text(title).mac(.body).lineLimit(1) }
             .foregroundStyle(on ? Tide.ink : Tide.text).padding(.horizontal, 11).frame(height: 30).background(on ? Tide.text : Tide.surface1, in: Capsule()).contentShape(Capsule())
+    }
+}
+
+/// The Filters chip and the popover it opens.
+struct MacFilters<Content: View>: View {
+    let on: Int
+    @ViewBuilder let content: Content
+    @State private var open = false
+    var body: some View {
+        Button { open = true } label: { MacMenuChip(title: on > 0 ? "Filters \(on)" : "Filters", icon: .filters, on: on > 0) }
+            .buttonStyle(.plain).pointerStyle(.link).accessibilityLabel("Filters")
+            .popover(isPresented: $open, arrowEdge: .bottom) { ScrollView { VStack(alignment: .leading, spacing: 14) { content }.padding(16) }.frame(width: 340).frame(maxHeight: 560) }
+    }
+}
+
+struct MacOrderMenu: View {
+    let order: String, orders: [MacOrderItem]
+    var body: some View {
+        Menu {
+            ForEach(orders) { o in
+                Button { o.run() } label: { if o.chosen { Label(o.name, systemImage: o.reversed ? "arrow.up" : "arrow.down") } else { Text(o.name) } }
+                    .accessibilityValue(o.chosen ? (o.shuffle ? "Chosen, press to shuffle again" : "Chosen, press to reverse") : "")
+            }
+        } label: { MacMenuChip(title: order, icon: .sort, on: false) }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).accessibilityLabel("Order: \(order)")
     }
 }
 
@@ -64,25 +89,16 @@ struct MacTools<Filters: View>: View {
     @Binding var query: String
     @Binding var table: Bool
     @ViewBuilder let filters: Filters
-    @State private var popover = false
     @FocusState private var focus: Bool
 
     var body: some View {
         MacFlow(ends: true) {
-            Menu {
-                ForEach(orders) { o in
-                    Button { o.run() } label: { if o.chosen { Label(o.name, systemImage: o.reversed ? "arrow.up" : "arrow.down") } else { Text(o.name) } }
-                        .accessibilityValue(o.chosen ? (o.shuffle ? "Chosen, press to shuffle again" : "Chosen, press to reverse") : "")
-                }
-            } label: { MacMenuChip(title: order, icon: .sort, on: false) }
-                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).accessibilityLabel("Order: \(order)")
+            if !orders.isEmpty { MacOrderMenu(order: order, orders: orders) }
             if let range {
                 MacSegments(items: FeedRange.allCases.map { (value: $0, title: $0.label, icon: nil) }, selection: range, pick: pickRange).accessibilityElement(children: .contain).accessibilityLabel("Range")
             }
             ForEach(chips) { c in MacChip(c.name, count: c.count, on: c.on, action: c.toggle) }
-            Button { popover = true } label: { MacMenuChip(title: filtersOn > 0 ? "Filters \(filtersOn)" : "Filters", icon: .filters, on: filtersOn > 0) }
-                .buttonStyle(.plain).pointerStyle(.link).accessibilityLabel("Filters")
-                .popover(isPresented: $popover, arrowEdge: .bottom) { ScrollView { VStack(alignment: .leading, spacing: 14) { filters }.padding(16) }.frame(width: 340).frame(maxHeight: 560) }
+            MacFilters(on: filtersOn) { filters }
             HStack(spacing: 8) {
                 Text(count).mac(.body).foregroundStyle(Tide.textMuted).lineLimit(1).fixedSize()
                 MacField(prompt: "Filter this list", radius: 15, text: $query, focus: $focus).frame(width: 170)

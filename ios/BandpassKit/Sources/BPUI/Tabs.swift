@@ -18,6 +18,8 @@ public enum Page: Hashable, Sendable, Codable {
         public var table = false
         public var query = ""
         public var list: ListSelection?
+        /// The part of the page shown (a segment, the wishlist's grid), and the one thing on it in view (the wish being looked at).
+        public var part: String?, on: String?
         public init() {}
     }
 

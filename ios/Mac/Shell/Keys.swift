@@ -7,7 +7,7 @@ import WebKit
 struct KeysSheet: View {
     private static let all = [
         ("Open in a new tab", "⌘ click"), ("Open in a new tab and go to it", "⇧⌘ click"), ("New tab", "⌘T"), ("Close tab", "⌘W"), ("Tab 1 to 8, last tab", "⌘1 to ⌘9"), ("Back, forward", "⌘[  ⌘]"),
-        ("Play or pause", "Space"), ("Back, ahead 15 seconds", "←  →"), ("Jump through the track", "1 to 9"), ("Previous, next", "⌘←  ⌘→"), ("Previous, next record", "⌥⌘←  ⌥⌘→"), ("Volume", "⌘↓  ⌘↑"),
+        ("Play or pause", "Space"), ("Back, ahead 15 seconds", "←  →"), ("Jump through the track", "1 to 9"), ("Next, previous wish", "↓  ↑"), ("Previous, next", "⌘←  ⌘→"), ("Previous, next record", "⌥⌘←  ⌥⌘→"), ("Volume", "⌘↓  ⌘↑"),
         ("Wishlist what is playing", "H"), ("Add what is playing to a playlist", "P"),
     ]
     @Environment(\.dismiss) private var dismiss
@@ -82,7 +82,11 @@ struct KeysSheet: View {
     }
     /// True when the press is done with.
     private static func take(_ e: NSEvent) -> Bool {
-        guard let w = e.window, let key = PlayerKey(e) else { return false }
+        guard let w = e.window else { return false }
+        // Up and down go through the wishes while its page is the one in front (AC-19); anywhere else they scroll.
+        if let step = AppModel.shared.nav.arrows, e.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty, e.specialKey == .upArrow || e.specialKey == .downArrow,
+           w.firstResponder === w, w.sheetParent == nil, w.attachedSheet == nil { step(e.specialKey == .downArrow ? 1 : -1); return true }
+        guard let key = PlayerKey(e) else { return false }
         // A field, a sheet, Bandcamp's login page or a control the keyboard is on has the press for itself: straight to the window, past the menu that would swallow it.
         guard w.firstResponder === w, w.sheetParent == nil, w.attachedSheet == nil, AppModel.shared.nav.ready else { w.sendEvent(e); return true }
         if !(e.isARepeat && key.once) { key.press() }

@@ -13,8 +13,7 @@ struct AlbumPage: View {
     @Environment(\.windowWidth) private var window
     @State private var release: Release?
     @State private var status = Status.loading
-    /// The artist's other releases, from the band page already kept: no call.
-    @State private var more: [BandRelease] = []
+    @State private var buy = false
 
     /// The album refreshes on open: the cache draws at once, Bandcamp's answer replaces it.
     private func load() async {
@@ -38,27 +37,28 @@ struct AlbumPage: View {
 
     var body: some View {
         MacScroll(tab: tab, ready: release != nil) {
-            if let r = release { hero(r) }
+            if let r = release { hero(r); if buy { BuySection(item: item(r)) } }
         } tools: {
             EmptyView()
         } content: {
             if let r = release {
                 MacStatus(status: status, failed: "Couldn't refresh", retry: { Task { await load() } })
                 VStack(spacing: 0) { ForEach(r.tracks, id: \.id) { row(r, $0) } }.padding(.bottom, 56)
-                if !more.isEmpty {
-                    MacShelf(title: "More from \(r.artist)", count: nil, go: .at(.band(bandId)), ids: more.map(\.key)) { key in
-                        if let rel = more.first(where: { $0.key == key }) { MacCard(item: MacItem(BandItem(release: rel), app), play: { _ in p.playReleases([rel], "Playing \(rel.title)", origin: Origins.band) }) }
-                    }
+                VStack(alignment: .leading, spacing: 44) {
+                    BuyerShelf(type: r.type, id: r.id)
+                    ArtistShelf(bandId: bandId, name: r.artist, but: [r.key, "a\(r.albumId)"])
+                    LikeShelf(item: item(r))
                 }
             } else if status != .loading, status != .ready { MacEmpty(title: statusText(status, "This release can't be opened right now") ?? "", action: "Try again") { Task { await load() } } }
             else if release == nil { MacEmpty(title: "Opening…", action: nil) {} }
         }
         .names(.at(.album(type: type, id: id, band: band, track: track)), release?.title ?? "Album", art: release.flatMap { TrackRef.artUrl($0.artId, size: 16) }.flatMap(URL.init(string:)))
         .task { if release == nil || status != .ready { await load() } }
-        .task(id: release?.key) {
-            guard let r = release, let row = await app.g.db.following.band(bandId), let b = BandStore.decode(row) else { more = []; return }
-            more = b.releases.filter { $0.key != r.key && !($0.type == "t" && $0.id == r.id) }
-        }
+    }
+    private func item(_ r: Release) -> MacItem {
+        var i = MacItem(key: r.key, type: r.type, itemId: r.id, bandId: bandId, albumId: r.albumId, trackId: r.featuredTrackId, title: r.title, artist: r.artist, artId: r.artId)
+        i.price = r.purchasable ? r.price ?? 0 : 0; i.currency = r.currency ?? ""; i.origin = Origins.album
+        return i
     }
 
     private func hero(_ r: Release) -> some View {
@@ -75,17 +75,19 @@ struct AlbumPage: View {
                     if owned { Text("· Owned").foregroundStyle(Tide.accent) }
                 }
                 .mac(.body).foregroundStyle(Tide.textMuted)
-                Text(r.title).mac(.hero).lineLimit(3).padding(.top, 6).padding(.bottom, 10).accessibilityAddTraits(.isHeader)
+                Text(r.title).mac(.hero).lineLimit(3).fixedSize(horizontal: false, vertical: true).padding(.top, 6).padding(.bottom, 10).accessibilityAddTraits(.isHeader)
                 MacLink(r.artist, .title, color: Tide.accent, to: .at(.band(bandId)))
                 Text(facts).mac(.body).foregroundStyle(Tide.textMuted).padding(.top, 6)
-                HStack(spacing: 8) {
+                MacFlow(gap: 8) {
                     MacButton(sounding ? "Pause" : "Play", icon: sounding ? .pause : .play, main: true, big: true) { if p.carriesOn(r.key) { p.toggle() } else { p.playInQueue(refs(r), "Playing \(r.title)", "track\(r.tracks.first?.id ?? 0)") } }
+                    BuyButton(item: item(r), open: $buy)
                     if !owned {
                         let on = p.heart(r.key) == .on
                         MacButton("Wishlist", icon: on ? .heartFilled : .heart, on: on, big: true) { p.press(HeartItem(key: r.key, type: r.type, id: r.id, bandId: bandId)) }
                     }
                     MacButton("Playlist", icon: .playlistAdd, big: true) { let l = refs(r); if !l.isEmpty { app.adding = .init(what: r.title, refs: l) } }
                     if let like = app.likeThis, MacPage.has(.at(.like(""))) { MacButton("More like this", icon: .moreLike, big: true) { like(.release(type: r.type, id: r.id, albumId: r.albumId, title: r.title, artist: r.artist)) } }
+                    FollowButton(bandId: bandId, name: r.artist, big: true)
                 }
                 .padding(.top, 16)
             }

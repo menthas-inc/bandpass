@@ -68,7 +68,11 @@ private struct MacCost: View {
     var body: some View {
         if AppModel.shared.owned.contains(item.key) {
             HStack(spacing: 4) { TideIcon(.owned, size: 14); Text("Owned").mac(.tiny) }.foregroundStyle(Tide.textMuted)
-        } else if !item.cost.isEmpty { Text(item.cost).mac(.tiny).foregroundStyle(Tide.text).lineLimit(1) }
+        } else if !item.cost.isEmpty {
+            let held = CartStore.shared.holds(item)
+            Button { CartStore.shared.buying = item } label: { HStack(spacing: 4) { if held { TideIcon(.cart, size: 13) }; Text(item.cost).mac(.tiny).lineLimit(1) }.foregroundStyle(held ? Tide.accent : Tide.text) }
+                .buttonStyle(.plain).pressable().accessibilityLabel("Buy \(item.title), \(item.cost)\(held ? ", in the cart" : "")")
+        }
     }
 }
 

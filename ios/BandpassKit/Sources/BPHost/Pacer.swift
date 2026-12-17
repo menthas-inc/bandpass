@@ -41,10 +41,19 @@ public actor Pacer {
         await acquire()
         defer { release() }
         if Task.isCancelled { return .fail(.network) }
-        return await locked(request, pace)
+        let caller = caller
+        return await locked(pace, htmlIsGood: { request.asOwner && $0.status == 404 }) { await caller.call(request) }
     }
 
-    private func locked(_ request: Request, _ pace: Pace) async -> Got<Reply> {
+    /// A page opened rather than a call made (039, a release's own page): the same turn, the same counts and the same pauses.
+    public func page(pace: Pace, _ open: @Sendable () async -> Reply) async -> Got<Reply> {
+        await acquire()
+        defer { release() }
+        if Task.isCancelled { return .fail(.network) }
+        return await locked(pace, htmlIsGood: { _ in false }, open)
+    }
+
+    private func locked(_ pace: Pace, htmlIsGood: (Reply) -> Bool, _ call: @Sendable () async -> Reply) async -> Got<Reply> {
         var s = await store.load()
         let now = clock()
         if now < s.pausedUntil { return .fail(.paused(until: s.pausedUntil, why: s.limited ? .limit : .unanswered)) }
@@ -60,7 +69,7 @@ public actor Pacer {
         if lastStart > 0 && wait > 0 { await sleep(wait) }
         lastStart = clock()
         let started = lastStart
-        let reply = await caller.call(request)
+        let reply = await call()
         s.hourCount += 1; s.dayCount += 1
 
         if reply.status == 429 {
@@ -70,7 +79,7 @@ public actor Pacer {
         } else if reply.status >= 500 {
             await store.save(backOff(s, started))
             return .fail(.http(status: reply.status))
-        } else if reply.type.hasPrefix("text/html") && !(request.asOwner && reply.status == 404) { // the owner's stream refused is a 404 page: an answer, and the 128 plays
+        } else if reply.type.hasPrefix("text/html") && !htmlIsGood(reply) { // the owner's stream refused is a 404 page: an answer, and the 128 plays
             await store.save(backOff(s, started))
             // Reload the parked page once; a second challenge before any good answer just fails the call.
             if !challenged { challenged = true; await reload() }

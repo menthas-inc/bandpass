@@ -15,7 +15,7 @@ struct SidePanel: View {
         VStack(spacing: 0) {
             HStack(spacing: 2) {
                 ForEach([(Nav.Panel.playing, "Playing"), (.queue, "Queue"), (.cart, "Cart"), (.downloads, "Downloads")], id: \.0) { v, name in
-                    Button { nav.panel = v } label: { Text(name).mac(.body).foregroundStyle(which == v ? Tide.text : Tide.textMuted).padding(.horizontal, 9).frame(height: 30).contentShape(Rectangle()) }
+                    Button { nav.panel = v } label: { Text(name).mac(.body).foregroundStyle(which == v ? Tide.text : Tide.textMuted).padding(.horizontal, 7).lineLimit(1).fixedSize().frame(height: 30).contentShape(Rectangle()) }
                         .buttonStyle(Tab(on: which == v)).accessibilityAddTraits(which == v ? .isSelected : [])
                 }
                 Spacer(minLength: 0)
