@@ -1,4 +1,5 @@
 import AppKit
+import BPHost
 import BPPlay
 import BPUI
 import Observation
@@ -13,6 +14,8 @@ import Observation
     /// The side panel, kept while the app runs (AC-1); Cart and Downloads come with their slices.
     enum Panel: Hashable { case playing, queue }
     var panel: Panel?
+    /// The sheet of shortcuts (AC-44).
+    var keys = false
     /// Nothing but the background is drawn until the saved tabs are read (AC-8), so no page reads twice.
     var ready = false
     /// A new tab flashes once.
@@ -35,9 +38,26 @@ import Observation
     /// Logged in or out: one tab at Home, every old queue dropped (AC-52). A new tab first, so no old id comes back for a new queue.
     func startOver(guest: Bool) {
         startedOver = true
+        // A log out has just done it, and the model asks again when the login page comes.
+        if tabs.all.count == 1, front.history == [.home] { return }
         let old = tabs.all.map(\.id)
         tabs.open(.home, behind: false)
         for id in old { close(id) }
+    }
+    /// Out of Bandcamp: the music, the tabs and their queues go, then the login in every web view, then what was read with it (AC-50). Playlists, marks and settings stay.
+    func logOut() {
+        let app = AppModel.shared, g = app.g
+        app.stopWalk()
+        startOver(guest: true); queues.turn(to: front.id)
+        names = [:]; panel = nil
+        Task {
+            // First, so the login page follows at once: a login that only lapsed would leave the window and a band over it.
+            await g.settings.refreshed(0)
+            // The made-up session has no page to clear.
+            if Bandpass.demo { Session.shared.lapsed() } else { await g.engine.logOut(session: .shared) }
+            await g.db.forgetRead()
+            await g.settings.following([]); await g.sceneMine.forget()
+        }
     }
     func newTab() { open(.home, behind: false) }
     func showLike(_ id: String, from: String?) { show(.at(.like(id))) }

@@ -57,6 +57,8 @@ struct MacItem: Identifiable, Equatable {
     }
 }
 
+extension TrackRef { var heart: HeartItem { HeartItem(key: "t\(trackId)", type: "t", id: trackId, bandId: bandId) } }
+
 extension AppModel {
     /// A release's tracks for a press that needs them: its cached read, else one call at the press pace; Nil with the reason said.
     private func tracks(_ i: MacItem, _ words: String) async -> [TrackRef]? {

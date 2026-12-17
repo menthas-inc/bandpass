@@ -18,10 +18,18 @@ extension Database {
         }
     }
 
+    // A whole table is emptied with `WHERE 1`: SQLite tells nobody of a DELETE without one, and the pages that watch the table would go on showing it.
+
     /// Room's `clearAllTables`.
     public func clearAllTables() {
-        for t in texts("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'") { run("DELETE FROM `\(t)`") }
+        for t in texts("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'") { run("DELETE FROM `\(t)` WHERE 1") }
     }
+
+    /// The account's, read from Bandcamp: gone at the Mac's log out (039 AC-50).
+    static let read = ["feed_item", "feed_story", "feed_run", "release", "buyers", "mine", "fan", "collection", "collection_read", "following_band", "band", "rec"]
+    /// The person's own, what still waits for our server, and Bandcamp's pace, which a log out must not start afresh.
+    static let own = ["heard", "plays", "queue", "pacing", "playlist", "playlist_track", "listen", "negative", "action_queue", "like_link", "scene_play", "misfit_queue"]
+    public func forgetRead() { for t in Self.read { run("DELETE FROM `\(t)` WHERE 1") } }
 
     public nonisolated var feed: FeedDao { FeedDao(db: self) }
     public nonisolated var cache: CacheDao { CacheDao(db: self) }
@@ -129,7 +137,7 @@ public struct MineDao: Sendable {
     public nonisolated(nonsending) func count(_ owned: Bool) async -> Int { await db.count("SELECT COUNT(*) FROM mine WHERE owned = ?", [owned]) }
     public nonisolated(nonsending) func put(_ row: Mine) async { await db.upsert([row]) }
     public nonisolated(nonsending) func remove(_ key: String) async { await db.run("DELETE FROM mine WHERE `key` = ?", [key]) }
-    public nonisolated(nonsending) func clear() async { await db.run("DELETE FROM mine") }
+    public nonisolated(nonsending) func clear() async { await db.run("DELETE FROM mine WHERE 1") }
     public nonisolated(nonsending) func putAll(_ rows: [Mine]) async { await db.upsert(rows) }
     public nonisolated(nonsending) func replace(_ rows: [Mine]) async { await db.transaction { d in await d.mine.clear(); await d.mine.putAll(rows) } }
 }
@@ -172,7 +180,7 @@ public struct FollowingDao: Sendable {
     let db: Database
     public nonisolated(nonsending) func all() async -> [FollowedBandRow] { await db.list(FollowedBandRow.self, "ORDER BY position") }
     public nonisolated(nonsending) func flow() async -> AsyncStream<[FollowedBandRow]> { await db.observe(["following_band"]) { $0.list(FollowedBandRow.self, "ORDER BY position") } }
-    public nonisolated(nonsending) func clear() async { await db.run("DELETE FROM following_band") }
+    public nonisolated(nonsending) func clear() async { await db.run("DELETE FROM following_band WHERE 1") }
     public nonisolated(nonsending) func putAll(_ rows: [FollowedBandRow]) async { await db.upsert(rows) }
     public nonisolated(nonsending) func replace(_ rows: [FollowedBandRow]) async { await db.transaction { d in await d.following.clear(); await d.following.putAll(rows) } }
     public nonisolated(nonsending) func band(_ id: Int64) async -> BandRow? { await db.list(BandRow.self, "WHERE bandId = ?", [id]).first }
@@ -224,7 +232,7 @@ public struct RecDao: Sendable {
     let db: Database
     public nonisolated(nonsending) func all() async -> AsyncStream<[RecRow]> { await db.observe(["rec"]) { $0.list(RecRow.self, "ORDER BY rank") } }
     public nonisolated(nonsending) func list() async -> [RecRow] { await db.list(RecRow.self, "ORDER BY rank") }
-    public nonisolated(nonsending) func clear() async { await db.run("DELETE FROM rec") }
+    public nonisolated(nonsending) func clear() async { await db.run("DELETE FROM rec WHERE 1") }
     public nonisolated(nonsending) func putAll(_ rows: [RecRow]) async { await db.upsert(rows) }
     public nonisolated(nonsending) func replace(_ rows: [RecRow]) async { await db.transaction { d in await d.recs.clear(); await d.recs.putAll(rows) } }
 }
@@ -240,7 +248,7 @@ public struct NegativeDao: Sendable {
     public nonisolated(nonsending) func put(_ rows: [Negative]) async { await db.upsert(rows) }
     public nonisolated(nonsending) func restore(_ kind: String, _ id: String) async { await db.run("UPDATE negative SET mine = 0 WHERE kind = ? AND id = ?", [kind, id]) }
     public nonisolated(nonsending) func clear() async { await db.run("UPDATE negative SET mine = 0") }
-    public nonisolated(nonsending) func deleteAll() async { await db.run("DELETE FROM negative") }
+    public nonisolated(nonsending) func deleteAll() async { await db.run("DELETE FROM negative WHERE 1") }
     public nonisolated(nonsending) func drop(_ kind: String, _ id: String) async { await db.run("DELETE FROM negative WHERE kind = ? AND id = ?", [kind, id]) }
 }
 

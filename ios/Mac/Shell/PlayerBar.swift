@@ -36,7 +36,7 @@ private struct Now: View {
                     if !ref.artist.isEmpty { MacLink(ref.artist, color: Tide.textMuted, to: .at(.band(ref.bandId))) }
                 }
                 Spacer(minLength: 0)
-                ItemHeart(HeartItem(key: "t\(ref.trackId)", type: "t", id: ref.trackId, bandId: ref.bandId), name: ref.title, size: 20)
+                ItemHeart(ref.heart, name: ref.title, size: 20)
             }
         } else {
             Text("Nothing playing").mac(.body).foregroundStyle(Tide.textMuted)

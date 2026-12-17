@@ -17,7 +17,7 @@ struct MacApp: App {
 
 final class MacDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ note: Notification) {
-        Tide.registerFonts(); Typing.shared.start()
+        Tide.registerFonts(); PlayerKey.listen()
         #if DEBUG
         if Bandpass.demo { Session.shared.loggedIn(fanId: Int64(UserDefaults.standard.integer(forKey: "demoFan")).nonZero ?? 1) }
         if Drive.on { NSApp.setActivationPolicy(.accessory); Drive.start() } else { NSApp.setActivationPolicy(.regular); NSApp.activate() }
@@ -38,37 +38,73 @@ final class MacDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool { true }
 }
 
-/// The menu bar (AC-8b): File, View, Controls and Window beside the system's. Space and the arrows are left to a text field that has the focus.
+/// The menu bar (AC-8b): File, View, Controls, Window and Help beside the system's. An item with a key is never off here, see `PlayerKey`.
 struct MacCommands: Commands {
-    private let nav = AppModel.shared.nav, p = Playing.shared
-    private var typing: Bool { Typing.shared.on }
     var body: some Commands {
-        CommandGroup(replacing: .newItem) { Button("New tab") { nav.newTab() }.keyboardShortcut("t") }
-        CommandGroup(replacing: .saveItem) {
-            // The last tab at Home closes the window, as a browser's does.
-            Button("Close tab") { if nav.tabs.all.count == 1, nav.front.page == .home { NSApp.keyWindow?.performClose(nil) } else { nav.close(nav.front.id) } }.keyboardShortcut("w")
-        }
-        CommandGroup(before: .toolbar) {
-            Button("Back") { nav.back() }.keyboardShortcut("[").disabled(!nav.front.canGoBack)
-            Button("Forward") { nav.front.forward() }.keyboardShortcut("]").disabled(!nav.front.canGoForward)
-            Divider()
-            Button("Playing") { nav.panel = nav.panel == .playing ? nil : .playing }
-            Button("Queue") { nav.panel = nav.panel == .queue ? nil : .queue }
-            Divider()
-        }
-        CommandMenu("Controls") {
-            Button("Play or pause") { p.toggle() }.keyboardShortcut(.space, modifiers: []).disabled(typing || p.ref == nil)
-            Button("Next") { p.shown.next() }.keyboardShortcut(.rightArrow, modifiers: .command).disabled(typing || p.ref == nil)
-            Button("Previous") { p.shown.previous() }.keyboardShortcut(.leftArrow, modifiers: .command).disabled(typing || p.ref == nil)
-            Button("Next record") { p.shown.albumStep(1) }.keyboardShortcut(.rightArrow, modifiers: [.command, .option]).disabled(typing || p.ref == nil)
-            Button("Previous record") { p.shown.albumStep(-1) }.keyboardShortcut(.leftArrow, modifiers: [.command, .option]).disabled(typing || p.ref == nil)
-            Divider()
-            Button("Volume up") { MacVolume.step(0.1) }.keyboardShortcut(.upArrow, modifiers: .command).disabled(typing || p.remote)
-            Button("Volume down") { MacVolume.step(-0.1) }.keyboardShortcut(.downArrow, modifiers: .command).disabled(typing || p.remote)
-        }
+        CommandGroup(replacing: .newItem) { Button("New tab") { AppModel.shared.nav.newTab() }.keyboardShortcut("t") }
+        CommandGroup(replacing: .saveItem) { CloseItem() }
+        CommandGroup(after: .appSettings) { LogOutItem() }
+        CommandGroup(before: .toolbar) { ViewItems() }
+        CommandMenu("Controls") { ControlItems() }
+        CommandGroup(replacing: .help) { Button("Keyboard shortcuts") { AppModel.shared.nav.keys = true }.keyboardShortcut("/") }
         CommandGroup(after: .windowArrangement) {
-            ForEach(1...9, id: \.self) { n in Button(n == 9 ? "Last tab" : "Tab \(n)") { nav.tabs.select(number: n) }.keyboardShortcut(KeyEquivalent(Character("\(n)")), modifiers: .command) }
+            ForEach(1...9, id: \.self) { n in Button(n == 9 ? "Last tab" : "Tab \(n)") { AppModel.shared.nav.tabs.select(number: n) }.keyboardShortcut(KeyEquivalent(Character("\(n)")), modifiers: .command) }
         }
+    }
+}
+
+private struct CloseItem: View {
+    private let nav = AppModel.shared.nav
+    var body: some View {
+        // The last tab at Home closes the window, as a browser's does.
+        Button("Close tab") { if nav.tabs.all.count == 1, nav.front.page == .home { NSApp.keyWindow?.performClose(nil) } else { nav.close(nav.front.id) } }.keyboardShortcut("w")
+    }
+}
+
+private struct LogOutItem: View {
+    private let app = AppModel.shared
+    var body: some View {
+        Button("Log out of Bandcamp…") {
+            let a = NSAlert(); a.messageText = "Log out of Bandcamp?"; a.informativeText = "Your tabs and their queues close. Playlists and settings stay."
+            a.addButton(withTitle: "Log out"); a.addButton(withTitle: "Cancel")
+            if a.runModal() == .alertFirstButtonReturn { app.nav.logOut() }
+        }.disabled(app.shows == .guest)
+    }
+}
+
+private struct ViewItems: View {
+    private let nav = AppModel.shared.nav
+    var body: some View {
+        Button("Back") { nav.back() }.keyboardShortcut("[")
+        Button("Forward") { nav.front.forward() }.keyboardShortcut("]")
+        Divider()
+        Button("Playing") { nav.panel = nav.panel == .playing ? nil : .playing }
+        Button("Queue") { nav.panel = nav.panel == .queue ? nil : .queue }
+        Divider()
+    }
+}
+
+/// `PlayerKey` takes these keys before the menu sees them; here they are to read and to press.
+private struct ControlItems: View {
+    var body: some View {
+        item("Play or pause", .toggle, .space)
+        item("Next", .next, .rightArrow, .command)
+        item("Previous", .previous, .leftArrow, .command)
+        item("Next record", .nextRecord, .rightArrow, [.command, .option])
+        item("Previous record", .previousRecord, .leftArrow, [.command, .option])
+        Divider()
+        item("Back 15 seconds", .back, .leftArrow)
+        item("Ahead 15 seconds", .ahead, .rightArrow)
+        Menu("Jump to") { ForEach(1...9, id: \.self) { n in item("\(n)0 %", .jump(n), KeyEquivalent(Character("\(n)"))) } }
+        Divider()
+        item("Wishlist what is playing", .heart, "h")
+        item("Add what is playing to a playlist", .playlist, "p")
+        Divider()
+        item("Volume up", .louder, .upArrow, .command)
+        item("Volume down", .quieter, .downArrow, .command)
+    }
+    private func item(_ name: String, _ key: PlayerKey, _ k: KeyEquivalent, _ m: EventModifiers = []) -> some View {
+        Button(name) { key.press() }.keyboardShortcut(k, modifiers: m).disabled(!key.on)
     }
 }
 

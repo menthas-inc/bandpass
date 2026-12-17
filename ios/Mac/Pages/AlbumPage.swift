@@ -65,7 +65,7 @@ struct AlbumPage: View {
         let art: CGFloat = window < Mac.narrow ? 150 : 196, owned = app.owned.contains(r.key), playing = p.ref?.releaseKey == r.key, sounding = playing && p.sounding
         let facts = [r.label.isEmpty || r.label == r.artist ? nil : r.label,
                      r.releaseDate > 0 ? Date(timeIntervalSince1970: Double(r.releaseDate)).formatted(.dateTime.month(.abbreviated).day().year()) : nil,
-                     (r.tracks.count == 1 ? "1 track" : "\(r.tracks.count) tracks"), "\(max(1, Int((r.tracks.reduce(0) { $0 + $1.duration } / 60).rounded()))) min"].compactMap { $0 }.joined(separator: " · ")
+                     Lists.tracks(r.tracks.count), "\(max(1, Int((r.tracks.reduce(0) { $0 + $1.duration } / 60).rounded()))) min"].compactMap { $0 }.joined(separator: " · ")
         return HStack(alignment: .bottom, spacing: 28) {
             Art(TrackRef.artUrl(r.artId, size: 16).flatMap(URL.init(string:)), radius: 18, size: art)
             VStack(alignment: .leading, spacing: 0) {
@@ -113,7 +113,7 @@ private struct TrackRow: View {
             Group { if sounding { Wave(playing: true) } else { Text("\(max(tr.num, 1))").mac(.number).foregroundStyle(Tide.textMuted) } }.frame(maxWidth: .infinity)
             Button { play(r, tr) } label: {
                 HStack(spacing: 10) {
-                    Text(tr.title).mac(.body).foregroundStyle(playing ? Tide.accent : tr.streamable ? Tide.text : Tide.textDisabled).lineLimit(1)
+                    Text(tr.title).mac(.body).foregroundStyle(playing ? Tide.accent : tr.streamable ? Tide.text : Tide.textMuted).lineLimit(1)
                     if !tr.streamable { Text(r.preorder ? "Preorder" : "Unavailable").mac(.tiny).foregroundStyle(Tide.textMuted) }
                     if wished { HStack(spacing: 5) { TideIcon(.heartFilled, size: 13); Text("Wishlisted").mac(.tiny) }.foregroundStyle(Tide.accent) }
                     if starting { Text("…").foregroundStyle(Tide.accent).accessibilityLabel("Starting") }

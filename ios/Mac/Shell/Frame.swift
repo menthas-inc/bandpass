@@ -4,7 +4,6 @@ import BPPlay
 import BPTheme
 import BPUI
 import SwiftUI
-import WebKit
 
 /// The prototype's flat side colour (#101216) and the player's (#15171c) are not Tide tokens; these are the nearest two.
 enum Flat { static let side = Tide.sheetBottom, player = Tide.sheetFlat }
@@ -48,7 +47,8 @@ struct MacShell: View {
         }
         .background(Tide.mapBase)
         .tideNote($app.note, inset: Mac.player + 12)
-        .sheet(item: $app.adding) { AddSheet(adding: $0).frame(width: 420, height: 520) }
+        .sheet(item: $app.adding) { AddList(adding: $0) }
+        .sheet(isPresented: Binding { nav.keys } set: { nav.keys = $0 }) { KeysSheet() }
         .ignoresSafeArea()
     }
 
@@ -75,22 +75,4 @@ struct DragArea: NSViewRepresentable {
     final class V: NSView { override var mouseDownCanMoveWindow: Bool { true } }
     func makeNSView(context: Context) -> NSView { V() }
     func updateNSView(_ v: NSView, context: Context) {}
-}
-
-/// Whether something that takes typing has the focus, in the window or in a sheet over it: Space and the arrows are then its own, and the Controls menu leaves them (AC-8b).
-/// Bandcamp's login page counts whole, its fields cannot be asked.
-@MainActor @Observable final class Typing {
-    static let shared = Typing()
-    private(set) var on = false
-    @ObservationIgnored private var watching: NSKeyValueObservation?
-    func start() {
-        NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { Typing.shared.watch(NSApp.keyWindow) }
-        }
-    }
-    private func watch(_ w: NSWindow?) {
-        watching = w?.observe(\.firstResponder, options: [.initial, .new]) { w, _ in
-            MainActor.assumeIsolated { Typing.shared.on = w.firstResponder is NSText || w.firstResponder is WKWebView }
-        }
-    }
 }

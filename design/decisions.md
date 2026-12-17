@@ -13,6 +13,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-12-17 · Bandpass for Mac: its own playlist sheet, and one for the keys
+**Surface:** The native Mac app (spec 039, not installed)
+**Was:** Add to playlist was the phone's sheet, which macOS drew with a grey bar and a Close nobody could read.
+**Is:** A Mac sheet: title, Done, a name with Create, the playlists in rows. Help has Keyboard shortcuts, one list. An unplayable track's name is the muted colour, not the off one, which read at 3.3 to 1.
+**Why:** AC-44: the shortcuts "in the menu bar and in one sheet", and everything read at 4.5 to 1.
+**Design system impact:** none.
+
 ### 2026-12-17 · Bandpass for Mac: the window, and three places it leaves the prototype
 **Surface:** The native Mac app's window, feed, album and artist (spec 039, not installed)
 **Was:** A prototype in the browser.

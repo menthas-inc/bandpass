@@ -4,7 +4,7 @@ import BPTheme
 import SwiftUI
 
 /// What the list screens share. A namespace, so the two halves of BPUI never meet over a name.
-enum Lists {
+public enum Lists {
     static let pad = Tide.Size.screenPad
     /// The designs draw a row's art at 68, a step under Android's 76 (the phone is narrower).
     static let art: CGFloat = 68, artRadius: CGFloat = 17
@@ -13,14 +13,14 @@ enum Lists {
     static let nameMax = 100
 
     /// A playlist's name as the sync keeps it: control and invisible characters out, trimmed, at most 100 (PLS-02).
-    static func cleanName(_ s: String) -> String? {
+    public static func cleanName(_ s: String) -> String? {
         var out = String.UnicodeScalarView()
         for u in s.unicodeScalars { switch u.properties.generalCategory { case .control, .format, .surrogate, .privateUse, .unassigned: break; default: out.append(u) } }
         let t = String(String(out).trimmingCharacters(in: .whitespacesAndNewlines).prefix(nameMax))
         return t.isEmpty ? nil : t
     }
 
-    static func tracks(_ n: Int) -> String { n == 1 ? "1 track" : "\(n.formatted()) tracks" }
+    public static func tracks(_ n: Int) -> String { n == 1 ? "1 track" : "\(n.formatted()) tracks" }
 
     /// A release's year, in UTC, as the band page says it (BAND-11).
     static func year(_ seconds: Int64) -> String? {

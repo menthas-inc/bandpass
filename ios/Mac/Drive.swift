@@ -30,6 +30,8 @@ import SwiftUI
             w.setFrame(frame, display: true)
             if let at = value("open") { try? await Task.sleep(for: .seconds(1)); AppModel.shared.nav.front.go(page(at)) }
             for step in (value("drive") ?? "wait 3;shot window").split(separator: ";") { await run(step.trimmingCharacters(in: .whitespaces), w, folder) }
+            // A sheet left open holds a quit back.
+            if let s = w.attachedSheet { w.endSheet(s) }
             NSApp.terminate(nil)
         }
     }
@@ -53,8 +55,9 @@ import SwiftUI
             NSApp.postEvent(e, atStart: false)
         }
         func press(_ s: String) {
+            if step.hasPrefix("key") { NSLog("drive: key window \(NSApp.keyWindow === w), first \(w.firstResponder.map { "\(type(of: $0))" } ?? "none")") }
             for t in [NSEvent.EventType.keyDown, .keyUp] {
-                if let e = NSEvent.keyEvent(with: t, location: .zero, modifierFlags: keys, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, characters: s, charactersIgnoringModifiers: s, isARepeat: false, keyCode: s == " " ? 49 : 0) { NSApp.postEvent(e, atStart: false) }
+                if let e = NSEvent.keyEvent(with: t, location: .zero, modifierFlags: keys, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, characters: s, charactersIgnoringModifiers: s, isARepeat: false, keyCode: ["\u{F702}": 123, "\u{F703}": 124, "\t": 48][s] ?? (s == " " ? 49 : 0)) { NSApp.postEvent(e, atStart: false) }
             }
         }
         switch p.first {
@@ -62,17 +65,22 @@ import SwiftUI
         case "middle":
             if let c = CGEvent(mouseEventSource: nil, mouseType: .otherMouseUp, mouseCursorPosition: .zero, mouseButton: .center), let e = NSEvent(cgEvent: c) { NSLog("drive: middle \(e.buttonNumber) is not sent, its window cannot be set") }
         case "move": mouse(.mouseMoved)
+        case "logout": AppModel.shared.nav.logOut()
         case "hit": NSLog("drive: \(rest) is in \(w.contentView?.superview?.hitTest(at).map { "\(type(of: $0)) \($0.frame) moves \($0.mouseDownCanMoveWindow)" } ?? "nothing")")
         case "scroll":
             // Straight to the view under the point: a scroll event made here cannot name its window.
             var v = w.contentView?.hitTest(at)
             while let x = v, !(x is NSScrollView) { v = x.superview }
             if let s = v as? NSScrollView, let dy = p.last.flatMap(Double.init) { let c = s.contentView; c.scroll(to: NSPoint(x: c.bounds.minX, y: c.bounds.minY + dy)); s.reflectScrolledClipView(c) } else { NSLog("drive: nothing scrolls at \(rest)") }
-        case "key": press(p.count > 1 ? (p[1] == "space" ? " " : p[1]) : "")
+        case "menu":
+            // An item by its name, wherever it is in the menu bar.
+            func find(_ m: NSMenu?) -> (NSMenu, Int)? { for (i, x) in (m?.items ?? []).enumerated() { if x.title == rest { return (m!, i) }; if let f = find(x.submenu) { return f } }; return nil }
+            if let (m, i) = find(NSApp.mainMenu) { m.delegate?.menuNeedsUpdate?(m); NSLog("drive: \(rest) is \(m.items[i].isEnabled ? "on" : "off"), playing \(Playing.shared.ref != nil)"); m.performActionForItem(at: i) } else { NSLog("drive: no menu item \(rest)") }
+        case "key": press(["space": " ", "left": "\u{F702}", "right": "\u{F703}", "tab": "\t"][p.last == "cmd" ? p[1] : rest] ?? p[1])
         case "type": for c in rest { press(String(c)) }
         case "wait": try? await Task.sleep(for: .seconds(Double(rest) ?? 1))
         case "shot":
-            guard let v = w.contentView, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
+            guard let v = (w.attachedSheet ?? w).contentView, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
             v.cacheDisplay(in: v.bounds, to: rep)
             do { try rep.representation(using: .png, properties: [:])?.write(to: URL(filePath: folder).appending(path: "\(rest).png")) } catch { NSLog("shot: \(error)") }
         default: NSLog("drive: what is \(step)")
