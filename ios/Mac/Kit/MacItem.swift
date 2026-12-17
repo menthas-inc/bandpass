@@ -50,6 +50,18 @@ struct MacItem: Identifiable, Equatable {
         line = [r.type == "a" ? "Album" : "Track", Self.year(r.releasedAt)].compactMap { $0 }.joined(separator: " · "); date = r.releasedAt
         heard = Ranking.heard(r.key, b.albumId, app.heard)
     }
+    /// A row of the collection, the wishlist or a fan's list.
+    @MainActor init(_ r: CollectionRow, _ app: AppModel, origin o: String) {
+        self.init(key: r.key, type: r.type, itemId: r.itemId, bandId: r.bandId, albumId: r.albumId, trackId: r.featuredTrackId, title: r.title, artist: r.artist, artId: r.artId)
+        line = r.kind.isEmpty ? (r.type == "a" ? "Album" : "Track") : r.kind; price = r.purchasable ? r.price : 0; currency = r.currency; date = r.added; origin = o
+        heard = Ranking.heard(r.key, r.albumId, app.heard); playable = r.featuredTrackId > 0 && !r.preorder
+    }
+
+    /// An album the server recommends: For you, a Like this list, a radio. `reason` is its own line where the list has none of its own.
+    @MainActor init(_ r: RecRow, _ app: AppModel, origin o: String) {
+        self.init(key: r.key, type: r.type, itemId: r.itemId, bandId: r.bandId, albumId: r.albumId, trackId: r.trackId, title: r.title, artist: r.artist, artId: r.artId)
+        line = r.reason; origin = o; heard = Ranking.heard(r.key, r.albumId, app.heard); playable = r.drawable
+    }
     private static func year(_ s: Int64) -> String? {
         guard s > 0 else { return nil }
         var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "UTC")!
@@ -61,7 +73,7 @@ extension TrackRef { var heart: HeartItem { HeartItem(key: "t\(trackId)", type: 
 
 extension AppModel {
     /// A release's tracks for a press that needs them: its cached read, else one call at the press pace; Nil with the reason said.
-    private func tracks(_ i: MacItem, _ words: String) async -> [TrackRef]? {
+    func tracks(_ i: MacItem, _ words: String) async -> [TrackRef]? {
         switch await Tracks.read(g.releases, i.type, i.itemId, i.bandId) {
         case .ok(let rel): return Tracks.refsOf(rel, bandId: i.bandId).map { var t = $0; t.queued = true; t.guest = guest; return t }
         case .fail(let f): say(failed(f, words)); return nil

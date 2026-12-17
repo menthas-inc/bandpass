@@ -9,6 +9,7 @@ import SwiftUI
 struct FeedPage: View {
     let tab: TabState
     private let app = AppModel.shared, p = Playing.shared
+    @Environment(Picked.self) private var picked: Picked?
     @State private var taste = TasteUi()
     @State private var picks = PicksUi()
     @State private var scenes = ScenesUi()
@@ -48,7 +49,7 @@ struct FeedPage: View {
             else if rows.isEmpty, !q.isEmpty { MacEmpty(title: "Nothing here matches", action: "Clear the field") { tab.look.query = "" } }
             ForEach(Array(blocks.enumerated()), id: \.offset) { _, b in
                 switch b {
-                case .items(let r): MacItems(items: r.map { var i = MacItem($0, app); i.origin = origin; return i }, table: tab.look.table, byDay: sel.order == .newest, play: play)
+                case .items(let r): MacItems(items: r.map { var i = MacItem($0, app); i.origin = origin; return i }, table: tab.look.table, group: sel.order == .newest ? .day : nil, play: play, lists: false)
                 case .gap(let run):
                     // While the feed is read the row says so and takes no press.
                     if status == .loading { Text("Loading older stories…").mac(.body).foregroundStyle(Tide.textMuted).frame(minHeight: 44) }
@@ -57,6 +58,7 @@ struct FeedPage: View {
             }
         }
         .names(.feed, "Feed")
+        .onChange(of: rows.map(\.item.key), initial: true) { picked?.list = rows.map { MacItem($0, app) } }
         // Ranking 1,500 stories on every press made frames late: off the main thread, the last list showing meanwhile.
         .task(id: ask) {
             let facts = Facts(nowSeconds: nowMs() / 1000, owned: ask.owned, heard: ask.heard, followedFans: ask.fans, buyers: ask.buyers, releaseDates: ask.dates, playing: ask.playing, taste: ask.taste, scenes: ask.on)

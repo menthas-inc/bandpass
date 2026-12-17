@@ -24,6 +24,8 @@ Each starts with the test named, seen red first (QUAL-3). A slice ends with the 
 
 ## 3 · Wishlist and buying
 
+*2026-12-17, the person: "finish it end 2 end, no need to ask". The wait for their use between slices is lifted; the usability passes stay open until they run.*
+
 - [ ] **3.0** *Mac* P4, with leave: one add from the app's login, a look at the cart in the person's browser, one remove. If the cart is not there, stop and ask before 3.6.
 - [ ] **3.1** *Kit* P9 with leave, then `Pacer.page`, `expects`, `PageHost` (AC-51). First test: an html answer without the marker is a challenge; a page and a fetch never overlap.
 - [ ] **3.2** *Kit* `ReleasePage.offers` and `CartWire.read` from fixtures (AC-23, 25). First test: the fixture's email, state and zip are in no value read.

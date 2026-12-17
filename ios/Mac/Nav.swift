@@ -11,8 +11,8 @@ import Observation
     var names: [Page: PageName] = [:]
     struct PageName: Equatable { var title: String, art: URL? }
 
-    /// The side panel, kept while the app runs (AC-1); Cart and Downloads come with their slices.
-    enum Panel: Hashable { case playing, queue }
+    /// The side panel, kept while the app runs (AC-1).
+    enum Panel: Hashable { case playing, queue, cart, downloads }
     var panel: Panel?
     /// The sheet of shortcuts (AC-44).
     var keys = false

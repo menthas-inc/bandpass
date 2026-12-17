@@ -56,4 +56,12 @@ import BPModel
         #expect(FeedModel.story(item("fp", "9", 1), [], names: names) == "1 buyer")
         #expect(FeedModel.story(item("fp", "", 0), [], names: names) == "")
     }
+
+    @Test func aCollectionIsInRunsOfAMonthInTheOrderGiven() {
+        var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "America/New_York")!
+        let us = Locale(identifier: "en_US"), d = at(c, 2026, 12, 1, 0, 10), n = at(c, 2026, 11, 30, 23, 50), y = at(c, 2025, 11, 3, 9, 0)
+        let g = Days.months([d, n, n - 86_400, y], at: { $0 }, calendar: c, locale: us)
+        #expect(g.map(\.label) == ["December 2026", "November 2026", "November 2025"])
+        #expect(g.map(\.items.count) == [1, 2, 1])
+    }
 }

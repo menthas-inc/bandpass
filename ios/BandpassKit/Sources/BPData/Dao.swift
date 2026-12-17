@@ -183,6 +183,12 @@ public struct FollowingDao: Sendable {
     public nonisolated(nonsending) func clear() async { await db.run("DELETE FROM following_band WHERE 1") }
     public nonisolated(nonsending) func putAll(_ rows: [FollowedBandRow]) async { await db.upsert(rows) }
     public nonisolated(nonsending) func replace(_ rows: [FollowedBandRow]) async { await db.transaction { d in await d.following.clear(); await d.following.putAll(rows) } }
+    /// A follow made here: first in the list, as Bandcamp lists the newest first; an unfollow takes the row out.
+    public nonisolated(nonsending) func follow(_ id: Int64, name: String, imageId: Int64, at seconds: Int64) async {
+        let first = await all().first?.position ?? 0
+        await putAll([FollowedBandRow(bandId: id, name: name, imageId: imageId, followedAt: seconds, position: first - 1)])
+    }
+    public nonisolated(nonsending) func unfollow(_ id: Int64) async { await db.run("DELETE FROM following_band WHERE bandId = ?", [id]) }
     public nonisolated(nonsending) func band(_ id: Int64) async -> BandRow? { await db.list(BandRow.self, "WHERE bandId = ?", [id]).first }
     public nonisolated(nonsending) func bandsFlow() async -> AsyncStream<[BandRow]> { await db.observe(["band"]) { $0.list(BandRow.self) } }
     public nonisolated(nonsending) func putBand(_ row: BandRow) async { await db.upsert([row]) }

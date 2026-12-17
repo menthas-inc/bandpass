@@ -58,28 +58,35 @@ struct MacHead<Sub: View, Trailing: View>: View {
     }
 }
 
-/// A list of items: a grid (by day where asked) or a table, over the same items (AC-14).
+/// A list of items: a grid (by day or by month where asked) or a table, over the same items (AC-14). What can be picked is what it draws.
 struct MacItems: View {
-    let items: [MacItem], table: Bool, byDay: Bool, play: (MacItem) -> Void
+    enum By { case day, month }
+    let items: [MacItem], table: Bool, group: By?, play: (MacItem) -> Void
+    /// False where the page draws several of these: it says itself what can be picked.
+    var lists = true
     @Environment(\.pageWidth) private var width
+    @Environment(Picked.self) private var picked: Picked?
     var body: some View {
-        if table {
-            let compact = width < 1000
-            VStack(spacing: 0) {
-                MacTableHead(compact: compact)
-                LazyVStack(spacing: 0) { ForEach(Array(items.enumerated()), id: \.element.key) { i, it in MacRow(item: it, index: i, compact: compact, play: play).id(it.key) } }
-            }
-        } else if byDay {
-            let now = nowMs() / 1000
-            LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(Days.groups(items, at: \.date, now: now).enumerated()), id: \.offset) { i, g in
-                    Text(g.label).mac(.section).padding(.top, i == 0 ? 18 : 56).padding(.bottom, 20).accessibilityAddTraits(.isHeader)
-                    MacGrid { ForEach(g.items) { MacCard(item: $0, play: play).id($0.key) } }
+        VStack(alignment: .leading, spacing: 0) {
+            if table {
+                let compact = width < 1000
+                VStack(spacing: 0) {
+                    MacTableHead(compact: compact)
+                    LazyVStack(spacing: 0) { ForEach(Array(items.enumerated()), id: \.element.key) { i, it in MacRow(item: it, index: i, compact: compact, play: play).id(it.key) } }
                 }
+            } else if let group {
+                let now = nowMs() / 1000
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array((group == .day ? Days.groups(items, at: \.date, now: now) : Days.months(items, at: \.date)).enumerated()), id: \.offset) { i, g in
+                        Text(g.label).mac(.section).padding(.top, i == 0 ? 18 : 56).padding(.bottom, 20).accessibilityAddTraits(.isHeader)
+                        MacGrid { ForEach(g.items) { MacCard(item: $0, play: play).id($0.key) } }
+                    }
+                }
+            } else {
+                MacGrid { ForEach(items) { MacCard(item: $0, play: play).id($0.key) } }.padding(.top, 18)
             }
-        } else {
-            MacGrid { ForEach(items) { MacCard(item: $0, play: play).id($0.key) } }.padding(.top, 18)
         }
+        .onChange(of: items.map(\.key), initial: true) { if lists { picked?.list = items } }
     }
 }
 

@@ -30,7 +30,7 @@ import SwiftUI
             let w = Stage(contentRect: frame, styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
             w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden; w.contentView = NSHostingView(rootView: MacRoot()); w.orderBack(nil)
             w.setFrame(frame, display: true)
-            if let at = value("open") { try? await Task.sleep(for: .seconds(1)); AppModel.shared.nav.front.go(page(at)) }
+            if let at = value("open") { try? await Task.sleep(for: .seconds(1)); AppModel.shared.nav.front.go(page(at)); if at.hasPrefix("search:") { AppModel.shared.nav.front.look.query = String(at.dropFirst(7)) } }
             for step in (value("drive") ?? "wait 3;shot window").split(separator: ";") { await run(step.trimmingCharacters(in: .whitespaces), w, folder) }
             // A sheet left open holds a quit back.
             if let s = w.attachedSheet { w.endSheet(s) }
@@ -39,10 +39,33 @@ import SwiftUI
     }
 
     /// `feed | album:TYPE:ID:BAND | band:ID`.
+    /// `feed`, `album:a:<id>:<band>`, `band:<id>`, `fan:<id>`, `playlist:<id>`, `scene:<id>`, `kind:<n>`, `group:<name>`, `history` and the rest by name.
     private static func page(_ at: String) -> Page {
-        let p = at.split(separator: ":").map(String.init)
-        if p.first == "album", p.count == 4, let id = Int64(p[2]), let band = Int64(p[3]) { return .at(.album(type: p[1], id: id, band: band)) }
-        if p.first == "band", p.count == 2, let id = Int64(p[1]) { return .at(.band(id)) }
+        let p = at.split(separator: ":").map(String.init), n = p.count > 1 ? Int64(p[1]) : nil
+        switch p.first {
+        case "album": if p.count == 4, let id = Int64(p[2]), let band = Int64(p[3]) { return .at(.album(type: p[1], id: id, band: band)) }
+        case "band": if let n { return .at(.band(n)) }
+        case "fan": if let n { return .at(.fan(n)) }
+        case "playlist": if p.count == 2 { return .at(.playlist(p[1])) }
+        case "scene": if let n { return .at(.scene(n)) }
+        case "kind": if let n { return .at(.kind(Int(n), sub: nil)) }
+        case "group": if p.count == 2 { return .at(.group(p[1])) }
+        case "like": if p.count == 2 { return .at(.like(p[1])) }
+        case "home": return .home
+        case "foryou": return .forYou
+        case "radio": return .radio
+        case "yours": return .at(.yours)
+        case "collection": return .collection
+        case "wishlist": return .wishlist
+        case "playlists": return .playlists
+        case "following": return .following
+        case "fans": return .fans
+        case "search": return .search
+        case "history": return .at(.history)
+        case "recent": return .at(.recent)
+        case "settings": return .at(.settings)
+        default: break
+        }
         return .feed
     }
 

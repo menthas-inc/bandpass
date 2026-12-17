@@ -33,6 +33,17 @@ public enum Days {
         }
         return out
     }
+
+    /// The items in runs of the same month, "December 2025", in the order given.
+    public static func months<T>(_ items: [T], at: (T) -> Int64, calendar: Calendar = .current, locale: Locale = .current) -> [(label: String, items: [T])] {
+        let f = DateFormatter(); f.calendar = calendar; f.timeZone = calendar.timeZone; f.locale = locale; f.setLocalizedDateFormatFromTemplate("MMMMyyyy")
+        var out: [(label: String, items: [T])] = [], month: DateComponents?
+        for i in items {
+            let d = Date(timeIntervalSince1970: Double(at(i))), m = calendar.dateComponents([.year, .month], from: d)
+            if m == month { out[out.count - 1].items.append(i) } else { out.append((f.string(from: d), [i])); month = m }
+        }
+        return out
+    }
 }
 
 extension FeedModel {

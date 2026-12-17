@@ -19,7 +19,7 @@ struct MacCover: View {
 }
 
 /// A round button over a cover or in a row's end: hidden until the mouse or the keyboard is on its card.
-private struct MacFab: View {
+struct MacFab: View {
     let icon: TideIcon.Name, label: String, size: CGFloat, main: Bool, shown: Bool, action: () -> Void
     @State private var over = false
     var body: some View {
@@ -108,7 +108,7 @@ struct MacCard: View {
             // The buttons lie over the cover's, not in it: a button inside a button's label gets no click of its own.
             Button { app.nav.show(item.page) } label: { MacCover(url: item.art, radius: 10).contentShape(Rectangle()) }
                 .buttonStyle(.plain).pointerStyle(.link).accessibilityLabel(item.title).accessibilityAddTraits(.isLink)
-                .overlay(alignment: .topLeading) { if item.heard { MacHeard(title: item.title).padding(8).allowsHitTesting(false) } }
+                .overlay(alignment: .topLeading) { HStack(spacing: 2) { PickBox(item: item, shown: over); if item.heard { MacHeard(title: item.title).allowsHitTesting(false) } }.padding(4) }
                 .overlay(alignment: .bottomTrailing) { MacPlay(item: item, now: now, shown: shown, play: play).padding(8) }
                 .overlay(alignment: .topTrailing) {
                     HStack(spacing: 6) {
@@ -209,11 +209,15 @@ struct MacTableHead: View {
 /// One row of the table: number or wave, cover, title and artist as links, the line, then what a mouse over it brings.
 struct MacRow: View {
     let item: MacItem, index: Int, compact: Bool, play: (MacItem) -> Void
+    @Environment(Picked.self) private var picked: Picked?
     @State private var over = false
     var body: some View {
         let now = NowState(item: item), shown = over || now.playing, app = AppModel.shared
         MacColumns.table(compact: compact).callAsFunction {
-            Group { if now.sounding { Wave(playing: true) } else { Text("\(index + 1)").mac(.number).foregroundStyle(Tide.textMuted) } }.frame(maxWidth: .infinity)
+            ZStack {
+                if picked?.any != true, !over { if now.sounding { Wave(playing: true) } else { Text("\(index + 1)").mac(.number).foregroundStyle(Tide.textMuted) } }
+                PickBox(item: item, shown: over)
+            }.frame(maxWidth: .infinity)
             Button { app.nav.show(item.page) } label: { Art(item.art, radius: 8, size: 44) }.buttonStyle(.plain).pointerStyle(.link).accessibilityHidden(true)
             MacLink(item.title, .body, color: now.playing ? Tide.accent : Tide.text, to: item.page).frame(maxWidth: .infinity, alignment: .leading)
             MacLink(item.artist, .body, color: Tide.textMuted, to: item.bandPage).frame(maxWidth: .infinity, alignment: .leading)

@@ -4,7 +4,7 @@ import BPTheme
 import BPUI
 import SwiftUI
 
-/// The side panel: Playing and Queue (AC-1). Under 1180 it lies over the page with a shadow. All of it reads what the player shows, so a 038 remote shows the player's queue.
+/// The side panel: Playing, Queue, Cart and Downloads (AC-1). Under 1180 it lies over the page with a shadow. All of it reads what the player shows, so a 038 remote shows the player's queue.
 struct SidePanel: View {
     let which: Nav.Panel, over: Bool
     private let app = AppModel.shared
@@ -14,8 +14,8 @@ struct SidePanel: View {
         let nav = app.nav
         VStack(spacing: 0) {
             HStack(spacing: 2) {
-                ForEach([(Nav.Panel.playing, "Playing"), (.queue, "Queue")], id: \.0) { v, name in
-                    Button { nav.panel = v } label: { Text(name).mac(.body).foregroundStyle(which == v ? Tide.text : Tide.textMuted).padding(.horizontal, 11).frame(height: 30).contentShape(Rectangle()) }
+                ForEach([(Nav.Panel.playing, "Playing"), (.queue, "Queue"), (.cart, "Cart"), (.downloads, "Downloads")], id: \.0) { v, name in
+                    Button { nav.panel = v } label: { Text(name).mac(.body).foregroundStyle(which == v ? Tide.text : Tide.textMuted).padding(.horizontal, 9).frame(height: 30).contentShape(Rectangle()) }
                         .buttonStyle(Tab(on: which == v)).accessibilityAddTraits(which == v ? .isSelected : [])
                 }
                 Spacer(minLength: 0)
@@ -26,6 +26,8 @@ struct SidePanel: View {
             switch which {
             case .playing: NowPlaying()
             case .queue: QueuePane()
+            case .cart: CartPane()
+            case .downloads: DownloadsPane()
             }
         }
         .frame(width: Mac.panel(w)).frame(maxHeight: .infinity).background(Flat.side)
@@ -43,7 +45,7 @@ struct SidePanel: View {
     }
 }
 
-private struct Empty: View {
+struct PanelEmpty: View {
     let words: String
     var body: some View { Text(words).mac(.title).foregroundStyle(Tide.text).frame(maxWidth: .infinity).padding(.vertical, 34).padding(.horizontal, 18) }
 }
@@ -83,7 +85,7 @@ private struct NowPlaying: View {
                 .padding(12)
                 .task(id: ref.trackId) { for await h in await lists.holding([ref.trackId]) { holding = h } }
             } else {
-                Empty(words: "Nothing playing")
+                PanelEmpty(words: "Nothing playing")
                 Parked().padding(12)
             }
         }
@@ -99,7 +101,7 @@ private struct QueuePane: View {
         let editable = p.strip?.quiet != true
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                if queue.isEmpty { Empty(words: "Nothing playing") } else {
+                if queue.isEmpty { PanelEmpty(words: "Nothing playing") } else {
                     HStack(spacing: 8) {
                         // The tab that plays; none does while this Mac is a remote.
                         let tab = nav.queues.active.flatMap { id in nav.tabs.all.first { $0.id == id } }
