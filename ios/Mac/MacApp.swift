@@ -11,15 +11,18 @@ struct MacApp: App {
         Window("Bandpass", id: "main") { MacRoot().frame(minWidth: Mac.minWidth, minHeight: Mac.minHeight) }
             .windowStyle(.hiddenTitleBar)
             .defaultSize(width: 1440, height: 900)
+            .commands { MacCommands() }
     }
 }
 
 final class MacDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ note: Notification) {
-        Tide.registerFonts(); NSApp.setActivationPolicy(.regular); NSApp.activate()
+        Tide.registerFonts(); Typing.shared.start()
         #if DEBUG
         if Bandpass.demo { Session.shared.loggedIn(fanId: Int64(UserDefaults.standard.integer(forKey: "demoFan")).nonZero ?? 1) }
-        if let folder = UserDefaults.standard.string(forKey: "shot") { Self.shoot(into: folder) }
+        if Drive.on { NSApp.setActivationPolicy(.accessory); Drive.start() } else { NSApp.setActivationPolicy(.regular); NSApp.activate() }
+        #else
+        NSApp.setActivationPolicy(.regular); NSApp.activate()
         #endif
         let nav = AppModel.shared.nav, playing = Playing.shared
         // A press plays in the tab it was made in, whichever is in front when the sound starts (AC-4).
@@ -28,30 +31,45 @@ final class MacDelegate: NSObject, NSApplicationDelegate {
         AppModel.shared.start()
     }
 
+    /// The tabs as they are, at ⌘Q (AC-8).
+    func applicationWillTerminate(_ note: Notification) { MainActor.assumeIsolated { TabKeeper.shared.save() } }
     func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { false }
     /// AC-8a: a click on the Dock icon with no window open brings it back.
     func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool { true }
+}
 
-    #if DEBUG
-    /// `-shot <folder>`: three seconds on, a picture of the window goes to window.png there and the app quits.
-    private static func shoot(into folder: String) {
-        Task {
-            try? await Task.sleep(for: .seconds(3))
-            // With the display asleep SwiftUI opens no window: the same root is drawn in one that is never shown.
-            var v = NSApp.windows.first(where: { $0.contentView != nil && $0.frame.width > 100 })?.contentView
-            if v == nil {
-                let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1440, height: 900), styleMask: [.borderless], backing: .buffered, defer: false)
-                w.contentView = NSHostingView(rootView: MacRoot()); v = w.contentView; w.contentView?.layoutSubtreeIfNeeded()
-                try? await Task.sleep(for: .seconds(1))
-            }
-            if let v, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) {
-                v.cacheDisplay(in: v.bounds, to: rep)
-                do { try rep.representation(using: .png, properties: [:])?.write(to: URL(filePath: folder).appending(path: "window.png")) } catch { NSLog("shot: \(error)") }
-            }
-            NSApp.terminate(nil)
+/// The menu bar (AC-8b): File, View, Controls and Window beside the system's. Space and the arrows are left to a text field that has the focus.
+struct MacCommands: Commands {
+    private let nav = AppModel.shared.nav, p = Playing.shared
+    private var typing: Bool { Typing.shared.on }
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) { Button("New tab") { nav.newTab() }.keyboardShortcut("t") }
+        CommandGroup(replacing: .saveItem) {
+            // The last tab at Home closes the window, as a browser's does.
+            Button("Close tab") { if nav.tabs.all.count == 1, nav.front.page == .home { NSApp.keyWindow?.performClose(nil) } else { nav.close(nav.front.id) } }.keyboardShortcut("w")
+        }
+        CommandGroup(before: .toolbar) {
+            Button("Back") { nav.back() }.keyboardShortcut("[").disabled(!nav.front.canGoBack)
+            Button("Forward") { nav.front.forward() }.keyboardShortcut("]").disabled(!nav.front.canGoForward)
+            Divider()
+            Button("Playing") { nav.panel = nav.panel == .playing ? nil : .playing }
+            Button("Queue") { nav.panel = nav.panel == .queue ? nil : .queue }
+            Divider()
+        }
+        CommandMenu("Controls") {
+            Button("Play or pause") { p.toggle() }.keyboardShortcut(.space, modifiers: []).disabled(typing || p.ref == nil)
+            Button("Next") { p.shown.next() }.keyboardShortcut(.rightArrow, modifiers: .command).disabled(typing || p.ref == nil)
+            Button("Previous") { p.shown.previous() }.keyboardShortcut(.leftArrow, modifiers: .command).disabled(typing || p.ref == nil)
+            Button("Next record") { p.shown.albumStep(1) }.keyboardShortcut(.rightArrow, modifiers: [.command, .option]).disabled(typing || p.ref == nil)
+            Button("Previous record") { p.shown.albumStep(-1) }.keyboardShortcut(.leftArrow, modifiers: [.command, .option]).disabled(typing || p.ref == nil)
+            Divider()
+            Button("Volume up") { MacVolume.step(0.1) }.keyboardShortcut(.upArrow, modifiers: .command).disabled(typing || p.remote)
+            Button("Volume down") { MacVolume.step(-0.1) }.keyboardShortcut(.downArrow, modifiers: .command).disabled(typing || p.remote)
+        }
+        CommandGroup(after: .windowArrangement) {
+            ForEach(1...9, id: \.self) { n in Button(n == 9 ? "Last tab" : "Tab \(n)") { nav.tabs.select(number: n) }.keyboardShortcut(KeyEquivalent(Character("\(n)")), modifiers: .command) }
         }
     }
-    #endif
 }
 
 private extension Int64 { var nonZero: Int64? { self == 0 ? nil : self } }

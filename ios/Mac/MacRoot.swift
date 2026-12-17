@@ -5,46 +5,47 @@ import BPTheme
 import BPUI
 import SwiftUI
 
-/// The parked page under everything, the map, and what the model says to draw. Logged out or lapsed, Bandcamp's own login page is the whole window (AC-46); the Mac has no guest radio.
+/// The parked page under everything, the map, and what the model says to draw. Never logged in, Bandcamp's own login page is the whole window (AC-46); a lapsed login is a band over the page (AC-46a).
 struct MacRoot: View {
     @Bindable private var app = AppModel.shared
     @State private var frames = TideFrames()
+    @State private var width: CGFloat = 1440
+    @State private var loggingIn = false
+    private let p = Playing.shared
     var body: some View {
         ZStack {
             // Bandcamp's page, the app's only client of it: in the window so it stays awake, under everything and out of reach.
             EngineHost().allowsHitTesting(false).accessibilityHidden(true)
-            TideBackground(into: frames)
-            switch app.shows {
-            case nil: Color.clear
-            case .full?: MacPage(page: app.nav.front.page, tab: app.nav.front)
-            case .guest?, .logInAgain?:
-                LoginPage()
-            }
+            // Nothing else is drawn until the saved tabs are in, so no page reads twice (AC-8).
+            if app.nav.ready {
+                switch app.shows {
+                case nil: Color.clear
+                case .full?, .logInAgain?: MacShell(frames: frames, lapsed: app.shows == .logInAgain, logIn: { loggingIn = true })
+                case .guest?: LoginPage(onClose: nil)
+                }
+                if loggingIn { LoginPage(onClose: { loggingIn = false }).transition(.opacity) }
+            } else { Tide.mapBase.ignoresSafeArea() }
         }
-        .environment(\.tideFrames, frames)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .environment(\.tideFrames, frames).environment(\.windowWidth, width).environment(\.guest, false).environment(\.sounding, p.sounding)
+        .environment(\.hearts, HeartUi(state: { p.heart($0) }, press: { item, _ in p.press(item) }))
         .tideTheme()
+        .task { await TabKeeper.shared.start() }
         .onAppear { app.front = NSApp.isActive; app.opened() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in app.front = true; app.linkChanged(); app.cameToFront() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in app.front = false; app.linkChanged() }
-    }
-
-    private func logOut() {
-        #if DEBUG
-        // The demo has no page to clear: end the made-up session without touching the engine.
-        if Bandpass.demo { Session.shared.lapsed(); return }
-        #endif
-        app.logOut()
     }
 }
 
 /// Made when the login shows and gone with it, so a second login starts with a fresh check.
 private struct LoginPage: View {
+    let onClose: (() -> Void)?
     private let app = AppModel.shared
     @State private var controller = LoginController(check: LoginPage.check)
     @MainActor private static func check() async -> Bool { let g = Bandpass.shared; return await LoginCheck.run(reload: { await g.engine.reload() }, call: g.press) }
     var body: some View {
-        LoginFrame { LoginWebView(controller: controller, openExternal: { browse($0.absoluteString) }) }
-            .onChange(of: controller.done) { _, done in if done { app.loggedIn() } }
+        LoginFrame(onClose: onClose) { LoginWebView(controller: controller, openExternal: { browse($0.absoluteString) }) }
+            .onChange(of: controller.done) { _, done in if done { onClose?(); app.loggedIn() } }
     }
 }
 

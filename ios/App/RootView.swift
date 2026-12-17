@@ -179,18 +179,6 @@ struct PlayerPage: View {
     }
 }
 
-private struct AddSheet: View {
-    let adding: AppModel.Adding
-    @Bindable private var app = AppModel.shared
-    @State private var holding: [String: Int] = [:]
-    init(adding: AppModel.Adding) { self.adding = adding }
-    var body: some View {
-        let lists = app.g.playlists, refs = adding.refs
-        AddToPlaylistSheet(what: adding.what, all: app.playlists ?? [], holding: holding, needed: refs.count, onToggle: { app.toggle($0, refs) }, onCreate: { app.createPlaylist($0, refs) }, note: $app.note)
-            .task { for await h in await lists.holding(refs.map(\.trackId)) { holding = h } }
-    }
-}
-
 private struct LoginPage: View {
     private let app = AppModel.shared
     @State private var controller = LoginController(check: LoginPage.check)

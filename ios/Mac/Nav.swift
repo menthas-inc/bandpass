@@ -10,6 +10,16 @@ import Observation
     var names: [Page: PageName] = [:]
     struct PageName: Equatable { var title: String, art: URL? }
 
+    /// The side panel, kept while the app runs (AC-1); Cart and Downloads come with their slices.
+    enum Panel: Hashable { case playing, queue }
+    var panel: Panel?
+    /// Nothing but the background is drawn until the saved tabs are read (AC-8), so no page reads twice.
+    var ready = false
+    /// A new tab flashes once.
+    var fresh: Int?
+    /// The model already started over this run: a file read after it is stale.
+    @ObservationIgnored private(set) var startedOver = false
+
     @ObservationIgnored private(set) lazy var queues = TabQueues(Playing.shared.player)
     var front: TabState { tabs.front }
     var choices: Choices? { front.choices }
@@ -18,11 +28,18 @@ import Observation
     /// Every link of every page comes through here, so ⌘ opens a tab behind and ⇧⌘ one in front wherever a place is pressed (AC-2).
     func show(_ p: Page) {
         let keys = Self.pressed
-        if keys.contains(.command) { tabs.open(p, behind: !keys.contains(.shift)) } else { front.go(p) }
+        if keys.contains(.command) { open(p, behind: !keys.contains(.shift)) } else { front.go(p) }
     }
+    func open(_ p: Page, behind: Bool = true) { fresh = tabs.open(p, behind: behind).id }
     func back() { front.back() }
-    /// Logged in or out: one tab at Home.
-    func startOver(guest: Bool) { restore(nil) }
+    /// Logged in or out: one tab at Home, every old queue dropped (AC-52). A new tab first, so no old id comes back for a new queue.
+    func startOver(guest: Bool) {
+        startedOver = true
+        let old = tabs.all.map(\.id)
+        tabs.open(.home, behind: false)
+        for id in old { close(id) }
+    }
+    func newTab() { open(.home, behind: false) }
     func showLike(_ id: String, from: String?) { show(.at(.like(id))) }
 
     /// The tabs as they were, once the kept choices are read (AC-8).

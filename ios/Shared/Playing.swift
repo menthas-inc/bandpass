@@ -34,6 +34,9 @@ import Observation
     /// Another tab's queue is the player's: there a press starts this tab's list, it does not resume the other's.
     @ObservationIgnored var elsewhere: () -> Bool = { false }
 
+    /// A press on what plays pauses it, and carries it on only where it is this tab's.
+    func carriesOn(_ key: String) -> Bool { ref?.releaseKey == key && (sounding || !elsewhere()) }
+
     @ObservationIgnored private var playGen = 0
     @ObservationIgnored private var playAllJob: Task<Void, Never>?
     @ObservationIgnored private let nowPlaying: NowPlayingCenter
@@ -174,8 +177,8 @@ import Observation
     }
     private func more(_ gen: Int, _ ref: TrackRef) { if playGen == gen { out.append(AppModel.shared.started([ref], .artist)) } }
 
-    /// An album's tracks go next, behind earlier adds; with nothing queued they start. `origin`: the list the row is on.
-    func addToQueue(type: String, id: Int64, bandId: Int64, title: String, origin: String = "", scene: Int64 = -1, sceneName: String = "") {
+    /// An album's tracks go next, behind earlier adds; with nothing queued they start. `origin`: the list the row is on. `atEnd`: the Mac's second way, behind everything.
+    func addToQueue(type: String, id: Int64, bandId: Int64, title: String, origin: String = "", scene: Int64 = -1, sceneName: String = "", atEnd: Bool = false) {
         Task {
             let key = "\(type)\(id)"
             say("Adding to the queue…")
@@ -190,7 +193,7 @@ import Observation
             let queue = out.queue
             if queue.isEmpty { AppModel.shared.note = nil; play(refs, title, key); return }
             if queue.dropFirst(out.index + 1).contains(where: { $0.queued && $0.releaseKey == key }) { say("Already in the queue"); return }
-            out.add(refs)
+            if atEnd { out.append(refs.map { var t = $0; t.queued = false; return t }) } else { out.add(refs) }
             say("Added to the queue")
         }
     }

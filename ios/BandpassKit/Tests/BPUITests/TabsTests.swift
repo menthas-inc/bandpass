@@ -33,9 +33,9 @@ import Testing
 
     @Test func aLookBelongsToItsEntryAndGoesWithItWhenTheEntryIsDropped() {
         let t = tabs().front
-        t.look.scroll = "a1"; t.go(.feed); t.look.table = true; t.look.query = "dub"
+        t.look.scroll = 120; t.go(.feed); t.scrolled(to: 340, .home, place: 0); t.scrolled(to: 9, .radio, place: 1); t.scrolled(to: 9, .radio, place: 7); t.look.table = true; t.look.query = "dub"
         t.back()
-        #expect(t.look.scroll == "a1" && !t.look.table)
+        #expect(t.look.scroll == 340 && !t.look.table)
         t.go(.radio)                                              // a new page drops what was ahead: feed and its look
         t.back(); t.back(); t.go(.collection); t.forward(); t.back(); t.forward()
         #expect(t.history == [.home, .collection] && t.look.query == "" && !t.look.table)
@@ -75,7 +75,7 @@ import Testing
 
     @Test func onlyIdsHistoriesPlacesTheFrontNextAndTheActiveTabAreSavedAndIdsAreNotReused() throws {
         let t = tabs(), a = t.front
-        a.go(.feed); a.go(.at(.album(type: "a", id: 5, band: 7))); a.back(); a.look.scroll = "x"
+        a.go(.feed); a.go(.at(.album(type: "a", id: 5, band: 7))); a.back(); a.look.scroll = 80
         let b = t.open(.radio, behind: false)
         t.close(b.id)
         let again = Tabs(t.saved(active: a.id), kept: Choices())

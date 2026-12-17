@@ -13,6 +13,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-12-17 · Bandpass for Mac: the window, and three places it leaves the prototype
+**Surface:** The native Mac app's window, feed, album and artist (spec 039, not installed)
+**Was:** A prototype in the browser.
+**Is:** The same window in SwiftUI. Three differences. Where the filters of a list do not fit one line, the count, the field and grid or list stand at the end of the last one. The list view has no Length column where the length is not known. A page not built yet has no row in the sidebar and no link, and Home shows the feed until it is built.
+**Why:** At 940 points the filters took six lines beside the field; a column of nothing says the app failed to read something; a link to nothing is worse than none.
+**Design system impact:** The Mac's measures and plain controls are `ios/Mac/Kit/`; twelve icons of the prototype join the phones' set (history, fans, spark, cart, grid, table, panel, mac, volume, keys, download, folder). The wavy scrubber has a form with its times beside it. No new colour.
+
 ### 2026-12-17 · Phones: a strip says the music is on another device
 **Surface:** The mini player and the full player on the iPhone, the iPhone app on a Mac and Android, while another device plays (spec 038, not live).
 **Was:** Each device showed and played its own music only.

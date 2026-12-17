@@ -26,18 +26,21 @@ nonisolated struct WaveLine: Shape {
 /// The player's wavy scrubber: the played part is an accent wave that flattens to a line when paused, the rest a quiet line, with the two times under it
 /// (the design's "2:14 ... 5:51"). Drag anywhere along it to seek; VoiceOver adjusts it by `step` seconds.
 public struct WavyScrubber: View {
-    let position: Double, duration: Double, playing: Bool, step: Double, onSeek: (Double) -> Void
+    let position: Double, duration: Double, playing: Bool, step: Double, inline: Bool, onSeek: (Double) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var dragging: Double?
 
-    public init(position: Double, duration: Double, playing: Bool, step: Double = 10, onSeek: @escaping (Double) -> Void) {
-        self.position = position; self.duration = duration; self.playing = playing; self.step = step; self.onSeek = onSeek
+    /// `inline`: the Mac's bar, the two times beside the wave in 28 points instead of under it.
+    public init(position: Double, duration: Double, playing: Bool, step: Double = 10, inline: Bool = false, onSeek: @escaping (Double) -> Void) {
+        self.position = position; self.duration = duration; self.playing = playing; self.step = step; self.inline = inline; self.onSeek = onSeek
     }
     private var shown: Double { dragging ?? position }
     private var fraction: Double { duration > 0 ? min(max(shown / duration, 0), 1) : 0 }
 
     public var body: some View {
-        VStack(spacing: 2) {
+        let layout = inline ? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(spacing: 2))
+        layout {
+            if inline { Text(Tide.clock(shown)).tide(.time).foregroundStyle(Tide.textMuted) }
             GeometryReader { geo in
                 let inset: CGFloat = 4, width = geo.size.width - 2 * inset, x = width * fraction
                 TimelineView(.animation(paused: !playing || reduceMotion)) { ctx in
@@ -57,13 +60,15 @@ public struct WavyScrubber: View {
                 .gesture(DragGesture(minimumDistance: 0).onChanged { v in dragging = Double(min(max((v.location.x - inset) / width, 0), 1)) * duration }
                     .onEnded { v in let t = Double(min(max((v.location.x - inset) / width, 0), 1)) * duration; dragging = nil; onSeek(t) })
             }
-            .frame(height: Tide.Size.minTouch)
-            HStack {
-                Text(Tide.clock(shown)).tide(.time).foregroundStyle(Tide.textMuted)
-                Spacer()
-                Text(Tide.clock(duration)).tide(.time).foregroundStyle(Tide.textMuted)
+            .frame(height: inline ? 28 : Tide.Size.minTouch)
+            if inline { Text(Tide.clock(duration)).tide(.time).foregroundStyle(Tide.textMuted) } else {
+                HStack {
+                    Text(Tide.clock(shown)).tide(.time).foregroundStyle(Tide.textMuted)
+                    Spacer()
+                    Text(Tide.clock(duration)).tide(.time).foregroundStyle(Tide.textMuted)
+                }
+                .accessibilityHidden(true)
             }
-            .accessibilityHidden(true)
         }
         .sensoryFeedback(.selection, trigger: dragging == nil)
         .accessibilityElement(children: .ignore)

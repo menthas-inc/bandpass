@@ -2,6 +2,7 @@ import BPData
 import BPHost
 import BPLogic
 import BPModel
+import BPUI
 import SwiftUI
 
 /// Your taste on one list (026): the line to draw and the press. A press asks for the scores first and takes the order only when some landed, so a press that
@@ -76,4 +77,17 @@ import SwiftUI
     }
     nonisolated func tell(_ n: Int, _ of: Int) { Task { @MainActor in if self.reading != nil { self.reading = Reading(done: n, of: of) } } }
     func stop() { job?.cancel(); mark = UUID(); reading = nil }
+}
+
+/// The add-to-playlist sheet of a press on any page (a pure move from the phone's RootView, so the Mac's pages open it too).
+struct AddSheet: View {
+    let adding: AppModel.Adding
+    @Bindable private var app = AppModel.shared
+    @State private var holding: [String: Int] = [:]
+    init(adding: AppModel.Adding) { self.adding = adding }
+    var body: some View {
+        let lists = app.g.playlists, refs = adding.refs
+        AddToPlaylistSheet(what: adding.what, all: app.playlists ?? [], holding: holding, needed: refs.count, onToggle: { app.toggle($0, refs) }, onCreate: { app.createPlaylist($0, refs) }, note: $app.note)
+            .task { for await h in await lists.holding(refs.map(\.trackId)) { holding = h } }
+    }
 }

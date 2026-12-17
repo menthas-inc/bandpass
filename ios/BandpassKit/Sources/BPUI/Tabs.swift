@@ -13,7 +13,8 @@ public enum Page: Hashable, Sendable, Codable {
 @Observable public final class TabState: Identifiable {
     /// What the page at one place in the history looks like, kept while the tab lives.
     public struct Look {
-        public var scroll: String?
+        /// How far down the page was, in points.
+        public var scroll: Double?
         public var table = false
         public var query = ""
         public var list: ListSelection?
@@ -36,6 +37,9 @@ public enum Page: Hashable, Sendable, Codable {
     public var canGoBack: Bool { place > 0 }
     public var canGoForward: Bool { place < history.count - 1 }
     public var look: Look { get { looks[place] } set { looks[place] = newValue } }
+
+    /// Where a page was when it left the window: told by then the tab may be at another place, so it says which it was.
+    public func scrolled(to y: Double, _ page: Page, place p: Int) { if history.indices.contains(p), history[p] == page { looks[p].scroll = y } }
 
     /// Drops what was ahead; going to the page already shown does nothing.
     public func go(_ p: Page) {

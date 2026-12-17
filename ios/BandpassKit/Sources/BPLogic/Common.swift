@@ -61,12 +61,13 @@ public func wishLine(_ r: CollectionRow, locale: Locale = .current) -> String {
     var parts = [kindOf(r)]
     if r.preorder { parts.append("preorder") } else {
         if r.type == "a" && r.trackCount > 0 { parts.append(r.trackCount == 1 ? "1 track" : "\(r.trackCount) tracks") }
-        if let p = price(r.price, r.currency, locale) { parts.append(p) }
+        if let p = priceText(r.price, r.currency, locale) { parts.append(p) }
     }
     return parts.joined(separator: " · ")
 }
 
-private func price(_ amount: Double, _ currency: String, _ locale: Locale) -> String? {
+/// "$9", "€12.50"; nothing for a price of nothing.
+public func priceText(_ amount: Double, _ currency: String, _ locale: Locale = .current) -> String? {
     if amount <= 0 { return nil }
     var symbol = currency
     if Locale.commonISOCurrencyCodes.contains(currency) {
