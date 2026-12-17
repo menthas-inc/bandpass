@@ -40,11 +40,6 @@ function debug(message: string): void {
   if (import.meta.env.DEV) console.debug(`[bandpass] worker: ${message}`);
 }
 
-/** Keeps the play counts bounded: the newest two thousand tracks. */
-const trim = (plays: Record<string, number>): Record<string, number> => {
-  const keys = Object.keys(plays);
-  return keys.length <= 2_000 ? plays : Object.fromEntries(keys.slice(keys.length - 2_000).map((k) => [k, plays[k]!]));
-};
 const shuffle = <T>(a: T[]): T[] => { const o = a.slice(); for (let i = o.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [o[i], o[j]] = [o[j]!, o[i]!]; } return o; };
 
 export class PlayerWorker {
@@ -522,16 +517,6 @@ export class PlayerWorker {
     const r = this.record; const url = this.streams.get(trackId);
     if (!r?.current || !url) return;
     this.remember(r.current);
-    // Bandcamp's own player stops at the release's free-play limit; so does Bandpass. A new play counts at its start.
-    const limit = r.current.streamingLimit ?? 0;
-    const plays = r.plays ?? {};
-    if (startAt === 0 && limit > 0 && (plays[String(trackId)] ?? 0) >= limit) {
-      this.note = "Bandcamp's free plays of this track are used up";
-      this.busy = false;
-      if (++this.skips >= MAX_SKIPS) { await this.setPlaying(false); return; }
-      return this.advance(1);
-    }
-    if (startAt === 0 && limit > 0) r.plays = trim({ ...plays, [String(trackId)]: (plays[String(trackId)] ?? 0) + 1 });
     // A track starting clears the last word (a skipped track, a failed wishlist); the end note stays until something plays.
     if (startAt === 0) this.note = null;
     this.busy = true; this.broadcast();

@@ -16,8 +16,10 @@ data class Request(
     val headers: Map<String, String>? = null,
     /** Adds the page's crumb for this path (`collect_item_cb`) to the form, read at call time and never returned. */
     val crumbFor: String? = null,
-    /** The stream redirect: read natively by [StreamRedirect], never by the page (impl-spec Open call 1). */
+    /** The stream redirect: read natively by [StreamRedirect], never by the page (impl-spec Open call 1); with no cookie, unless [asOwner]. */
     val resolve: Boolean = false,
+    /** With [resolve]: the owner's stream redirect, asked with the web view's cookies for bandcamp.com (never the cookie itself: it is read at call time and goes nowhere else). */
+    val asOwner: Boolean = false,
 )
 
 /** What the page hands back: status, content type, Retry-After and the body as text. Status 0 is a network failure. */

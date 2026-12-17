@@ -74,6 +74,14 @@ class PacerTest {
         assertEquals(1, reloads)
     }
 
+    /** Spec 039: the owner's stream refused is a 404 page. It is an answer, so the 128 stream plays at once; any other call's page is still a challenge. */
+    @Test fun theOwnersRefusedRedirectIsNotAChallenge() = runTest {
+        next = { Reply(0, 404, "text/html; charset=utf-8") }
+        assertEquals(404, (pacer.call(Request("/x", resolve = true, asOwner = true), Pace.Press) as Got.Ok).value.status)
+        assertEquals(0, reloads); assertEquals(0L, store.state.pausedUntil)
+        assertEquals(Failure.Challenge, (pacer.call(req, Pace.Press) as Got.Fail).failure)
+    }
+
     /** The audit, 2026-12-14: Bandcamp's own error page is a server error, not a bot check, and reloads nothing. */
     @Test fun aServerErrorPageIsAServerErrorNotAChallenge() = runTest {
         next = { Reply(0, 502, "text/html; charset=utf-8", body = "<html>Bad gateway</html>") }

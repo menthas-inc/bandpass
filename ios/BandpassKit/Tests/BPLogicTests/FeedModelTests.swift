@@ -51,7 +51,7 @@ import BPModel
 
     @Test func releaseDatesComeFromTheHeldProjections() throws {
         let rel = Release(key: "a1", type: "a", id: 1, albumId: 1, bandId: 7, title: "T", artist: "A", label: "", artId: 0, bandImageId: 0, releaseDate: 1_700_000_000, tracks: [], featuredTrackId: 0,
-                          streamingLimit: 0, price: nil, currency: nil, purchasable: true, preorder: false)
+                          price: nil, currency: nil, purchasable: true, preorder: false)
         var undated = rel; undated.key = "a2"; undated.releaseDate = 0
         let enc = JSONEncoder()
         let rows = [ReleaseRow(key: "a1", projection: String(data: try enc.encode(rel), encoding: .utf8)!, fetchedAt: 0), ReleaseRow(key: "a2", projection: String(data: try enc.encode(undated), encoding: .utf8)!, fetchedAt: 0),

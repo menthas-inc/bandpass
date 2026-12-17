@@ -70,7 +70,7 @@ public actor Pacer {
         } else if reply.status >= 500 {
             await store.save(backOff(s, started))
             return .fail(.http(status: reply.status))
-        } else if reply.type.hasPrefix("text/html") {
+        } else if reply.type.hasPrefix("text/html") && !(request.asOwner && reply.status == 404) { // the owner's stream refused is a 404 page: an answer, and the 128 plays
             await store.save(backOff(s, started))
             // Reload the parked page once; a second challenge before any good answer just fails the call.
             if !challenged { challenged = true; await reload() }

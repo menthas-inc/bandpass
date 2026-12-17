@@ -147,7 +147,7 @@ Data: Room `feed` items and runs, `heard`, `mine`, buyers cache, feed fans; sett
 
 ## ALB (`album/{type}/{id}/{band}?track=`)
 
-Data: release cache then Bandcamp release fetch (replaces the cache on open), `play.playsFor` (own free-play counts), heart state per key, sync for Like this. `M:1356-1398`, `Screens.kt:362-428`.
+Data: release cache then Bandcamp release fetch (replaces the cache on open), heart state per key, sync for Like this. `M:1356-1398`, `Screens.kt:362-428`.
 
 - ALB-01 Back "Back". `Screens.kt:377`
 - ALB-02 Status line (G-19) with Retry (Retry reloads). `Screens.kt:378`
@@ -160,7 +160,7 @@ Data: release cache then Bandcamp release fetch (replaces the cache on open), `p
 - ALB-09 Album heart: spoken "Wishlist <title>, album, <state>" (G-06) and Share icon spoken "Share <title>, album". `Screens.kt:400`, `M:1387`
 - ALB-10 "Add album to a playlist" icon: opens ADDSHEET for all streamable tracks (title = album title). `Screens.kt:401`
 - ALB-11 More like this icon (G-10) spoken "More like this, <title>", only when connected. `Screens.kt:402`
-- ALB-12 Track row: number (mono, 28 dp col), title (accent while playing), caption under it (muted) for a track that cannot play: "Preorder" (release is a preorder) / "Unavailable" / "Play limit reached" (own plays >= the release's streaming limit); duration "m:ss" or "–"; "…" (accent, spoken "Starting") while that track starts; track heart spoken "Wishlist <title>, track, <state>" + Share icon "Share <title>, track"; add icon spoken "Add <title> to a playlist" (disabled for an unstreamable track). Unplayable rows: dimmed title, cannot be pressed, spoken stateDescription = the caption; they keep their heart. Playing row has the wash. Press (playable): plays that track and the rest of the album after the playing item. `Screens.kt:405-425`, `M:1389`
+- ALB-12 Track row: number (mono, 28 dp col), title (accent while playing), caption under it (muted) for a track that cannot play: "Preorder" (release is a preorder) / "Unavailable"; duration "m:ss" or "–"; "…" (accent, spoken "Starting") while that track starts; track heart spoken "Wishlist <title>, track, <state>" + Share icon "Share <title>, track"; add icon spoken "Add <title> to a playlist" (disabled for an unstreamable track). Unplayable rows: dimmed title, cannot be pressed, spoken stateDescription = the caption; they keep their heart. Playing row has the wash. Press (playable): plays that track and the rest of the album after the playing item. `Screens.kt:405-425`, `M:1389`
 - ALB-13 Highlight: the track named by `?track=` (or the id itself for a track release) has an accent-tint background and is scrolled into view (index + 3). `Screens.kt:375,410`
 - ALB-14 Persistence: none (cache keeps the release). Plays count (phone's own) persists.
 
@@ -246,7 +246,7 @@ Data: Room playlist tracks, held release cache for unplayable reasons, own play 
 - PL-01 Back; ••• icon spoken "Playlist options" (only when the playlist exists) opening a menu "Rename" / "Delete" (dialogs PLS-08, PLS-09; delete also pops back). `Playlists.kt:219-229`, `M:1500`
 - PL-02 States: "Opening…" while loading; "This playlist is gone". `Playlists.kt:231-232`
 - PL-03 Title (name, heading); "N tracks" caption; Play pill ("Play", plays from the first playable track as "Playing <name>", origin playlist); empty: "Nothing in this playlist yet. Add tracks from the player or an album." `Playlists.kt:234-241`
-- PL-04 Track row: drag handle (spoken "Reorder <title>", Move up/down, long-press drag), art 44, title (accent while playing; dimmed when it cannot play), artist link (opens `band/{bandId}`) or the muted caption of why it cannot play ("Unavailable" / "Play limit reached"), "…" (spoken "Starting") while it starts, remove icon spoken "Remove <title> from <name>". Press plays from this row down (unplayable ones skipped). A row with a reason cannot be pressed (stateDescription = reason). Long press: More like this when connected. `Playlists.kt:243-261`, `play/Tracks.kt:47-55`
+- PL-04 Track row: drag handle (spoken "Reorder <title>", Move up/down, long-press drag), art 44, title (accent while playing; dimmed when it cannot play), artist link (opens `band/{bandId}`) or the muted caption of why it cannot play ("Unavailable"), "…" (spoken "Starting") while it starts, remove icon spoken "Remove <title> from <name>". Press plays from this row down (unplayable ones skipped). A row with a reason cannot be pressed (stateDescription = reason). Long press: More like this when connected. `Playlists.kt:243-261`, `play/Tracks.kt:47-55`
 - PL-05 Persistence: Room; scroll held.
 
 ## ADDSHEET (add-to-playlist sheet; modal bottom sheet, half to full, `Playlists.kt:274-308`)

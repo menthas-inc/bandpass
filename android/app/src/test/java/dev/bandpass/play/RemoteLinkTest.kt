@@ -153,7 +153,7 @@ class RemoteLinkTest {
         l.local.positionMs = 42_000; l.advance(1_000)
         l.press("y", RemoteDo.Yield)
         val a = l.net.posts.last()
-        assertTrue(!l.local.wantsToPlay && a.did == "y" && !a.sounding && a.positionMs == 42_000L && a.plays == 1)
+        assertTrue(!l.local.wantsToPlay && a.did == "y" && !a.sounding && a.positionMs == 42_000L)
         l.advance(4_900); assertFalse(l.local.wantsToPlay)
         l.advance(200)
         assertTrue(l.local.wantsToPlay && l.role() == Role.Player)
@@ -178,8 +178,8 @@ class RemoteLinkTest {
 
     // ---- 038 B5: Switch here and Carry on here
 
-    private fun answer(l: Lane, index: Int = 1, positionMs: Long = 42_000, plays: Int = 1, playedS: Int = 30, heard: Boolean = true, no: Boolean = false) =
-        l.state(Lane.st("Pixel 9", index = index, positionMs = positionMs, sounding = false, did = l.net.pressIds.last()).copy(plays = plays, playedS = playedS, heard = heard, no = no))
+    private fun answer(l: Lane, index: Int = 1, positionMs: Long = 42_000, playedS: Int = 30, heard: Boolean = true, no: Boolean = false) =
+        l.state(Lane.st("Pixel 9", index = index, positionMs = positionMs, sounding = false, did = l.net.pressIds.last()).copy(playedS = playedS, heard = heard, no = no))
 
     @Test fun switchHereAsksTheOtherToLetGoAndStartsOnlyOnItsAnswerAtItsPlace() = run {
         val l = Lane(this); l.asRemote(queue = three, index = 1)
@@ -187,13 +187,13 @@ class RemoteLinkTest {
         assertTrue(l.net.presses.toList() == listOf(RemoteDo.Yield) && l.link.moving.value && l.local.queue.isEmpty() && l.net.posts.isEmpty())
         answer(l); move.await(); l.quiet()
         assertTrue(ids(l.local.queue) == listOf<Long>(1, 2, 3) && l.local.index == 1 && l.local.wantsToPlay && !l.link.moving.value && l.role() == Role.Player)
-        assertEquals(42_000L, l.local.starts.first().q.positionMs); assertEquals(Moved(1, 30, true), l.local.starts.first().moved)
+        assertEquals(42_000L, l.local.starts.first().q.positionMs); assertEquals(Moved(30, true), l.local.starts.first().moved)
         assertTrue(l.net.posts.first().claim && l.net.posts.first().queue?.size == 3 && l.net.posts.first().index == 1)       // claimed before the track has loaded
     }
 
     @Test fun pausedMusicMovesAndStaysPaused() = run {
         val l = Lane(this); l.asRemote(queue = three, index = 2, sounding = false)
-        val move = async { l.link.takeHere() }; l.quiet(); answer(l, 2, 7_000, 0, 0, false); move.await(); l.quiet()
+        val move = async { l.link.takeHere() }; l.quiet(); answer(l, 2, 7_000, 0, false); move.await(); l.quiet()
         assertTrue(l.local.index == 2 && !l.local.wantsToPlay && l.local.positionMs == 7_000L && "play" !in l.local.calls && l.role() == Role.Player)
         assertTrue(l.net.posts.first().claim && !l.net.posts.first().sounding)
     }

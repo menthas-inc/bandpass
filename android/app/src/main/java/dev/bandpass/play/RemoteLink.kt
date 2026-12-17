@@ -33,7 +33,7 @@ object NoLocal : Local {
     override val index = 0; override val source = ""; override val wantsToPlay = false; override val playing = false; override val starting = false; override val note: String? = null
     override val positionMs = 0L; override val durationMs = 0L; override val queue = emptyList<TrackRef>(); override val current: TrackRef? = null
     override fun start(q: SavedQueue, moved: Moved?, paused: Boolean) {}
-    override suspend fun carry() = Moved(0, 0, false)
+    override suspend fun carry() = Moved(0, false)
     override fun handedOver() {}
     override fun play(refs: List<TrackRef>, source: String, start: Int) {}
     override fun insertAlbum(refs: List<TrackRef>, source: String) {}
@@ -377,7 +377,7 @@ class RemoteLink(private val timers: Timers, private val mono: () -> Long, priva
         val claim = claiming
         return RemotePost(claim = claim, v = version, sounding = sounding, starting = starting, index = local.index, positionMs = local.positionMs, durationMs = local.durationMs, note = local.note ?: "",
             queue = q.takeIf { needQueue || claim }, source = if (needQueue || claim) local.source else "",
-            did = a?.id, no = a?.no ?: false, plays = a?.moved?.plays ?: 0, playedS = a?.moved?.playedS ?: 0, heard = a?.moved?.heard ?: false)
+            did = a?.id, no = a?.no ?: false, playedS = a?.moved?.playedS ?: 0, heard = a?.moved?.heard ?: false)
     }
 
     private fun reply(r: RemoteReply, p: RemotePost) {
@@ -436,7 +436,7 @@ class RemoteLink(private val timers: Timers, private val mono: () -> Long, priva
                     if (answered == null || answered.no || remote.queue.isEmpty()) { say("Couldn't move the music here. It's still on ${r.name}."); return }
                     val q = SavedQueue(remote.source, remote.queue, answered.index, answered.positionMs)
                     claim()
-                    local.start(q, Moved(answered.plays, answered.playedS, answered.heard), paused = !was && !play)
+                    local.start(q, Moved(answered.playedS, answered.heard), paused = !was && !play)
                 } finally { _moving.value = false }
             }
             is Role.Quiet -> {

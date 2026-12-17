@@ -14,6 +14,8 @@ public final class CollectionStore: Sendable {
     public static let keepMs: Int64 = 30 * 86_400_000
     public static let fanKeepMs: Int64 = 7 * 86_400_000
     private static let dayMs: Int64 = 86_400_000
+    /// 2026-12-17, 9:50 AM EST: owned rows read since hold the purchase date.
+    private static let boughtSince: Int64 = 1_797_519_000_000
     /// A list Bandcamp says is 20,000 long is 200 pages; past that the walk is stuck, not long.
     private static let maxPages = 250
     /// Room above the held list for a catch-up's new items, newest first.
@@ -37,7 +39,9 @@ public final class CollectionStore: Sendable {
         // Something left the list elsewhere (bought, or taken off on the web): only a whole read drops it (live pass, 2026-12-03).
         let differs: Bool
         if let listed, start - (state?.wholeAt ?? 0) >= Self.dayMs { differs = await db.collection.keys(list).count != listed } else { differs = false }
-        if let state, state.complete, start - state.readAt < Self.keepMs, !differs { return try await newest(call, kind, fanId, list, start, state.wholeAt, progress) }
+        // Rows read before then have the day a record was wished for, not bought, and its MP3 V0 is asked by the second it was bought: read whole once more.
+        let undated = kind == .owned && (state?.wholeAt ?? 0) < Self.boughtSince
+        if let state, state.complete, start - state.readAt < Self.keepMs, !differs, !undated { return try await newest(call, kind, fanId, list, start, state.wholeAt, progress) }
         let resumed = state?.cursor != nil
         // A resumed read missed what arrived above its first pages while it was stopped: one newest-first read catches it.
         if let f = try await whole(call, kind, fanId, list, start, state, progress) { return f }

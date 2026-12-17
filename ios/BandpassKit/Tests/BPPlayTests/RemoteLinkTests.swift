@@ -157,7 +157,7 @@ import BPModel
         l.r.engine.position = 42; l.r.timers.advance(1)
         await l.press("y", .yield)
         let a = l.net.posts.all.last
-                #expect(!l.r.player.wantsToPlay && a?.did == "y" && a?.sounding == false && a?.positionMs == 42_000 && a?.plays == 1)
+                #expect(!l.r.player.wantsToPlay && a?.did == "y" && a?.sounding == false && a?.positionMs == 42_000)
         l.r.timers.advance(4.9); await l.quiet()
         #expect(!l.r.player.wantsToPlay)
         l.r.timers.advance(0.2); await l.quiet()

@@ -113,7 +113,7 @@ through a new `Held` beside `Raw`: the one answer the handler neither ends nor h
   own (`RootView` hides the mini player on no `ref`). A row's ring is `Playing.starting`, as today, cleared by `out`'s change or the five seconds.
 - The lock screen's play and toggle, and the car's bare play, call `takeHere()` while remote (AC-12). `NowPlayingCenter` goes on drawing the device's own player.
 - When it connects: the app in front, or this device the player (the audio session keeps the app alive while it sounds). Off, guest, no token: never.
-- `Player.start(_: SavedQueue, moved:)`: the queue at its place, then, after `begin()` has cleared them, `countedFor`, `playedS` and `heardFor` from what came along; the count is put as the larger of the two.
+- `Player.start(_: SavedQueue, moved:)`: the queue at its place, then, after `begin()` has cleared them, `playedS` and `heardFor` from what came along.
 - What sounds here is drawn as this device's own at once, whatever the server says later. A start is a claim for ten seconds, tried again every two until the server has it; after that another device's start may be the later
   one (AC-2). A state that crosses the claim is dropped. `Playing.shown` is what the screens draw and what the controls and queue edits press; `Playing.out` is where a start goes. They differ only while `quiet`: the controls
   then do nothing but Play, and a start is this device's own (AC-17).
@@ -133,7 +133,7 @@ through a new `Held` beside `Raw`: the one answer the handler neither ends nor h
   is the player and by the activity while it is in front.
 - The session's player is never swapped, so the notification, the lock screen and Auto stay the phone's own. It is wrapped once (`SessionPlayer`): a play from a controller that is not our own app, while remote, calls `takeHere()` and goes no further, and a pause does nothing. (Not `onPlayerCommandRequest`, which is told play and pause as one command.) A list picked in the car claims before it is set. The service's own play after a wait (the network, a pause of calls) does nothing while the music is elsewhere, and is no claim.
   A press of play with no queue here (`onPlaybackResumption`) does the same. With the app closed there is no remote, and both are as today.
-- The moved track's count, seconds and heard mark are set in the service, after the transition has cleared them (`onMediaItemTransition`), or `onIsPlayingChanged` would count it again.
+- The moved track's seconds and heard mark are set in the service, after the transition has cleared them (`onMediaItemTransition`). The server still takes a `plays` number with a move and no app sends one since 2026-12-17; take it out with the next change there.
 - Media3 keeps a paused service in the foreground about ten minutes, so a paused Pixel can mostly be reached as long as it has the role. The rule itself is the server's clock.
 - `playerRoom()` grows by the strip's height through a composition local beside `LocalPlayerShown` (AC-21).
 

@@ -26,9 +26,9 @@ class TrackPickTest {
         return """{"id":3,"type":"a","streaming_limit":$limit,"featured_track_id":6,"tracks":[$ts]}"""
     }
     private val lead = TrackRef(7, "a", 3, 6, "t", "x", lead = true, how = "featured")
-    private fun resolver(body: String, plays: Map<Long, Int> = emptyMap(), told: MutableList<Triple<Long, String, String>> = ArrayList()): Resolver {
+    private fun resolver(body: String, told: MutableList<Triple<Long, String, String>> = ArrayList()): Resolver {
         val call: Call = { Got.Ok(Reply(0, 200, "application/json", body = body)) }
-        return Resolver(call, plays = { plays[it] ?: 0 }).also { r -> r.served = { _, s, title -> told += Triple(s.id, s.how, title) } }
+        return Resolver(call).also { r -> r.served = { _, s, title -> told += Triple(s.id, s.how, title) } }
     }
 
     @Test fun aPickThatStreamsIsServedAndSaysSo() = runTest {
@@ -59,23 +59,18 @@ class TrackPickTest {
         assertTrue(told.isEmpty())                                                  // the first that plays is the featured track the item already names
     }
 
-    /** The free-plays check is of the track served: a used-up pick is passed over, not a skip. */
-    @Test fun theFreePlaysCheckReadsTheServedTrack() = runTest {
-        assertEquals(media(6), resolver(album(limit = 3), plays = mapOf(7L to 3)).url(lead.copy(pick = 7, how = "fit")))
-        assertEquals(media(7), resolver(album(limit = 3), plays = mapOf(6L to 3)).url(lead.copy(pick = 7, how = "fit")))
-        assertTrue(runCatching { resolver(album(limit = 3), plays = mapOf(5L to 3, 6L to 3, 7L to 3)).url(lead.copy(pick = 7)) }.exceptionOrNull() is PlayLimitReached)
+    /** 2026-12-16: a release's streaming limit and any counted plays change nothing about the track served. */
+    @Test fun aStreamingLimitDoesNotPassOverThePick() = runTest {
+        assertEquals(media(7), resolver(album(limit = 3)).url(lead.copy(pick = 7, how = "fit")))
     }
 
-    /** Review 2: a source opened again for the play under way is the same track; a new play of the album goes through the choice and the limit. */
+    /** Review 2: a source opened again for the play under way is the same track; a new play of the album goes through the choice again. */
     @Test fun aReopenedSourceIsTheTrackServedAndANewPlayIsChosenAgain() = runTest {
-        val plays = mutableMapOf(7L to 2)
-        val r = resolver(album(limit = 3), plays = plays); val ref = lead.copy(pick = 7, how = "fit")
+        val r = resolver(album(limit = 3)); val ref = lead.copy(pick = 7, how = "fit")
         assertEquals(media(7), r.url(ref))
-        plays[7] = 3                                                                        // the play counted when it sounded: the limit is reached
-        assertTrue(runCatching { r.url(ref) }.exceptionOrNull() is PlayLimitReached)       // the same track, failing as it did before, not the featured one
-        plays[7] = 2; assertEquals(media(7), r.url(ref))
-        r.forget(ref); plays[7] = 3
-        assertEquals(media(6), r.url(ref))                                                  // a new play: the normal choice, the used-up pick passed over
+        assertEquals(media(7), r.url(ref))
+        r.forget(ref)
+        assertEquals(media(7), r.url(ref))                                                  // a new play: the normal choice, the pick again
     }
 
     /** A list's lead names the album as its title; the track's title goes in and the album's name stays as the album. */

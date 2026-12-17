@@ -3,8 +3,8 @@ package dev.bandpass.play
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 
-/** What a move to another device takes along (038 AC-11): the track's count behind Bandcamp's free limit (0 when this device had not counted it), the seconds really played and whether it was heard. */
-data class Moved(val plays: Int, val playedS: Int, val heard: Boolean)
+/** What a move to another device takes along (038 AC-11): the seconds really played and whether it was heard. */
+data class Moved(val playedS: Int, val heard: Boolean)
 
 /** 038: what the screens read and press, so another device's player can stand where this one's does. [SessionControls] is the device's own; the lock screen, the car and the audio session stay on it. */
 interface PlayerControls {

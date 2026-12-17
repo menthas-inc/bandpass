@@ -239,9 +239,9 @@ class LikeScreenTest {
     /** AC-22: the release page every row opens into offers it beside Play. */
     @Test fun anAlbumsPageCarriesItBesidePlay() {
         var liked = 0
-        val rel = Release("a3", "a", 3, 0, 7, "Colourgrade", "Tirzah", "Domino", 0, 0, 0, emptyList(), 0, 0, null, null, true, false)
+        val rel = Release("a3", "a", 3, 0, 7, "Colourgrade", "Tirzah", "Domino", 0, 0, 0, emptyList(), 0, null, null, true, false)
         var on by mutableStateOf(true)
-        compose.setContent { AlbumScreen(AlbumState(rel, Status.Ready, 0, null, null, emptyMap()), {}, { _, _ -> }, {}, {}, {}, {}, onLike = if (on) ({ liked++ }) else null) }
+        compose.setContent { AlbumScreen(AlbumState(rel, Status.Ready, 0, null, null), {}, { _, _ -> }, {}, {}, {}, {}, onLike = if (on) ({ liked++ }) else null) }
         compose.onNodeWithContentDescription("More like this, Colourgrade").assertHeightIsAtLeast(48.dp).performClick(); assertEquals(1, liked)
         on = false
         assertTrue(compose.onAllNodesWithContentDescription("More like this, Colourgrade").fetchSemanticsNodes().isEmpty())

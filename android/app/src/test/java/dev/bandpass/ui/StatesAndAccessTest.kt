@@ -233,8 +233,8 @@ class StatesAndAccessTest {
     }
 
     @Test fun albumControlsAreLabelledAndAtLeast48dp() {
-        val r = Release("a1", "a", 1, 1, 7, "Colourgrade", "Tirzah", "Domino", 0, 0, 0, listOf(ReleaseTrack(1, "Open", 60.0, 1, true)), 1, 0, null, null, true, false)
-        compose.setContent { AlbumScreen(AlbumState(r, Status.Ready, 1, null, null, emptyMap()), {}, { _, name -> Heart(dev.bandpass.play.Hearts.State.Off, name, {}) }, {}, {}, {}, {}) }
+        val r = Release("a1", "a", 1, 1, 7, "Colourgrade", "Tirzah", "Domino", 0, 0, 0, listOf(ReleaseTrack(1, "Open", 60.0, 1, true)), 1, null, null, true, false)
+        compose.setContent { AlbumScreen(AlbumState(r, Status.Ready, 1, null, null), {}, { _, name -> Heart(dev.bandpass.play.Hearts.State.Off, name, {}) }, {}, {}, {}, {}) }
         checkControls()
     }
 

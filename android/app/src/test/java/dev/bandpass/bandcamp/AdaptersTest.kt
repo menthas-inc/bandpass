@@ -40,7 +40,6 @@ class AdaptersTest {
         val r = ok(Releases.parse(fixture("tralbum-details.json")))
         assertEquals("a429290614", r.key)
         assertEquals(11, r.tracks.size)
-        assertEquals(3, r.streamingLimit)
         assertTrue(Release::class.java.declaredFields.none { it.name.contains("url", ignoreCase = true) })
         assertTrue(ReleaseTrack::class.java.declaredFields.none { it.name.contains("url", ignoreCase = true) })
     }
@@ -149,6 +148,15 @@ class AdaptersTest {
         assertEquals("EUR", first.currency)
         assertTrue(first.added > 0 && first.purchasable && !first.preorder)
         assertEquals("t", page.items[4].type)
+    }
+
+    /** A token starts with the purchase second, so an owned row's date is `purchased`; the fixture's hand-added rows have `added` 28 Sep and `purchased` 16 Sep. */
+    @Test fun anItemsDateIsWhenItWasPurchasedElseWhenItWasAdded() {
+        val page = ok(Collections.parse(json("fan-collection-100.json")["ok"].toString()))
+        assertEquals(1789516800L, page.items.first { it.key == "a9999999901" }.added)
+        assertEquals(1790553600L, page.items.first { it.key == "a81363616" }.added)           // purchased and added agree
+        val wish = """{"items":[{"tralbum_id":5,"tralbum_type":"a","band_id":1,"added":"28 Sep 2026 00:00:00 GMT"}],"more_available":false}"""
+        assertEquals(1790553600L, ok(Collections.parse(wish)).items.single().added)           // a wishlist row has no purchase
     }
 
     @Test fun aCollectionErrorEnvelopeIsEmptyAndAMovedShapeIsShape() {

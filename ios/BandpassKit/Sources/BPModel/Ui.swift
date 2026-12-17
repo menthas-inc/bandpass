@@ -386,9 +386,8 @@ public struct AlbumState: Sendable, Equatable {
     public var status: Status
     public var highlight: Int64
     public var playingTrack: Int64?, startingTrack: Int64?
-    public var plays: [Int64: Int]
-    public init(release: Release?, status: Status, highlight: Int64, playingTrack: Int64?, startingTrack: Int64?, plays: [Int64: Int]) {
-        self.release = release; self.status = status; self.highlight = highlight; self.playingTrack = playingTrack; self.startingTrack = startingTrack; self.plays = plays
+    public init(release: Release?, status: Status, highlight: Int64, playingTrack: Int64?, startingTrack: Int64?) {
+        self.release = release; self.status = status; self.highlight = highlight; self.playingTrack = playingTrack; self.startingTrack = startingTrack
     }
 }
 

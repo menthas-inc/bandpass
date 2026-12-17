@@ -60,7 +60,7 @@ import BPModel
     // ---- PLAY-30 ----
     func rel(_ id: Int64, tracks: Int = 2) -> Release {
         Release(key: "a\(id)", type: "a", id: id, albumId: id, bandId: 7, title: "R\(id)", artist: "A", label: "", artId: 1, bandImageId: 0, releaseDate: 0,
-                tracks: (0..<tracks).map { ReleaseTrack(id: id * 10 + Int64($0), title: "T", duration: 1, num: $0 + 1, streamable: true) }, featuredTrackId: id * 10 + 1, streamingLimit: 0, price: nil, currency: nil, purchasable: true, preorder: false)
+                tracks: (0..<tracks).map { ReleaseTrack(id: id * 10 + Int64($0), title: "T", duration: 1, num: $0 + 1, streamable: true) }, featuredTrackId: id * 10 + 1, price: nil, currency: nil, purchasable: true, preorder: false)
     }
     func band(_ id: Int64) -> BandRelease { BandRelease(key: "a\(id)", type: "a", id: id, title: "R\(id)", artist: "A", artId: 1, bandId: 7, releasedAt: id) }
 

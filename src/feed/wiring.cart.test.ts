@@ -39,7 +39,7 @@ vi.mock("../host/streams", async (orig) => ({
     ok: true,
     value: {
       type, id, albumId: id, bandId, title: "Rel", artist: "Band", artId: 1, label: "", releaseDate: 0,
-      featuredTrackId: 101, streamingLimit: 0, releaseUrl: null, price: 7, currency: "USD", purchasable: true,
+      featuredTrackId: 101, releaseUrl: null, price: 7, currency: "USD", purchasable: true,
       tracks: [101, 102, 103].map((tid, i) => ({
         id: tid, num: i + 1, title: ["One", "Two", "Three"][i]!, duration: 100 - i * 10,
         streamable: true, url: `https://t4.bcbits.com/stream/x/mp3-128/${tid}`, price: 1,

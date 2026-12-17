@@ -141,7 +141,7 @@ class PlayerScreenTest {
     @Test fun theCoverTurnsToItsTracksAndItsSwitchTurnsItBack() {
         val rel = dev.bandpass.bandcamp.Release("a3", "a", 3, 0, 5, "Colourgrade", "Tirzah", "", 0, 0, 0,
             listOf(dev.bandpass.bandcamp.ReleaseTrack(5, "Night Swimmer", 200.0, 1, true), dev.bandpass.bandcamp.ReleaseTrack(6, "Tectonic", 180.0, 2, true)),
-            7, 0, null, null, false, false)
+            7, null, null, false, false)
         var asked = 0; val played = mutableListOf<Long>(); var nexts = 0
         compose.setContent { PlayerScreen(state(), {}, {}, {}, {}, {}, { nexts++ }, {}, {}, back = CoverBack(rel), onTracks = { asked++ }, onPlayTrack = { played += it }) }
         assertEquals(0, compose.onAllNodesWithText("Tectonic").fetchSemanticsNodes().size)
@@ -160,7 +160,7 @@ class PlayerScreenTest {
     // The person, 2026-12-05: with the tracks of a one-track album showing, a tap on the empty card turns it back, as the switch does.
     @Test fun aTapOnTheEmptyPartOfTheTracksTurnsTheCardBack() {
         val rel = dev.bandpass.bandcamp.Release("a3", "a", 3, 0, 5, "Colourgrade", "Tirzah", "", 0, 0, 0,
-            listOf(dev.bandpass.bandcamp.ReleaseTrack(5, "Night Swimmer", 200.0, 1, true)), 7, 0, null, null, false, false)
+            listOf(dev.bandpass.bandcamp.ReleaseTrack(5, "Night Swimmer", 200.0, 1, true)), 7, null, null, false, false)
         val played = mutableListOf<Long>()
         compose.setContent { PlayerScreen(state(), {}, {}, {}, {}, {}, {}, {}, {}, back = CoverBack(rel), onPlayTrack = { played += it }) }
         compose.onNodeWithTag("cover", useUnmergedTree = true).performClick()
@@ -188,7 +188,7 @@ class PlayerScreenTest {
     @Test fun theCoverComesBackWhenPlayLeavesTheAlbum() {
         val rel = dev.bandpass.bandcamp.Release("a3", "a", 3, 0, 5, "Colourgrade", "Tirzah", "", 0, 0, 0,
             listOf(dev.bandpass.bandcamp.ReleaseTrack(5, "Night Swimmer", 200.0, 1, true), dev.bandpass.bandcamp.ReleaseTrack(6, "Tectonic", 180.0, 2, true)),
-            7, 0, null, null, false, false)
+            7, null, null, false, false)
         var r by mutableStateOf(ref)
         compose.setContent { PlayerScreen(state().copy(ref = r), {}, {}, {}, {}, {}, {}, {}, {}, back = CoverBack(rel)) }
         compose.onNodeWithTag("cover", useUnmergedTree = true).performClick()
@@ -201,7 +201,7 @@ class PlayerScreenTest {
     // The person, 2026-11-19: the back's header carries the year and how many bought it.
     @Test fun theBackSaysTheYearAndTheBuyersOrThatItCouldNotOpen() {
         val rel = dev.bandpass.bandcamp.Release("a3", "a", 3, 0, 5, "Colourgrade", "Tirzah", "", 0, 0, 1_622_505_600,
-            listOf(dev.bandpass.bandcamp.ReleaseTrack(5, "Night Swimmer", 200.0, 1, true)), 5, 0, null, null, false, false)
+            listOf(dev.bandpass.bandcamp.ReleaseTrack(5, "Night Swimmer", 200.0, 1, true)), 5, null, null, false, false)
         var back by mutableStateOf<CoverBack?>(CoverBack(rel, dev.bandpass.bandcamp.Buyers(List(312) { it.toLong() }, complete = true)))
         compose.setContent { PlayerScreen(state(), {}, {}, {}, {}, {}, {}, {}, {}, back = back) }
         compose.onNodeWithTag("cover", useUnmergedTree = true).performClick()

@@ -31,7 +31,7 @@ public struct RemoteState: Sendable, Equatable {
     /// The press this answers, refused when `no`; a yield's answer also carries what the move takes along.
     public var did: String?
     public var no = false
-    public var plays = 0, playedS = 0, heard = false
+    public var playedS = 0, heard = false
     public init(player: String? = nil) { self.player = player }
 }
 
@@ -45,7 +45,7 @@ public struct RemotePost: Sendable, Equatable {
     public var note = ""
     public var did: String?
     public var no = false
-    public var plays = 0, playedS = 0, heard = false
+    public var playedS = 0, heard = false
     public init() {}
 }
 

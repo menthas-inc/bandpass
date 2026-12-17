@@ -41,7 +41,7 @@ final class FeedWorld: @unchecked Sendable {
         release: { call, type, id, band in
             await call(Request("/api/mobile/24/tralbum_details")).body().then { _ in
                 .ok(Release(key: "\(type)\(id)", type: type, id: id, albumId: id, bandId: band, title: "t", artist: "a", label: "", artId: 0, bandImageId: 0, releaseDate: 0,
-                            tracks: [ReleaseTrack(id: 5, title: "t", duration: 60, num: 1, streamable: true)], featuredTrackId: 5, streamingLimit: 0, price: nil, currency: nil, purchasable: true, preorder: false))
+                            tracks: [ReleaseTrack(id: 5, title: "t", duration: 60, num: 1, streamable: true)], featuredTrackId: 5, price: nil, currency: nil, purchasable: true, preorder: false))
             }
         },
         buyers: { call, _, _ in await call(Request("/api/tralbumcollectors/2/initial")).body().then { _ in .ok(Buyers(fanIds: [11, 12], complete: true)) } })

@@ -68,7 +68,7 @@ class FakeLocal : Local {
     override var positionMs = 0L; override var durationMs = 200_000L
     override val current get() = items.getOrNull(index)
     val calls = mutableListOf<String>()
-    var carried = Moved(1, 30, true)
+    var carried = Moved(30, true)
     var handed = 0
     class Start(val q: SavedQueue, val moved: Moved?, val paused: Boolean)
     val starts = mutableListOf<Start>()

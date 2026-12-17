@@ -5,28 +5,27 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertTrue
-import kotlinx.coroutines.test.runTest
 
-/** 038 AC-11: the moved track is counted once and logged once between the two devices. */
+/** 038 AC-11: the moved track is logged once between the two devices. */
 class TallyTest {
-    @Test fun theMovedTracksCountSecondsAndMarkAreSetAfterTheChangeHasClearedThem() {
+    @Test fun theMovedTracksSecondsAndMarkAreSetAfterTheChangeHasClearedThem() {
         val t = Tally()
-        t.bring(2, Moved(1, 30, true))
-        assertEquals(1, t.transition(2))                       // the track change clears what the last track earned, then what came along is set
-        assertTrue(t.countedFor == 2L && t.heardFor == 2L && t.playedS == 30)    // so the sound starting counts nothing more
-        assertEquals(0, t.transition(3)); assertTrue(t.countedFor == -1L && t.heardFor == -1L && t.playedS == 0)
+        t.bring(2, Moved(30, true))
+        t.transition(2)                                        // the track change clears what the last track earned, then what came along is set
+        assertTrue(t.heardFor == 2L && t.playedS == 30)
+        t.transition(3); assertTrue(t.heardFor == -1L && t.playedS == 0)
     }
 
-    @Test fun aMoveForAnotherTrackBringsNothingAndOneNotCountedThereIsCountedHere() {
-        val t = Tally(); t.bring(9, Moved(1, 30, true))
-        assertEquals(0, t.transition(2)); assertEquals(-1L, t.countedFor)
-        t.bring(2, Moved(0, 0, false)); assertEquals(0, t.transition(2)); assertTrue(t.countedFor == -1L && t.heardFor == -1L)
+    @Test fun aMoveForAnotherTrackBringsNothingNorDoesOneNotHeardThere() {
+        val t = Tally(); t.bring(9, Moved(30, true))
+        t.transition(2); assertTrue(t.heardFor == -1L && t.playedS == 0)
+        t.bring(2, Moved(0, false)); t.transition(2); assertEquals(-1L, t.heardFor)
     }
 
-    @Test fun carryGivesWhatThisDeviceEarnedAndHandedOverTakesItOutOfTheListenRow() = runTest {
-        val t = Tally(); t.transition(2); t.countedFor = 2; t.heardFor = 2; t.playedS = 34
-        assertEquals(Moved(3, 34, true), t.carry(2) { 3 })
-        assertEquals(Moved(0, 0, false), t.carry(null) { 3 })
+    @Test fun carryGivesWhatThisDeviceEarnedAndHandedOverTakesItOutOfTheListenRow() {
+        val t = Tally(); t.transition(2); t.heardFor = 2; t.playedS = 34
+        assertEquals(Moved(34, true), t.carry(2))
+        assertEquals(Moved(0, false), t.carry(null))
         t.handedOver()
         val row = dev.bandpass.play.PlayRules.listen(ref(2), t.heardFor == 2L, t.playedS, true, 1L, 200)
         assertNull(row)                                          // what played went along: no listen row is written here

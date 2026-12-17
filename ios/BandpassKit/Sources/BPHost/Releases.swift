@@ -35,7 +35,6 @@ public enum Releases {
                 artId: d["art_id"]?.int64 ?? 0, bandImageId: pos(d["band"]?["image_id"]?.int64) ?? 0,
                 releaseDate: saturatingInt64(max(0.0, d["release_date"]?.double ?? 0.0)), tracks: tracks,
                 featuredTrackId: d["featured_track_id"]?.int64 ?? tracks.first?.id ?? 0,
-                streamingLimit: saturatingInt32(max(0.0, d["streaming_limit"]?.double ?? 0.0)),
                 price: d["price"]?.double.flatMap { $0 >= 0 ? $0 : nil }, currency: d["currency"]?.string.flatMap { isCurrency($0) ? $0 : nil },
                 // What the web sells: a digital download; the mobile API's is_purchasable only when that flag is absent (release.ts).
                 purchasable: d["has_digital_download"]?.bool ?? (d["is_purchasable"]?.bool != false), preorder: d["is_preorder"]?.bool == true))
@@ -52,13 +51,16 @@ public enum Releases {
     /// Bandcamp's hosts only, https only (src/messages.ts StreamUrl).
     nonisolated(unsafe) private static let stream = /https:\/\/([a-z0-9-]+\.bcbits\.com\/[^\s"'<>]*|bandcamp\.com\/stream_redirect\?[^\s"'<>]*)/
 
+    /// `url` if it is one of Bandcamp's own stream addresses, else nil.
+    static func stream(_ url: String?) -> String? { url.flatMap { $0.utf16.count <= 2_000 && $0.wholeMatch(of: stream) != nil ? $0 : nil } }
+
     /// Track id to its signed mp3-128 URL, for this play only: never stored, never logged (AC-2).
     public static func streams(_ body: String) -> [Int64: String] {
         guard case .ok(let r) = raw(body) else { return [:] }
         var out: [Int64: String] = [:]
         for t in r.tracks {
             guard let id = t["track_id"]?.int64, t["is_streamable"]?.bool != false,
-                  let url = t["streaming_url"]?["mp3-128"]?.string, url.utf16.count <= 2_000, url.wholeMatch(of: stream) != nil else { continue }
+                  let url = stream(t["streaming_url"]?["mp3-128"]?.string) else { continue }
             out[id] = url
         }
         return out

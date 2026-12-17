@@ -6,7 +6,7 @@ Sources:
 - The design: `design/android/tide/` (README, `tokens.json`, `Tide.html` frames 01 to 17, `icons/`), which answers `design/android/HANDOFF.md`.
 - Feasibility: the Android app entry in `docs/tech/decisions.md` and the spike in `android/`.
 - Bandcamp's ground truth: `research/feed/FEED_REFERENCE.md`, `research/fan/FAN_REFERENCE.md`, `research/wishlist/WISHLIST_REFERENCE.md`, `research/band/BAND_REFERENCE.md`, `research/following/FOLLOWING_REFERENCE.md`, `research/search/SEARCH_REFERENCE.md`.
-- Behaviour the phone keeps from the extension: 003 (the feed's orders, range, filters, who bought), 004 (the player, the queue, the free-play limit), 005 (the wishlist heart), 008 (followed bands and their releases), 011 (heard, unplayable tracks), 013 (a collection in any order, read a hundred at a time).
+- Behaviour the phone keeps from the extension: 003 (the feed's orders, range, filters, who bought), 004 (the player, the queue), 005 (the wishlist heart), 008 (followed bands and their releases), 011 (heard, unplayable tracks), 013 (a collection in any order, read a hundred at a time).
 
 This spec does not amend the extension's specs. The extension and the app share nothing at runtime, and nothing syncs between them: heard records, play counts and remembered choices stay separate on the desk and on the phone.
 
@@ -42,7 +42,7 @@ v1 ships in three slices. Each closes with its own live pass on the phone before
    - **The first fill** reads the last 30 days, resumable across runs.
    - **Retention.** The store holds at most 20,000 items; the oldest go first.
    - **When it runs.** In the background on the phone's schedule, on open, and while music plays. The phone decides when background work runs, so the feed always says how old it is and nothing waits on the background.
-6. **Album** (frame 11): full screen. The cover, title, artist (opens the artist), label (opens the label), year · tracks · length. Play, the album's heart, Add album to a playlist. Each track row has its number, title, duration, heart and add-to-playlist; the playing row is drawn in the accent. Unstreamable tracks are dimmed with their caption ("Preorder", "Play limit reached") in muted text, cannot be played or added, and keep their heart.
+6. **Album** (frame 11): full screen. The cover, title, artist (opens the artist), label (opens the label), year · tracks · length. Play, the album's heart, Add album to a playlist. Each track row has its number, title, duration, heart and add-to-playlist; the playing row is drawn in the accent. Unstreamable tracks are dimmed with their caption ("Preorder", "Unavailable") in muted text, cannot be played or added, and keep their heart.
 7. **Artist and label** (frames 12, 13).
    - **Artist** (frame 12, a grid): photo, name, location, and the label of the newest release; Play all. Each release shows its year and whether the person owns it.
    - **Label** (frame 13): the same, plus a row of its artists; its releases are a list.
@@ -79,7 +79,7 @@ v1 ships in three slices. Each closes with its own live pass on the phone before
     - **Managing.** A long press on a playlist row opens Rename and Delete; Delete asks first.
     - **Top three.** One ordered list shared by the player, the notification and the car. By default it is the three most recently added to, drawn oldest playlist first, so an add to one of the three moves nothing and a slot always matches the Playlists tab. Once the person drags in the Playlists tab it is pinned and stops following recency.
     - **Over time.** A track whose release later becomes unplayable stays, dimmed. Playlists can be exported to a file and imported from one in the admin screen, since they exist nowhere else.
-16. **The free-play limit.** Where Bandcamp limits free plays of a track (unowned releases), the app counts its own plays and stops offering the track at the limit: the row reads "Play limit reached" and the queue skips it. The count is the phone's own, so the desktop's plays and Bandcamp's own players are not in it. It is a courtesy to the rule, not an enforcement of it.
+16. **The free-play limit.** Where Bandcamp limits free plays of a track (unowned releases), Bandcamp enforces it; the app does not count plays or refuse a track for it (2026-12-16). A stream Bandcamp refuses is an ordinary failed track ("Couldn't play this track").
 17. **Heard.** A track played in the app for at least three seconds is heard (the desktop's rule), and so is the story or release it belongs to. Unheard only hides what is heard, on the feed, the artist and the label. Heard starts empty on the phone: there is no history from the desktop.
 18. **Lock screen and notification** (frame 17): the system's media controls show the cover, title and artist, previous · play · next, and two actions of our own: the heart, and Add to playlist 1. Each shows its state: a filled heart; a check and "In <name>" when the track is already in that playlist. Pressing again undoes it. With no playlists, the playlist action is absent. In slice A only the heart is there.
 19. **Android Auto** (frames 14 to 16; slice C).
@@ -144,7 +144,7 @@ Playing:
 - **AC-21 [A]** The scrubber shows the position and seeks by drag and by spoken set-progress. Previous, play/pause and next work from the player, the mini player, the notification and the lock screen; **[C]** and the car.
 - **AC-22 [A]** The queue sheet shows the source, the playing row and what follows, and supports reorder, remove and Clear. The queue, the current track and its position survive the app being killed, and the next open resumes there, paused.
 - **AC-23 [A]** A stream that fails shows "Couldn't play this track · Retry". One automatic retry is made, then the queue advances.
-- **AC-24 [A]** A track whose free plays are used up (counted on the phone) reads "Play limit reached", cannot be played, and is skipped by the queue.
+- **AC-24 [A]** Removed 2026-12-16: the app keeps no free-play count, and a track is never refused for one.
 - **AC-25 [A]** A track played for three seconds is heard, together with its release and story.
 
 Hearts and playlists:

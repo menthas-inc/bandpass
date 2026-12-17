@@ -11,7 +11,7 @@ data class ReleaseTrack(val id: Long, val title: String, val duration: Double, v
 data class Release(
     val key: String, val type: String, val id: Long, val albumId: Long, val bandId: Long,
     val title: String, val artist: String, val label: String, val artId: Long, val bandImageId: Long,
-    val releaseDate: Long, val tracks: List<ReleaseTrack>, val featuredTrackId: Long, val streamingLimit: Int,
+    val releaseDate: Long, val tracks: List<ReleaseTrack>, val featuredTrackId: Long,
     val price: Double?, val currency: String?, val purchasable: Boolean, val preorder: Boolean,
 )
 
@@ -32,7 +32,7 @@ object Releases {
         val album_id: Long? = null, val art_id: Long? = null, val label: String? = null, val release_date: Double? = null,
         val band: RawBand? = null, val tracks: List<JsonElement>, val price: Double? = null, val currency: String? = null,
         val is_purchasable: Boolean? = null, val has_digital_download: Boolean? = null, val is_preorder: Boolean? = null,
-        val featured_track_id: Long? = null, val streaming_limit: Double? = null, val bandcamp_url: String? = null,
+        val featured_track_id: Long? = null, val bandcamp_url: String? = null,
     )
 
     private fun raw(body: String): Got<Pair<Raw, List<RawTrack>>> = decode(body, Raw.serializer()).then { r ->
@@ -48,7 +48,6 @@ object Releases {
             artId = d.art_id ?: 0, bandImageId = d.band?.image_id?.takeIf { it > 0 } ?: 0,
             releaseDate = maxOf(0.0, d.release_date ?: 0.0).toLong(), tracks = tracks,
             featuredTrackId = d.featured_track_id ?: tracks.firstOrNull()?.id ?: 0,
-            streamingLimit = maxOf(0.0, d.streaming_limit ?: 0.0).toInt(),
             price = d.price?.takeIf { it >= 0 }, currency = d.currency?.takeIf { it.matches(Regex("[A-Z]{3}")) },
             // What the web sells: a digital download; the mobile API's is_purchasable only when that flag is absent (release.ts).
             purchasable = d.has_digital_download ?: (d.is_purchasable != false), preorder = d.is_preorder == true,
@@ -65,11 +64,14 @@ object Releases {
     /** Bandcamp's hosts only, https only (src/messages.ts StreamUrl). */
     private val STREAM = Regex("^https://([a-z0-9-]+\\.bcbits\\.com/[^\\s\"'<>]*|bandcamp\\.com/stream_redirect\\?[^\\s\"'<>]*)$")
 
+    /** [url] if it is one of Bandcamp's own stream addresses, else null. */
+    internal fun stream(url: String?): String? = url?.takeIf { it.length <= 2_000 && STREAM.matches(it) }
+
     /** Track id to its signed mp3-128 URL, for this play only: never stored, never logged (AC-2). */
     fun streams(body: String): Map<Long, String> = when (val r = raw(body)) {
         is Got.Fail -> emptyMap()
         is Got.Ok -> r.value.second.mapNotNull { t ->
-            val url = t.streaming_url?.get("mp3-128")?.takeIf { t.is_streamable != false && it.length <= 2_000 && STREAM.matches(it) }
+            val url = stream(t.streaming_url?.get("mp3-128")?.takeIf { t.is_streamable != false })
             url?.let { t.track_id to it }
         }.toMap()
     }

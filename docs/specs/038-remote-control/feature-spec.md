@@ -47,8 +47,8 @@ else is pressed. A device opened after that is no remote: it shows its own playe
   once at most, and never after those five seconds. A track that then takes long to load shows the player's own line ("Slow connection. Loading…").
 - AC-9 A change to the queue names the queue it was made on. When the player's has changed since, nothing is done and the remote shows the new one with "The queue changed on Pixel 9. Try again."
 - AC-10 What is about the track and not the sound stays this device's own and works as today for the track shown: the heart, playlists, Share, the artist and the album, More like this, Doesn't belong.
-- AC-11 A play is written once, by the device it sounded on: the heard mark, the play, the count behind Bandcamp's free limit. Moving a track mid-way is not a second play of it, and the device it moves to
-  takes over the count it had. A radio's start is counted once, on the device it was pressed on.
+- AC-11 A play is written once, by the device it sounded on: the heard mark and the play. Moving a track mid-way is not a second play of it: the seconds it had and its heard mark go
+  along. (The free-play count it used to carry is gone, 2026-12-17: no client counts plays any more.) A radio's start is counted once, on the device it was pressed on.
 - AC-12 The lock screen, the notification, headphones, the car and Siri belong to the device they are on. On a remote they show nothing of the player. Play pressed there is Switch here: the music shown goes on
   from that device. A list picked in the car or asked of Siri plays that list there. With the app closed they do what they do today.
 - AC-13 The player says what a remote did, once a press, when its own screen is on: "Paused from Mac", "Playing from Mac".
@@ -113,7 +113,7 @@ offer to carry on here. Car, headset and lock screen: the device they are on. Op
 - *"Checking your other devices" at every open (UX).* It would change every open for a thing that is usually not there. A press waits instead (AC-5).
 - *A list of connected devices and a new token from the app (security).* Worth having, and not this feature. A stolen token already reads the fan's lists and plays; it now also sees and stops the music.
 - *Refuse any text with "://" (security).* A title may hold it. No field that could carry an address is passed at all (AC-28).
-- *One free-play count a fan (host page).* Each device has counted for itself since 018. Only the moved track's count travels (AC-11).
+- *One free-play count a fan (host page).* Moot since 2026-12-17: no device counts free plays.
 
 ## The gate (2026-12-16, principles read fresh)
 

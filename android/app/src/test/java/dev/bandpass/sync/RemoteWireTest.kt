@@ -60,7 +60,7 @@ class RemoteWireTest {
         assertEquals(RemoteEvent(5, RemoteEvent.Body.Lost("Mac")), RemoteWire.event("""data: {"event":"lost","to":"Mac","now":5}"""))
         assertEquals(RemoteEvent(5, RemoteEvent.Body.Beat), RemoteWire.event("""data: {"event":"beat","now":5}"""))
         val s = state("""data: {"event":"state","player":{"name":"Pixel 9"},"you":true,"quiet":true,"v":2,"index":0,"positionMs":9,"ageMs":3,"sounding":false,"starting":false,"durationMs":0,"note":"","did":"d","plays":2,"playedS":31,"heard":true,"now":5}""")
-        assertTrue(s.you && s.quiet && s.plays == 2 && s.playedS == 31 && s.heard)
+        assertTrue(s.you && s.quiet && s.playedS == 31 && s.heard)
         val over = state("""data: {"event":"state","player":null,"was":"Pixel 9","now":5}""")
         assertTrue(over.player == null && over.was == "Pixel 9" && !over.fresh)
     }
@@ -105,8 +105,8 @@ class RemoteWireTest {
         val o = Json.parseToJsonElement(RemoteWire.postBody(p)).jsonObject
         assertTrue("$o", o["claim"].toString() == "true" && o["v"]!!.jsonPrimitive.int == 4 && o["index"]!!.jsonPrimitive.int == 1 && o["positionMs"]!!.jsonPrimitive.int == 900 && o["sounding"].toString() == "true" && o["starting"].toString() == "false" && o["note"]!!.jsonPrimitive.content == "n" && "did" !in o && "plays" !in o)
         assertEquals(3, o["queue"]!!.jsonArray.first().jsonObject["trackId"]!!.jsonPrimitive.int)
-        val a = Json.parseToJsonElement(RemoteWire.postBody(RemotePost(did = "x", no = true, plays = 2, playedS = 30, heard = true))).jsonObject
-        assertTrue("$a", a["did"]!!.jsonPrimitive.content == "x" && a["no"].toString() == "true" && a["plays"]!!.jsonPrimitive.int == 2 && a["playedS"]!!.jsonPrimitive.int == 30 && a["heard"].toString() == "true" && "queue" !in a)
+        val a = Json.parseToJsonElement(RemoteWire.postBody(RemotePost(did = "x", no = true, playedS = 30, heard = true))).jsonObject
+        assertTrue("$a", a["did"]!!.jsonPrimitive.content == "x" && a["no"].toString() == "true" && "plays" !in a && a["playedS"]!!.jsonPrimitive.int == 30 && a["heard"].toString() == "true" && "queue" !in a)
         assertEquals("""{"end":true}""", RemoteWire.postBody(RemotePost(end = true)))
         val m = Json.parseToJsonElement(RemoteWire.pressBody("i", RemoteDo.Move(3, 1, 2))).jsonObject
         assertTrue("$m", m["id"]!!.jsonPrimitive.content == "i" && m["press"]!!.jsonPrimitive.content == "move" && m["v"]!!.jsonPrimitive.int == 3 && m["from"]!!.jsonPrimitive.int == 1 && m["to"]!!.jsonPrimitive.int == 2)

@@ -21,10 +21,10 @@ nonisolated func collectionRow(_ id: Int64, preorder: Bool = false) -> Collectio
         let gate = Box<Gate?>(nil)
         let hits = Box<[SearchHit]>([])
     }
-    func sources(_ s: State = State(), playlistTracks: [PlaylistTrack] = [], held: [String: Release] = [:], plays: [Int64: Int] = [:]) -> LibrarySources {
+    func sources(_ s: State = State(), playlistTracks: [PlaylistTrack] = [], held: [String: Release] = [:]) -> LibrarySources {
         LibrarySources(.init(
             playlists: { [PlaylistSummary(id: "p1", name: "Road trip", count: 2, lastAddedAt: 0, createdAt: 0, rank: nil)] },
-            playlistTracks: { _ in playlistTracks }, heldReleases: { _ in held }, plays: { _ in plays },
+            playlistTracks: { _ in playlistTracks }, heldReleases: { _ in held },
             feed: { o in s.feedOrders.add(o?.rawValue ?? "nil"); return [feedItem(1, lead: 10), feedItem(2)] },
             list: { tab in tab == "owned" ? [collectionRow(1), collectionRow(2, preorder: true), collectionRow(3)] : [] },
             releaseTracks: { type, id, band in [TrackRef(bandId: band, type: type, tralbumId: id, trackId: id * 10, title: "T", artist: "A", artId: 1, album: "R")] },
@@ -46,9 +46,9 @@ nonisolated func collectionRow(_ id: Int64, preorder: Bool = false) -> Collectio
 
     // A track that can no longer play is left out of the car's list, as the phone's queue skips it.
     @Test func aPlaylistTrackThatCannotPlayIsLeftOut() async {
-        var gone = release(100, limit: 3, tracks: [1, 2, 3]); gone.tracks[1].streamable = false
-        let src = sources(playlistTracks: [track(1), track(2), track(3)], held: ["a100": gone], plays: [1: 3])
-        #expect(await src.playlistTracks("p1").map(\.trackId) == [3])   // 1 at its limit, 2 not streamable
+        var gone = release(100, tracks: [1, 2, 3]); gone.tracks[1].streamable = false
+        let src = sources(playlistTracks: [track(1), track(2), track(3)], held: ["a100": gone])
+        #expect(await src.playlistTracks("p1").map(\.trackId) == [1, 3])   // 2 not streamable; a release's streaming limit leaves nothing out
     }
 
     @Test func aPlaylistTrackKeepsItsWords() async {
@@ -145,7 +145,7 @@ extension SearchHit { nonisolated func with(kind: Search.Kind) -> SearchHit { va
     }
 
     @Test func aReleaseThatCannotBeReadSaysSo() async {
-        let src = LibrarySources(.init(playlists: { [] }, playlistTracks: { _ in [] }, heldReleases: { _ in [:] }, plays: { _ in [:] }, feed: { _ in [] }, list: { _ in [] },
+        let src = LibrarySources(.init(playlists: { [] }, playlistTracks: { _ in [] }, heldReleases: { _ in [:] }, feed: { _ in [] }, list: { _ in [] },
                                        releaseTracks: { _, _, _ in nil }, search: { _ in [] }, read: { _ in .done(nil) }))
         #expect(await model(Rig(), sources: src).open("release:a:1:7") == .failed("Couldn't open this right now"))
     }

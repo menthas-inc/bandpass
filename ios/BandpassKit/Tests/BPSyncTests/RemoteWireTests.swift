@@ -37,7 +37,7 @@ import BPModel
         #expect(RemoteWire.event(#"data: {"event":"lost","to":"Mac","now":5}"#) == RemoteEvent(now: 5, .lost(to: "Mac")))
         #expect(RemoteWire.event(#"data: {"event":"beat","now":5}"#) == RemoteEvent(now: 5, .beat))
         guard case .state(let s)? = RemoteWire.event(#"data: {"event":"state","player":{"name":"Pixel 9"},"you":true,"quiet":true,"v":2,"index":0,"positionMs":9,"ageMs":3,"sounding":false,"starting":false,"durationMs":0,"note":"","did":"d","plays":2,"playedS":31,"heard":true,"now":5}"#)?.body else { Issue.record("a state"); return }
-        #expect(s.you && s.quiet && s.plays == 2 && s.playedS == 31 && s.heard)
+        #expect(s.you && s.quiet && s.playedS == 31 && s.heard)
         guard case .state(let over)? = RemoteWire.event(#"data: {"event":"state","player":null,"was":"Pixel 9","now":5}"#)?.body else { Issue.record("a state"); return }
         #expect(over.player == nil && over.was == "Pixel 9" && !over.fresh)
     }
@@ -88,9 +88,9 @@ import BPModel
         let o = try #require(JSONValue(parsing: RemoteWire.postBody(p))?.object)
         #expect(o["claim"] == true && o["v"] == 4 && o["index"] == 1 && o["positionMs"] == 900 && o["sounding"] == true && o["starting"] == false && o["note"] == "n" && o["did"] == nil && o["plays"] == nil)
         #expect(o["queue"]?.array?.first?["trackId"] == 3)
-        var a = RemotePost(); a.did = "x"; a.no = true; a.plays = 2; a.playedS = 30; a.heard = true
+        var a = RemotePost(); a.did = "x"; a.no = true; a.playedS = 30; a.heard = true
         let ao = try #require(JSONValue(parsing: RemoteWire.postBody(a))?.object)
-        #expect(ao["did"] == "x" && ao["no"] == true && ao["plays"] == 2 && ao["playedS"] == 30 && ao["heard"] == true && ao["queue"] == nil)
+        #expect(ao["did"] == "x" && ao["no"] == true && ao["plays"] == nil && ao["playedS"] == 30 && ao["heard"] == true && ao["queue"] == nil)
         var end = RemotePost(); end.end = true
         #expect(JSONValue(parsing: RemoteWire.postBody(end)) == ["end": true])
         let press = try #require(JSONValue(parsing: RemoteWire.pressBody(id: "i", .move(v: 3, from: 1, to: 2)))?.object)

@@ -7,7 +7,7 @@ import BPModel
 @Suite struct TracksTests {
     func track(albumId: Int64) -> Release {
         Release(key: "t5", type: "t", id: 5, albumId: albumId, bandId: 7, title: "Song", artist: "Artist", label: "", artId: 0, bandImageId: 0, releaseDate: 0,
-                tracks: [ReleaseTrack(id: 5, title: "Song", duration: 60, num: 2, streamable: true)], featuredTrackId: 5, streamingLimit: 0, price: nil, currency: nil, purchasable: true, preorder: false)
+                tracks: [ReleaseTrack(id: 5, title: "Song", duration: 60, num: 2, streamable: true)], featuredTrackId: 5, price: nil, currency: nil, purchasable: true, preorder: false)
     }
     static let albumBody = #"{"id":9,"type":"a","title":"The Album","tracks":[{"track_id":4,"title":"One","track_num":1},{"track_id":5,"title":"Song","track_num":2}]}"#
 
@@ -20,7 +20,7 @@ import BPModel
                 return ReleaseTrack(id: tid, title: t["title"]?.string ?? "", duration: 0, num: t["track_num"]?.int ?? 0, streamable: t["is_streamable"]?.bool ?? true)
             }
             return Release(key: "\(type)\(id)", type: type, id: id, albumId: type == "a" ? id : 0, bandId: 7, title: v["title"]?.string ?? "", artist: "", label: "", artId: 0, bandImageId: 0,
-                           releaseDate: 0, tracks: tracks, featuredTrackId: tracks.first?.id ?? 0, streamingLimit: 0, price: nil, currency: nil, purchasable: true, preorder: false)
+                           releaseDate: 0, tracks: tracks, featuredTrackId: tracks.first?.id ?? 0, price: nil, currency: nil, purchasable: true, preorder: false)
         }
     }
 
@@ -111,7 +111,7 @@ import BPModel
     @Test func aHeldReleaseWithUnplayableTracksIsReadAgainAfterADay() async throws {
         let held = Release(key: "a3", type: "a", id: 3, albumId: 3, bandId: 7, title: "Out now", artist: "Artist", label: "", artId: 0, bandImageId: 0, releaseDate: 0,
                            tracks: [ReleaseTrack(id: 1, title: "One", duration: 60, num: 1, streamable: true), ReleaseTrack(id: 2, title: "Two", duration: 60, num: 2, streamable: false)],
-                           featuredTrackId: 1, streamingLimit: 0, price: nil, currency: nil, purchasable: true, preorder: true)
+                           featuredTrackId: 1, price: nil, currency: nil, purchasable: true, preorder: true)
         let cache = Cache(); let now: Int64 = 1_800_000_000_000
         let twoDays = now - 2 * 86_400_000
         let enc = JSONEncoder()
@@ -147,13 +147,13 @@ import BPModel
     }
 
     /// PlaylistPlayableTest.kt: feature spec item 15 "Over time": a track whose release becomes unplayable stays in the playlist, dimmed, and is not queued.
-    @Test func aTrackThatIsNoLongerStreamableOrGoneSaysSoAndOneAtItsLimitToo() {
+    @Test func aTrackThatIsNoLongerStreamableOrGoneSaysSoAndOneAtItsStreamingLimitIsLeftAlone() {
         func pt(_ id: Int64, release: Int64 = 100) -> PlaylistTrack { PlaylistTrack(playlistId: "p", trackId: id, bandId: 7, type: "a", tralbumId: release, title: "Song \(id)", artist: "Artist", album: "Album", artId: 0, position: Int(id), addedAt: 0) }
         let rel = Release(key: "a100", type: "a", id: 100, albumId: 100, bandId: 7, title: "Album", artist: "Artist", label: "", artId: 0, bandImageId: 0, releaseDate: 0,
                           tracks: [(1, true), (2, false), (4, true)].map { ReleaseTrack(id: $0.0, title: "Song \($0.0)", duration: 60, num: 1, streamable: $0.1) },
-                          featuredTrackId: 0, streamingLimit: 3, price: nil, currency: nil, purchasable: true, preorder: false)
-        let why = Tracks.unplayable([pt(1), pt(2), pt(3), pt(4), pt(5, release: 200)], ["a100": rel], plays: [4: 3])
-        #expect(why == [2: "Unavailable", 3: "Unavailable", 4: "Play limit reached"])
+                          featuredTrackId: 0, price: nil, currency: nil, purchasable: true, preorder: false)
+        let why = Tracks.unplayable([pt(1), pt(2), pt(3), pt(4), pt(5, release: 200)], ["a100": rel])
+        #expect(why == [2: "Unavailable", 3: "Unavailable"])
     }
 
     /// refsOf and leadOf (PLAY-25).

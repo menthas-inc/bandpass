@@ -3,7 +3,7 @@ import Testing
 import BPModel
 @testable import BPLogic
 
-/// PlayRulesTest.kt: heard at three seconds (the desktop's rule), with its release; the free-play limit as src/worker/player.ts has it.
+/// PlayRulesTest.kt: heard at three seconds (the desktop's rule), with its release.
 @Suite struct PlayRulesTests {
     struct IOFailure: Error {}
     let ref = TrackRef(bandId: 7, type: "a", tralbumId: 3, trackId: 5)
@@ -23,13 +23,11 @@ import BPModel
     @Test func aFailedTrackIsRetriedOnceThenSkippedButAPauseHoldsTheQueue() {
         #expect(PlayRules.onError([IOFailure()], retried: false) == .retry)
         #expect(PlayRules.onError([IOFailure()], retried: true) == .skip)
-        #expect(PlayRules.onError([PlayLimitReached()], retried: false) == .skip)
         #expect(PlayRules.onError([IOFailure(), CallsPaused(until: 0, why: .limit)], retried: false) == .hold)
         // 021, the host-page review: a list whose tracks keep failing stops after three in a row, where each next one would ask Bandcamp again.
         #expect(PlayRules.onError([IOFailure()], retried: true, skipped: 2) == .skip)
         #expect(PlayRules.onError([IOFailure()], retried: true, skipped: 3) == .stop)
         #expect(PlayRules.onError([IOFailure()], retried: false, skipped: 3) == .retry)
-        #expect(PlayRules.onError([PlayLimitReached()], retried: false, skipped: 9) == .skip)   // a used-up track asks nothing
     }
 
     /// The subway, 2026-12-13: with no connection every next track fails the same way, so the queue waits for the network.
@@ -43,12 +41,6 @@ import BPModel
         #expect(PlayRules.onError([URLError(.secureConnectionFailed)], retried: true) == .wait)
         #expect(PlayRules.onError([IOFailure()], retried: true, network: true) == .wait)
         #expect(PlayRules.onError([URLError(.badURL)], retried: false) == .retry)               // not every URLError is the connection
-    }
-
-    @Test func theLimitCountsAtStartAndOnlyWhenThereIsOne() {
-        #expect(PlayRules.mayPlay(limit: 0, plays: 99))
-        #expect(PlayRules.mayPlay(limit: 3, plays: 2))
-        #expect(!PlayRules.mayPlay(limit: 3, plays: 3))
     }
 
     /// 006 AC-30: a play is logged only once it crossed the heard mark, with how it ended; ids and numbers only.

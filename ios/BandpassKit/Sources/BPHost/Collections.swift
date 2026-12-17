@@ -35,7 +35,8 @@ extension Collections {
             title: take(r["item_title"]?.string ?? "", 400), artist: take(r["band_name"]?.string ?? "", 400), supporters: r["also_collected_count"]?.int ?? -1,
             purchasable: r["is_purchasable"]?.bool != false && (itemType == nil || itemType == "album" || itemType == "track"),
             preorder: r["is_preorder"]?.bool == true, trackCount: r["num_streamable_tracks"]?.int, price: r["price"]?.double, currency: r["currency"]?.string.map { take($0, 3) },
-            added: bandcampSeconds(r["added"]?.string), labelId: r["label_id"]?.int64 ?? 0,
+            // A token starts with the purchase second, so an owned row's date is `purchased`; a wishlist row has none and keeps `added`.
+            added: Optional(bandcampSeconds(r["purchased"]?.string)).flatMap { $0 > 0 ? $0 : nil } ?? bandcampSeconds(r["added"]?.string), labelId: r["label_id"]?.int64 ?? 0,
             kind: r["is_subscription_item"]?.bool == true || itemType == "subscription" ? "Subscription" : itemType == "package" ? "Package" : type == "t" ? "Track" : "Album",
             hidden: r["is_private"]?.bool == true || r["hidden"]?.bool == true)
     }
@@ -44,5 +45,27 @@ extension Collections {
     public static func fetch(_ call: Call, kind: Kind, fanId: Int64, cursor: String?, nowMs: Int64 = wallClockMs()) async -> Got<CollectionPage> {
         let json: JSONValue = ["fan_id": .int(fanId), "older_than_token": .string(cursor ?? "\(nowMs / 1000)::a::"), "count": 100]
         return await call(Request(kind.path, method: "POST", json: json)).body().then(parse)
+    }
+
+    /// The owner's `collection_items` answer for `key`: its tracks and their mp3-v0 URLs (this play only). Shape when the item or its tracklist is not in it.
+    public static func parseOwn(_ body: String, key: String) -> Got<OwnStreams> {
+        guard let v = JSONValue(parsing: body) else { return .fail(.shape) }
+        if v["error"]?.bool == true { return .fail(.loggedOut) }
+        guard let items = v["items"]?.array, let list = v["tracklists"]?[key]?.array,
+              items.contains(where: { r in r["tralbum_id"]?.int64 != nil && itemKey(r["tralbum_type"]?.string ?? "", r["tralbum_id"]?.int64 ?? 0) == key }) else { return .fail(.shape) }
+        var tracks: [ReleaseTrack] = [], streams: [Int64: String] = [:]
+        for t in list {
+            guard let id = t["id"]?.int64 else { continue }
+            tracks.append(ReleaseTrack(id: id, title: take(t["title"]?.string ?? "", 400), duration: max(0, t["duration"]?.double ?? 0), num: max(0, t["track_number"]?.int ?? 0), streamable: true))
+            if let url = Releases.stream(t["file"]?["mp3-v0"]?.string) { streams[id] = url }
+        }
+        return .ok(OwnStreams(tracks: tracks, streams: streams))
+    }
+
+    /// One purchase, asked as the second after it was bought (a token starts with its purchase second) for every owned row that shares it.
+    public static func fetchOwn(_ call: Call, _ o: OwnedPurchase) async -> Got<OwnStreams> {
+        if !isItemKey(o.key) || o.fanId <= 0 || o.at <= 0 { return .fail(.shape) }
+        let json: JSONValue = ["fan_id": .int(o.fanId), "older_than_token": .string("\(o.at + 1)::a::"), "count": .int(Int64(min(100, max(1, o.same))))]
+        return await call(Request(Kind.owned.path, method: "POST", json: json)).body().then { parseOwn($0, key: o.key) }
     }
 }

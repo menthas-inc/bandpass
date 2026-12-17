@@ -367,7 +367,7 @@ fun HistoryScreen(rows: List<HistoryRow>, now: Long, onBack: () -> Unit, onOpen:
 
 // ---- Album (frame 11) ----
 
-data class AlbumState(val release: Release?, val status: Status, val highlight: Long, val playingTrack: Long?, val startingTrack: Long?, val plays: Map<Long, Int>)
+data class AlbumState(val release: Release?, val status: Status, val highlight: Long, val playingTrack: Long?, val startingTrack: Long?)
 
 @Composable
 fun AlbumScreen(
@@ -411,9 +411,8 @@ fun AlbumScreen(
             }
         }
         items(r.tracks, key = { it.id }) { tr ->
-            val limited = s.release.streamingLimit > 0 && (s.plays[tr.id] ?: 0) >= s.release.streamingLimit
-            val playable = tr.streamable && !limited
-            val caption = when { !tr.streamable -> if (r.preorder) "Preorder" else "Unavailable"; limited -> "Play limit reached"; else -> null }
+            val playable = tr.streamable
+            val caption = when { !tr.streamable -> if (r.preorder) "Preorder" else "Unavailable"; else -> null }
             val playingRow = s.playingTrack == tr.id
             Row(Modifier.fillMaxWidth().background(if (tr.id == s.highlight) Tide.accentTint else Tide.accentTint.copy(alpha = 0f)).playingRow(playingRow)
                 .clickable(enabled = playable, role = Role.Button) { onPlayTrack(tr.id) }

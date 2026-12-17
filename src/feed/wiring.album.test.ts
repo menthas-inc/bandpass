@@ -36,8 +36,8 @@ const t = (id: number, num: number, title: string) => ({ id, num, title, duratio
 vi.mock("../host/streams", async (orig) => ({
   ...(await orig<typeof import("../host/streams")>()),
   fetchStreams: vi.fn(async (type: "a" | "t", id: number, bandId: number) => {
-    if (type === "t") { seen.trackId = id; return { ok: true, value: { type, id, albumId: ALBUM, bandId, title: "Two", artist: "Band", artId: 1, label: "", releaseDate: 0, featuredTrackId: id, streamingLimit: 0, releaseUrl: null, price: 1, currency: "USD", purchasable: true, tracks: [t(id, 2, "Two")] } }; }
-    return { ok: true, value: { type, id, albumId: id, bandId, title: "LP", artist: "Band", artId: 1, label: "", releaseDate: 0, featuredTrackId: 101, streamingLimit: 0, releaseUrl: "https://band.bandcamp.com/album/lp", price: 7, currency: "USD", purchasable: true, tracks: [t(101, 1, "One"), t(seen.trackId, 2, "Two"), t(103, 3, "Three")] } };
+    if (type === "t") { seen.trackId = id; return { ok: true, value: { type, id, albumId: ALBUM, bandId, title: "Two", artist: "Band", artId: 1, label: "", releaseDate: 0, featuredTrackId: id, releaseUrl: null, price: 1, currency: "USD", purchasable: true, tracks: [t(id, 2, "Two")] } }; }
+    return { ok: true, value: { type, id, albumId: id, bandId, title: "LP", artist: "Band", artId: 1, label: "", releaseDate: 0, featuredTrackId: 101, releaseUrl: "https://band.bandcamp.com/album/lp", price: 7, currency: "USD", purchasable: true, tracks: [t(101, 1, "One"), t(seen.trackId, 2, "Two"), t(103, 3, "Three")] } };
   }),
 }));
 

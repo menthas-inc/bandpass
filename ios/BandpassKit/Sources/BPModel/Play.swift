@@ -130,7 +130,6 @@ public struct NowPlayingSlot: Sendable, Equatable, Hashable {
 
 // Resolver.kt's error values: BPPlay throws them, BPLogic's PlayRules.onError reads them (a Swift `Error` array stands for Kotlin's `List<Throwable>`).
 
-public struct PlayLimitReached: Error, Sendable, Equatable, Hashable { public init() {} }
 /// Calls are paused until `until` (0: not known), by `why`.
 public struct CallsPaused: Error, Sendable, Equatable, Hashable {
     public var until: Int64

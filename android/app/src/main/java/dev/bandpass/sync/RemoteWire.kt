@@ -64,7 +64,7 @@ data class RemoteState(
     val queue: List<TrackRef>? = null, val source: String = "",
     val sounding: Boolean = false, val starting: Boolean = false, val note: String = "",
     /** The press this answers, refused when [no]; a yield's answer also carries what the move takes along. */
-    val did: String? = null, val no: Boolean = false, val plays: Int = 0, val playedS: Int = 0, val heard: Boolean = false,
+    val did: String? = null, val no: Boolean = false, val playedS: Int = 0, val heard: Boolean = false,
 )
 
 /** What the player posts: its state, or [end]. */
@@ -73,7 +73,7 @@ data class RemotePost(
     val v: Int = 0, val index: Int = 0, val positionMs: Long = 0, val durationMs: Long = 0,
     val queue: List<TrackRef>? = null, val source: String = "",
     val sounding: Boolean = false, val starting: Boolean = false, val note: String = "",
-    val did: String? = null, val no: Boolean = false, val plays: Int = 0, val playedS: Int = 0, val heard: Boolean = false,
+    val did: String? = null, val no: Boolean = false, val playedS: Int = 0, val heard: Boolean = false,
 )
 
 sealed interface RemoteReply {
@@ -138,7 +138,7 @@ object RemoteWire {
             if (did.isNullOrEmpty()) return null
             s = s.copy(did = did)
         }
-        s = s.copy(no = r.bool("no", false), plays = r.int("plays", 0).toInt(), playedS = r.int("playedS", 0).toInt(), heard = r.bool("heard", false))
+        s = s.copy(no = r.bool("no", false), playedS = r.int("playedS", 0).toInt(), heard = r.bool("heard", false))
         return if (r.bad) null else s
     }
 
@@ -202,7 +202,7 @@ object RemoteWire {
         put("claim", p.claim); put("v", p.v); put("index", p.index); put("positionMs", p.positionMs); put("sounding", p.sounding)
         put("starting", p.starting); put("durationMs", p.durationMs); put("note", cut(p.note))
         p.queue?.let { put("queue", JsonArray(it.map(::value))); put("source", cut(p.source)) }
-        p.did?.let { put("did", it); put("no", p.no); put("plays", p.plays); put("playedS", p.playedS); put("heard", p.heard) }
+        p.did?.let { put("did", it); put("no", p.no); put("playedS", p.playedS); put("heard", p.heard) }
     }.toString()
 
     fun pressBody(id: String, d: RemoteDo): String = buildJsonObject {

@@ -22,7 +22,7 @@ class TracksTest {
     private val db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), Db::class.java).allowMainThreadQueries().build()
     @After fun close() = db.close()
 
-    private fun track(albumId: Long) = Release("t5", "t", 5, albumId, 7, "Song", "Artist", "", 0, 0, 0, listOf(ReleaseTrack(5, "Song", 60.0, 2, true)), 5, 0, null, null, true, false)
+    private fun track(albumId: Long) = Release("t5", "t", 5, albumId, 7, "Song", "Artist", "", 0, 0, 0, listOf(ReleaseTrack(5, "Song", 60.0, 2, true)), 5, null, null, true, false)
     private val album = """{"id":9,"type":"a","title":"The Album","tracks":[{"track_id":4,"title":"One","track_num":1},{"track_id":5,"title":"Song","track_num":2}]}"""
     private val call: Call = { Got.Ok(Reply(0, 200, "application/json", body = album)) }
 
@@ -99,7 +99,7 @@ class TracksTest {
 
     // The person, 2026-11-19: a preorder read weeks ago kept its tracks greyed on the cover's back after they came out.
     @Test fun aHeldReleaseWithUnplayableTracksIsReadAgainAfterADay() = runTest {
-        val held = Release("a3", "a", 3, 3, 7, "Out now", "Artist", "", 0, 0, 0, listOf(ReleaseTrack(1, "One", 60.0, 1, true), ReleaseTrack(2, "Two", 60.0, 2, false)), 1, 0, null, null, true, true)
+        val held = Release("a3", "a", 3, 3, 7, "Out now", "Artist", "", 0, 0, 0, listOf(ReleaseTrack(1, "One", 60.0, 1, true), ReleaseTrack(2, "Two", 60.0, 2, false)), 1, null, null, true, true)
         val twoDays = System.currentTimeMillis() - 2 * 86_400_000L
         db.cache().putRelease(dev.bandpass.data.ReleaseRow("a3", kotlinx.serialization.json.Json.encodeToString(Release.serializer(), held), twoDays))
         db.cache().putRelease(dev.bandpass.data.ReleaseRow("a4", kotlinx.serialization.json.Json.encodeToString(Release.serializer(), held.copy(key = "a4", id = 4, tracks = held.tracks.take(1))), twoDays))

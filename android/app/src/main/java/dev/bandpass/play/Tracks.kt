@@ -2,6 +2,7 @@ package dev.bandpass.play
 
 import dev.bandpass.bandcamp.Call
 import dev.bandpass.bandcamp.Got
+import dev.bandpass.bandcamp.lenient
 import dev.bandpass.bandcamp.Release
 import dev.bandpass.bandcamp.Releases
 import dev.bandpass.data.Db
@@ -32,7 +33,7 @@ object Tracks {
         db.cache().release("$type$id")?.let { row ->
             val age = System.currentTimeMillis() - row.fetchedAt
             // A track that could not play may since have come out (a preorder's): such a copy holds for a day, not thirty.
-            runCatching { Json.decodeFromString(Release.serializer(), row.projection) }.getOrNull()
+            runCatching { lenient.decodeFromString(Release.serializer(), row.projection) }.getOrNull()
                 ?.takeIf { age < KEEP_MS && (age < DAY_MS || it.tracks.all { t -> t.streamable }) }?.let { return@withLock Got.Ok(it) }
         }
         val body = when (val r = Releases.fetch(call, type, id, bandId)) { is Got.Ok -> r.value; is Got.Fail -> return@withLock r }
@@ -44,12 +45,11 @@ object Tracks {
     private const val DAY_MS = 86_400_000L
 
     /** Track id to why it cannot play, from the held releases; a release not held yet says nothing. */
-    fun unplayable(tracks: List<PlaylistTrack>, releases: Map<String, Release>, plays: Map<Long, Int>): Map<Long, String> = tracks.mapNotNull { t ->
+    fun unplayable(tracks: List<PlaylistTrack>, releases: Map<String, Release>): Map<Long, String> = tracks.mapNotNull { t ->
         val rel = releases["${t.type}${t.tralbumId}"] ?: return@mapNotNull null
         val held = rel.tracks.firstOrNull { it.id == t.trackId }
         when {
             held == null || !held.streamable -> t.trackId to "Unavailable"
-            rel.streamingLimit > 0 && (plays[t.trackId] ?: 0) >= rel.streamingLimit -> t.trackId to "Play limit reached"
             else -> null
         }
     }.toMap()
@@ -57,7 +57,7 @@ object Tracks {
     /** The held releases behind some playlist tracks, by key. */
     suspend fun heldReleases(db: Db, tracks: List<PlaylistTrack>): Map<String, Release> =
         db.cache().releasesFor(tracks.map { "${it.type}${it.tralbumId}" }.distinct())
-            .mapNotNull { row -> runCatching { Json.decodeFromString(Release.serializer(), row.projection) }.getOrNull()?.let { row.key to it } }.toMap()
+            .mapNotNull { row -> runCatching { lenient.decodeFromString(Release.serializer(), row.projection) }.getOrNull()?.let { row.key to it } }.toMap()
 
     /** A lead track stands for its album, so the album is shared; a track chosen for itself, or a single, shares that track. */
     fun shareText(ref: TrackRef, releaseTitle: String, pages: dev.bandpass.bandcamp.Pages): String? {

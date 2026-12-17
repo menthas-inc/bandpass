@@ -4,6 +4,7 @@ import com.sun.net.httpserver.HttpServer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.net.InetSocketAddress
 
@@ -59,5 +60,67 @@ class StreamRedirectTest {
 
     @Test fun noServerIsStatusZero() {
         assertEquals(0, StreamRedirect.resolve(path, "http://127.0.0.1:1").status)
+    }
+}
+
+/**
+ * The owner's stream redirect (2026-12-17): bandcamp.com answers 404 to it without the login's cookies and a redirect with them.
+ * The server here does the same: 404 without the Cookie header, 302 with it.
+ */
+class OwnerStreamRedirectTest {
+    private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+    private val base get() = "http://127.0.0.1:${server.address.port}"
+    private val seen = java.util.Collections.synchronizedList(mutableListOf<String?>())
+    private val paths = java.util.Collections.synchronizedList(mutableListOf<String>())
+    private val media = "https://t4.bcbits.com/stream/x/mp3-v0/5?p=0&t=abc"
+    private val path = "/stream_" + "redirect?enc=mp3-v0&track_id=5&t=a"
+    // Not a real cookie: a made-up value the test can look for.
+    private val login = "session=made-up-cookie-value"
+
+    private fun serve(location: String = media, setCookie: Boolean = false) {
+        server.createContext("/") { x ->
+            val c = x.requestHeaders.getFirst("Cookie"); seen += c; paths += x.requestURI.toString()
+            if (setCookie) x.responseHeaders.add("Set-Cookie", "tracker=1; Path=/")
+            if (c == login) { x.responseHeaders.add("Location", location); x.sendResponseHeaders(302, -1) } else x.sendResponseHeaders(404, -1)
+            x.close()
+        }
+        server.start()
+    }
+    @After fun stop() = server.stop(0)
+
+    @Test fun withoutTheCookieItIs404AndWithItTheRedirect() {
+        serve()
+        assertEquals(404, StreamRedirect.resolve(path, base).status)
+        val r = StreamRedirect.resolve(path, base, cookie = login)
+        assertEquals(200, r.status); assertEquals(media, r.body)
+        assertEquals(listOf<String?>(null, login), seen)
+    }
+
+    @Test fun theRedirectIsNeverFollowedSoTheCookieCannotReachTheTarget() {
+        serve(location = "$base/elsewhere")
+        val r = StreamRedirect.resolve(path, base, cookie = login)
+        assertEquals("$base/elsewhere", r.body)
+        assertEquals(listOf(path), paths)
+    }
+
+    @Test fun aSetCookieAnswerIsIgnored() {
+        serve(setCookie = true)
+        StreamRedirect.resolve(path, base, cookie = login)
+        StreamRedirect.resolve(path, base)
+        assertEquals(listOf<String?>(login, null), seen)
+    }
+
+    @Test fun theCookieGoesOnlyToTheStreamRedirectPath() {
+        serve()
+        assertEquals(0, StreamRedirect.resolve("/api/fan/2/collection_summary", base, cookie = login).status)
+        assertEquals(0, StreamRedirect.resolve("//evil.example$path", base, cookie = login).status)
+        assertTrue(seen.isEmpty())
+    }
+
+    @Test fun theCookieIsInNoReplyAndNoRequest() {
+        serve()
+        val replies = listOf(StreamRedirect.resolve(path, base, cookie = login), StreamRedirect.resolve(path, "http://127.0.0.1:1", cookie = login))
+        assertTrue(replies.none { it.toString().contains("made-up-cookie-value") })
+        assertTrue(!Request(path, resolve = true, asOwner = true).toString().contains("cookie", ignoreCase = true))
     }
 }

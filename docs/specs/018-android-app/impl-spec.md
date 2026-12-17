@@ -116,7 +116,7 @@ Endpoints:
 | --- | --- | --- | --- | --- |
 | `GET /api/fan/2/collection_summary` | none | `fan_id`, `collection_summary.tralbum_lookup` (owned vs wished by `purchased`), `follows.following` (the fan ids the person follows: no `following_fans` call is needed) | each refresh (background), Home open | `collection-summary.json` |
 | `POST /fan_dash_feed_updates` (form) | `fan_id`, `older_than` | `stories.entries`, `stories.oldest_story_date`, `story_collectors`, `fan_info`, `band_info`, `item_lookup` as `src/host/stories.ts` | refresh, first fill, range walk, Rebuild | `feed-updates.json` |
-| `GET /api/mobile/24/tralbum_details` | `band_id`, `tralbum_type`, `tralbum_id` | as `src/host/release.ts` and `streams.ts` (tracks, durations, `streaming_limit`, `label`, price, `has_digital_download`) | each new feed item (background), album open, play | `tralbum-details.json` |
+| `GET /api/mobile/24/tralbum_details` | `band_id`, `tralbum_type`, `tralbum_id` | as `src/host/release.ts` and `streams.ts` (tracks, durations, `label`, price, `has_digital_download`) | each new feed item (background), album open, play | `tralbum-details.json` |
 | `POST /api/tralbumcollectors/2/initial` (+ `/thumbs`) | as `src/host/supporters.ts` | buyer fan ids, count | each new feed item (background); slow orders (press) | `supporters-initial.json`, `supporters-thumbs.json` |
 | `POST /api/fancollection/1/collection_items` | `fan_id`, `older_than_token`, `count: 100` | items, `last_token` per item (013's rule: page from the last item's own token) | Owned open (person) | `fan-collection-100.json` |
 | `POST /api/fancollection/1/wishlist_items` | same | items, `added`, price, `last_token` | Wishlist open (person) | **new capture** (A-probe, slice B) |
@@ -224,7 +224,7 @@ Ported in behaviour, with the TypeScript tests' cases carried over as Kotlin tes
 - **The same item in two stories**: one entry, the newer story date, the union of story supporters.
 - **A heart on an item not in any list**, e.g. from search: stored in `collection` as wished on success, so Wishlist reflects it before its next read.
 - **Owned read stopped midway**: the copy is incomplete and says so; a later open continues from the start, merging by key (013).
-- **Play limit**: per phone, best-effort (feature spec item 16).
+- **Play limit**: Bandcamp's alone; the app counts and refuses nothing (feature spec item 16, 2026-12-16).
 - **A track removed by Bandcamp**: `tralbum_details` lacks it or answers 404, the row dims with "Unavailable", and playlists keep it.
 - **Process death mid-play**: the stored queue resumes, paused.
 - **Two refreshes at once** (worker and open): the refresh lock makes the second return at once.

@@ -24,7 +24,7 @@ class FakePort {
 
 vi.mock("../host/streams", async (orig) => ({
   ...(await orig<typeof import("../host/streams")>()),
-  fetchStreams: vi.fn(async (type: "a" | "t", id: number, bandId: number) => ({ ok: true, value: { type, id, albumId: type === "a" ? id : 0, bandId, title: "One", artist: "Band", artId: 1, label: "", releaseDate: 0, featuredTrackId: id, streamingLimit: 0, releaseUrl: null, price: 1, currency: "USD", purchasable: true, tracks: [{ id, num: 1, title: "One", duration: 100, streamable: true, url: `https://t4.bcbits.com/stream/x/mp3-128/${id}`, price: 1 }] } })),
+  fetchStreams: vi.fn(async (type: "a" | "t", id: number, bandId: number) => ({ ok: true, value: { type, id, albumId: type === "a" ? id : 0, bandId, title: "One", artist: "Band", artId: 1, label: "", releaseDate: 0, featuredTrackId: id, releaseUrl: null, price: 1, currency: "USD", purchasable: true, tracks: [{ id, num: 1, title: "One", duration: 100, streamable: true, url: `https://t4.bcbits.com/stream/x/mp3-128/${id}`, price: 1 }] } })),
 }));
 // Rebuild's two calls to Bandcamp answer at once: the range is covered and the cards are loaded.
 vi.mock("./walk", async (orig) => ({ ...(await orig<typeof import("./walk")>()), walk: vi.fn(async () => ({ stopped: "covered", inRange: 10, walk: { oldest: null, newest: null, end: false, stories: [] } })) }));

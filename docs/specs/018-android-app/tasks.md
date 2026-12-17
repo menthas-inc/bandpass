@@ -52,7 +52,7 @@ Three slices, built in order; each closes with its live pass on the Pixel 9 (QUA
 - [x] **A10** `play/PlaybackService`.
   - `MediaLibraryService` with ExoPlayer, audio focus and becoming-noisy on.
   - The resolving data source over `bandpass://track/...` URIs.
-  - One retry, then skip; the free-play count and skip; heard at three seconds.
+  - One retry, then skip; heard at three seconds.
   - Test first: `ResolverTest` (a `bandpass://` URI resolves through a fake engine; a failure surfaces as `PlaybackException`) and `PlayRulesTest` (the limit skip, ported from `src/worker/player.ts`'s cases; heard at 3 s, not at 2.9).
   - (AC-18, AC-19, AC-23, AC-24, AC-25)
 - [x] **A11** Queue persistence and `onPlaybackResumption`. Test first: `QueueStoreTest` (the queue round-trips with no URL; a resume restores index and position, paused). (AC-22)

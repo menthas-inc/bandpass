@@ -464,8 +464,8 @@ class ScreensTest {
     // S4, 2026-11-03: "1 tracks", and a one-track album's two hearts spoke the same name.
     @Test fun aOneTrackAlbumSaysTrackAndItsTwoHeartsAreTold() {
         val names = mutableListOf<String>()
-        val r = Release("a1", "a", 1, 1, 7, "Glizzy", "Ploy", "", 0, 0, 0, listOf(ReleaseTrack(1, "Glizzy", 430.0, 1, true)), 1, 0, null, null, true, false)
-        compose.setContent { AlbumScreen(AlbumState(r, Status.Ready, highlight = 0, null, null, emptyMap()), {}, { _, name -> names += name }, {}, {}, {}, {}) }
+        val r = Release("a1", "a", 1, 1, 7, "Glizzy", "Ploy", "", 0, 0, 0, listOf(ReleaseTrack(1, "Glizzy", 430.0, 1, true)), 1, null, null, true, false)
+        compose.setContent { AlbumScreen(AlbumState(r, Status.Ready, highlight = 0, null, null), {}, { _, name -> names += name }, {}, {}, {}, {}) }
         compose.onNodeWithText("1 track · 7 min", substring = true).assertIsDisplayed()
         assertEquals(listOf("Glizzy, track"), names.distinct())
     }
@@ -473,8 +473,8 @@ class ScreensTest {
     @Test fun anUnstreamableTrackSaysWhyAndDoesNotPlay() {
         val played = mutableListOf<Long>()
         val r = Release("a1", "a", 1, 1, 7, "Colourgrade", "Tirzah", "Domino", 0, 0, 0,
-            listOf(ReleaseTrack(1, "Open", 60.0, 1, true), ReleaseTrack(2, "Sleeping", 0.0, 2, false)), 1, 0, null, null, true, preorder = true)
-        compose.setContent { AlbumScreen(AlbumState(r, Status.Ready, highlight = 1, null, null, emptyMap()), {}, { _, _ -> }, {}, {}, { played += it }, {}) }
+            listOf(ReleaseTrack(1, "Open", 60.0, 1, true), ReleaseTrack(2, "Sleeping", 0.0, 2, false)), 1, null, null, true, preorder = true)
+        compose.setContent { AlbumScreen(AlbumState(r, Status.Ready, highlight = 1, null, null), {}, { _, _ -> }, {}, {}, { played += it }, {}) }
         compose.onNodeWithText("Preorder").assertIsDisplayed()
         compose.onNodeWithText("Sleeping").performClick()
         compose.onNodeWithText("Open").performClick()

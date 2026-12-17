@@ -135,7 +135,7 @@ DB file `bandpass.db`, version 14 (Room, automatic migrations 1 to 14; two specs
 | DATA-03 | `release` (key pk, projection, fetchedAt) | Kept 30 days; 1 day when it holds an unstreamable track. | data/Db.kt:107, data/BandStore.kt:28 |
 | DATA-04 | `buyers` (key pk, fanIds, complete, fetchedAt) | Fetched with the release; first 200 ids used by Like. | data/Db.kt:110 |
 | DATA-05 | `heard` (key pk, at) | No local bound (server bound 200 000). | data/Db.kt:116 |
-| DATA-06 | `plays` (trackId pk, count) | Free-play counts; no bound. | data/Db.kt:137 |
+| DATA-06 | `plays` (trackId pk, count) | Unused since 2026-12-16 (was the free-play counts); the table stays, nothing reads or writes it. | data/Db.kt:137 |
 | DATA-07 | `queue` (id pk always 0, state JSON) | One row; PLAY-27. | data/Db.kt:141 |
 | DATA-08 | `mine` (key, owned, bandId default 0) | Replaced as a whole by each summary read. | data/Db.kt:145 |
 | DATA-09 | `pacing` (id 0, hourKey, hourCount, dayKey, dayCount, pausedUntil, limited) | One row. | data/Db.kt:191 |
@@ -246,21 +246,21 @@ Verification: `T/feed/FeedOrdersTest.kt` (12), `T/feed/ListRankingTest.kt` (8), 
 | PLAY-07 | Heard at 3 s: 3 000 ms of SOUND counts (a 1 s ticker adds a second only while playing), not wall time. Reaching it marks heard the keys `t<trackId>` and the release key (`a<id>` or `t<id>`), which syncs. | play/PlayRules.kt:6-9, play/PlaybackService.kt:79, :206-210 |
 | PLAY-08 | A listen row is written only for a heard track: seconds clamped 0..86 400, outcome `ended` or `skipped`, album = `a<tralbumId>` if the item is an album, else `a<albumId>` if > 0, else null; duration 0..86 400; origin from the item. | play/PlayRules.kt:11 |
 | PLAY-09 | A listen is written on item transition, on pause and on end; rows older than 90 days are dropped on each write; a sync follows each listen and each heard mark. | play/PlaybackService.kt:241, :386 |
-| PLAY-10 | Play counts (free plays): counted once, the first time a track sounds (`countedFor`); `plays` upserted. | play/PlaybackService.kt:77, :135-136, data/Db.kt:137 |
-| PLAY-11 | Play limit: a track whose release says a free-play limit L may play when `L <= 0 || plays < L`; otherwise "Play limit reached", not playable and skipped by the queue. | play/PlayRules.kt:15, play/Resolver.kt:12 |
+| PLAY-10 | Removed 2026-12-16: no play count is kept (the free-play limit is Bandcamp's alone). | play/PlaybackService.kt:77, :135-136, data/Db.kt:137 |
+| PLAY-11 | Removed 2026-12-16: no play limit of ours; a track Bandcamp refuses fails as any track ("Couldn't play this track"). | play/PlayRules.kt:15, play/Resolver.kt:12 |
 | PLAY-12 | Resolver: for a track it reads the release (EP-03, stored), takes the stream URL for the track id, and checks the limit. A per-release answer is held 10 minutes, at most 20 releases. Stream URLs are fetched fresh, never stored; they expire. | play/Resolver.kt:32, :48, :65 |
 | PLAY-13 | A stream URL on `*.bcbits.com` is used as it is. | play/Resolver.kt:32 |
 | PLAY-14 | A `bandcamp.com/stream_redirect?...` URL is resolved natively (EP-11): path and query only, and the answer's Location is used. | play/Resolver.kt:48, bandcamp/StreamRedirect.kt:17 |
 | PLAY-15 | The resolved URL must be https on `*.bcbits.com`, else the load fails. | play/Resolver.kt:48 |
 | PLAY-16 | Resolver failures: Paused calls give CallsPaused(until, why); no connection gives Offline; others an I/O error. | play/Resolver.kt:14, :16, :58 |
-| PLAY-17 | Error policy (`onError`): CallsPaused is Hold; a network cause (offline, unknown host, timeout, socket, TLS) is Wait; PlayLimitReached is Skip; not yet retried is Retry; 3 failures in a row with none sounding is Stop; otherwise Skip. One automatic retry, then the queue advances. | play/PlayRules.kt:17-31 |
+| PLAY-17 | Error policy (`onError`): CallsPaused is Hold; a network cause (offline, unknown host, timeout, socket, TLS) is Wait; not yet retried is Retry; 3 failures in a row with none sounding is Stop; otherwise Skip. One automatic retry, then the queue advances. | play/PlayRules.kt:17-31 |
 | PLAY-18 | Notes (exact): "Slow connection. Loading…" after 5 s, "No connection. Still trying…", "The connection is too slow. Trying again shortly" (retry after 15 s), "No connection. Plays again when it's back", "Couldn't play these tracks", "Couldn't play this track", "Play limit reached", "Paused by Bandcamp's limit". | play/PlaybackService.kt:388-391 |
 | PLAY-19 | Buffer: 10 minutes ahead; the player holds the network awake while playing; pauses when headphones unplug; audio use MUSIC; offline gives no retry delay. | play/PlaybackService.kt:114, :387 |
 | PLAY-20 | Release builds log nothing about streams. | play/PlaybackService.kt:90 |
 | PLAY-21 | Queue insert for a press inside an album: the album goes after the playing item and after earlier "queued" items; the list it came from carries on after it. Inserted items have `queued = true`; `queueAt(queue, current)` gives the position. | play/Tracks.kt:76, :84, :93 |
 | PLAY-22 | `insertAlbum` returns the new queue and the index to start at; the queue's playlist metadata title is the source line. | play/Tracks.kt:84, MainActivity.kt:446-454 |
 | PLAY-23 | Album step (|<< and >>|): move to the start of the next release in the queue, or back to the start of the one before (the start of an album = first item of the run of the same album). A track of an album counts as that album. | play/Tracks.kt:99, :93 |
-| PLAY-24 | `unplayable`: a playlist track that cannot play (not streamable, play limit used up) is dimmed and cannot be pressed or added; it keeps its heart. | play/Tracks.kt:47 |
+| PLAY-24 | `unplayable`: a playlist track that cannot play (not streamable) is dimmed and cannot be pressed or added; it keeps its heart. | play/Tracks.kt:47 |
 | PLAY-25 | `refsOf(release)`: streamable tracks only; `leadOf`: the story's lead track, else the most bought, else track 1. A track on an album opens the album (`wholeOf`). | play/Tracks.kt:107-113 |
 | PLAY-26 | Share text: page URL of the track or release (from `tralbum_details` pages), read at press time and not kept; one share at a time; "Getting the link…" while reading; failure line "Couldn't share this" plus the status. | play/Tracks.kt:63, :70, MainActivity.kt:494 |
 | PLAY-27 | Queue persistence: `SavedQueue(source, items, index, positionMs)` as JSON in the one `queue` row; saved on item transition and on pause; the next open restores it paused at the position. | play/TrackRef.kt:68, data/Db.kt:141 |

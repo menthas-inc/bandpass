@@ -160,16 +160,18 @@ public struct Request: Sendable, Equatable, Hashable, Codable {
     public var headers: [String: String]?
     /// Adds the page's crumb for this path (`collect_item_cb`) to the form, read at call time and never returned.
     public var crumbFor: String?
-    /// The stream redirect: read natively, never by the page (impl-spec Open call 1).
+    /// The stream redirect: read natively, never by the page (impl-spec Open call 1); with no cookie, unless `asOwner`.
     public var resolve: Bool
-    public init(_ path: String, method: String = "GET", form: [String: String]? = nil, json: JSONValue? = nil, headers: [String: String]? = nil, crumbFor: String? = nil, resolve: Bool = false) {
-        self.path = path; self.method = method; self.form = form; self.json = json; self.headers = headers; self.crumbFor = crumbFor; self.resolve = resolve
+    /// With `resolve`: the owner's stream redirect, asked with the web view's cookies for bandcamp.com. The flag only: the cookie is read at call time and goes nowhere else.
+    public var asOwner: Bool
+    public init(_ path: String, method: String = "GET", form: [String: String]? = nil, json: JSONValue? = nil, headers: [String: String]? = nil, crumbFor: String? = nil, resolve: Bool = false, asOwner: Bool = false) {
+        self.path = path; self.method = method; self.form = form; self.json = json; self.headers = headers; self.crumbFor = crumbFor; self.resolve = resolve; self.asOwner = asOwner
     }
-    enum CodingKeys: String, CodingKey { case path, method, form, json, headers, crumbFor, resolve }
+    enum CodingKeys: String, CodingKey { case path, method, form, json, headers, crumbFor, resolve, asOwner }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.init(try c.decode(String.self, forKey: .path), method: c.lenient(.method, "GET"), form: c.lenientOptional(.form), json: c.lenientOptional(.json),
-                  headers: c.lenientOptional(.headers), crumbFor: c.lenientOptional(.crumbFor), resolve: c.lenient(.resolve, false))
+                  headers: c.lenientOptional(.headers), crumbFor: c.lenientOptional(.crumbFor), resolve: c.lenient(.resolve, false), asOwner: c.lenient(.asOwner, false))
     }
 }
 
@@ -281,15 +283,14 @@ public struct Release: Sendable, Equatable, Hashable, Codable {
     public var releaseDate: Int64
     public var tracks: [ReleaseTrack]
     public var featuredTrackId: Int64
-    public var streamingLimit: Int
     public var price: Double?
     public var currency: String?
     public var purchasable: Bool, preorder: Bool
     public init(key: String, type: String, id: Int64, albumId: Int64, bandId: Int64, title: String, artist: String, label: String, artId: Int64, bandImageId: Int64,
-                releaseDate: Int64, tracks: [ReleaseTrack], featuredTrackId: Int64, streamingLimit: Int, price: Double?, currency: String?, purchasable: Bool, preorder: Bool) {
+                releaseDate: Int64, tracks: [ReleaseTrack], featuredTrackId: Int64, price: Double?, currency: String?, purchasable: Bool, preorder: Bool) {
         self.key = key; self.type = type; self.id = id; self.albumId = albumId; self.bandId = bandId; self.title = title; self.artist = artist; self.label = label
         self.artId = artId; self.bandImageId = bandImageId; self.releaseDate = releaseDate; self.tracks = tracks; self.featuredTrackId = featuredTrackId
-        self.streamingLimit = streamingLimit; self.price = price; self.currency = currency; self.purchasable = purchasable; self.preorder = preorder
+        self.price = price; self.currency = currency; self.purchasable = purchasable; self.preorder = preorder
     }
 }
 
@@ -374,6 +375,18 @@ public struct CollectionPage: Sendable, Equatable, Hashable {
     public var next: String?
     public var dropped: Int
     public init(items: [CollectionItem], more: Bool, next: String?, dropped: Int) { self.items = items; self.more = more; self.next = next; self.dropped = dropped }
+}
+
+/// One owned purchase to ask the streams of: its key, the second it was bought in, and how many owned rows share that second (`same`); `cached`: the release is already in the phone's cache.
+public struct OwnedPurchase: Sendable, Equatable, Hashable {
+    public var fanId: Int64, key: String, at: Int64, same: Int, cached: Bool
+    public init(fanId: Int64, key: String, at: Int64, same: Int, cached: Bool) { self.fanId = fanId; self.key = key; self.at = at; self.same = same; self.cached = cached }
+}
+
+/// The owner's streams of one purchase: every track, and its signed mp3-v0 URL for this play only (never stored, never logged).
+public struct OwnStreams: Sendable, Equatable {
+    public var tracks: [ReleaseTrack], streams: [Int64: String]
+    public init(tracks: [ReleaseTrack], streams: [Int64: String]) { self.tracks = tracks; self.streams = streams }
 }
 
 /// Namespace of `collection_items` / `wishlist_items` (parse and fetch are BPHost's).

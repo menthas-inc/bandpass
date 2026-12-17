@@ -115,14 +115,24 @@ extension Bandpass {
                             set: { call, fan, type, id, band, on in await Wishlist.set(call, fanId: fan, itemType: type, itemId: id, bandId: band, on: on).then { _ in .ok(on) } }))
     }
 
+    /// The purchase to ask `ref`'s MP3 V0 streams of: its row in the owned list (release, else the track alone, else its album), or nil for a guest, a track not owned, or an owned list never read.
+    nonisolated static func ownedPurchase(_ db: Database, _ ref: TrackRef) async -> OwnedPurchase? {
+        guard !ref.guest, case .in(let fan) = Session.shared.current else { return nil }
+        var row = await db.collection.one("owned", ref.releaseKey)
+        if row == nil { row = await db.collection.one("owned", "t\(ref.trackId)") }
+        if row == nil, ref.albumId > 0 { row = await db.collection.one("owned", "a\(ref.albumId)") }
+        guard let row, row.added > 0 else { return nil }
+        return OwnedPurchase(fanId: fan, key: row.key, at: row.added, same: await db.collection.boughtAt("owned", row.added), cached: await db.cache.release(ref.releaseKey) != nil)
+    }
+
     func makePlayer(session: any AudioSessionPort) -> Player {
         let db = db, press = press
         // The release read to play a track is the album page's too, so the playing and the next tracks' albums open with no connection.
         let resolver = Resolver(.init(call: press, fetch: { await Releases.fetch($0, type: $1, id: $2, bandId: $3) }, parse: { Releases.parse($0) }, streams: { Releases.streams($0) },
-                                      plays: { await db.play.plays($0)?.count ?? 0 },
-                                      keep: { rel in if let d = try? JSONEncoder().encode(rel) { await db.cache.putRelease(ReleaseRow(key: rel.key, projection: String(decoding: d, as: UTF8.self), fetchedAt: wallClockMs())) } }))
+                                      keep: { rel in if let d = try? JSONEncoder().encode(rel) { await db.cache.putRelease(ReleaseRow(key: rel.key, projection: String(decoding: d, as: UTF8.self), fetchedAt: wallClockMs())) } },
+                                      owned: { ref in await Bandpass.ownedPurchase(db, ref) }, ownStreams: { await Collections.fetchOwn($0, $1) }))
         return Player(ports: PlayerPorts(
-            resolve: { try await resolver.url($0, fresh: $1) }, served: { await resolver.served($0) }, plays: { await db.play.plays($0)?.count ?? 0 }, putPlays: { await db.play.putPlays($0) },
+            resolve: { try await resolver.url($0, fresh: $1) }, served: { await resolver.served($0) },
             heard: { await db.play.heard($0) }, listen: { await db.play.listen($0) }, dropListens: { await db.play.dropListens($0) },
             syncNow: { await Bandpass.shared.syncNow() }, queue: { await db.play.queue() }, putQueue: { await db.play.putQueue($0) }, online: { Net.shared.online }, loggedIn: { if case .in = Session.shared.current { true } else { false } },
             beginBackgroundTask: {
@@ -136,7 +146,6 @@ extension Bandpass {
         return LibrarySources(.init(
             playlists: { await current(playlists.all()) ?? [] }, playlistTracks: { await current(playlists.tracks($0)) ?? [] },
             heldReleases: { tracks in Tracks.heldReleases(await db.cache.releasesFor(Array(Set(tracks.map { "\($0.type)\($0.tralbumId)" })))) },
-            plays: { ids in Dictionary((await current(db.play.playsFor(ids)) ?? []).map { ($0.trackId, $0.count) }, uniquingKeysWith: { a, _ in a }) },
             feed: { order in
                 let mine = await current(db.mine.flow()) ?? []
                 let selection = await current(settings.selection()) ?? Selection()

@@ -33,7 +33,6 @@ import BPModel
         let r = ok(Releases.parse(fixture("tralbum-details.json")))
         #expect(r.key == "a429290614")
         #expect(r.tracks.count == 11)
-        #expect(r.streamingLimit == 3)
         #expect(Mirror(reflecting: r).children.allSatisfy { !($0.label ?? "").lowercased().contains("url") })
         #expect(Mirror(reflecting: r.tracks[0]).children.allSatisfy { !($0.label ?? "").lowercased().contains("url") })
     }
@@ -143,6 +142,15 @@ import BPModel
         #expect(first.currency == "EUR")
         #expect(first.added > 0 && first.purchasable && !first.preorder)
         #expect(page.items[4].type == "t")
+    }
+
+    /// A token starts with the purchase second, so an owned row's date is `purchased`; the fixture's hand-added rows have `added` 28 Sep and `purchased` 16 Sep.
+    @Test func anItemsDateIsWhenItWasPurchasedElseWhenItWasAdded() {
+        let page = ok(Collections.parse(json("fan-collection-100.json")["ok"]!.jsonString))
+        #expect(page.items.first { $0.key == "a9999999901" }?.added == 1789516800)
+        #expect(page.items.first { $0.key == "a81363616" }?.added == 1790553600)           // purchased and added agree
+        let wish = "{\"items\":[{\"tralbum_id\":5,\"tralbum_type\":\"a\",\"band_id\":1,\"added\":\"28 Sep 2026 00:00:00 GMT\"}],\"more_available\":false}"
+        #expect(ok(Collections.parse(wish)).items.first?.added == 1790553600)               // a wishlist row has no purchase
     }
 
     @Test func aCollectionErrorEnvelopeIsEmptyAndAMovedShapeIsShape() {

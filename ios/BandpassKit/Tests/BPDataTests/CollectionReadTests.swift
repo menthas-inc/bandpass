@@ -144,6 +144,19 @@ struct CollectionReadTests {
         #expect((await w.keys()).contains("a9991"))
     }
 
+    /// 2026-12-17: rows read before then hold the day a record was wished for, and its streams are asked by the second it was bought.
+    @Test func anOwnedListReadBeforeItHeldPurchaseDatesIsReadWholeOnceMore() async throws {
+        w.now.value = 1_797_000_000_000                             // 2026-12-11
+        _ = try await w.store.read(w.call, .owned, fanId: 1); _ = try await w.store.read(w.call, .wishlist, fanId: 1)
+        w.now.value = 1_797_600_000_000                             // 2026-12-18
+        w.cursors.clear(); _ = try await w.store.read(w.call, .owned, fanId: 1)
+        #expect(w.cursors.count == 3)
+        w.cursors.clear(); w.now.value += 60_000; _ = try await w.store.read(w.call, .owned, fanId: 1)
+        #expect(w.cursors.count == 1)
+        w.cursors.clear(); _ = try await w.store.read(w.call, .wishlist, fanId: 1)
+        #expect(w.cursors.count == 1)                               // a wishlist row's date was right
+    }
+
     @Test func aListThatAgreesWithTheSummaryIsReadNewestFirstAsBefore() async throws {
         _ = try await w.store.read(w.call, .wishlist, fanId: 1)
         w.now.value += 2 * 86_400_000

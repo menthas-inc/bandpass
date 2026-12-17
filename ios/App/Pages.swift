@@ -189,7 +189,6 @@ struct AlbumPage: View {
     private let app = AppModel.shared, p = Playing.shared
     @State private var release: Release?
     @State private var status = Status.loading
-    @State private var plays: [Int64: Int] = [:]
 
     /// The album refreshes on open: the cache draws at once, Bandcamp's answer replaces it.
     private func load() async {
@@ -213,10 +212,9 @@ struct AlbumPage: View {
     }
 
     var body: some View {
-        let db = app.g.db, ids = release?.tracks.map(\.id) ?? []
         AlbumScreen(
             s: AlbumState(release: release, status: status, highlight: track > 0 ? track : type == "t" ? id : 0, playingTrack: p.ref?.trackId,
-                          startingTrack: p.starting.flatMap { $0.hasPrefix("track") ? Int64($0.dropFirst(5)) : nil }, plays: plays),
+                          startingTrack: p.starting.flatMap { $0.hasPrefix("track") ? Int64($0.dropFirst(5)) : nil }),
             onPlayAll: { if let r = release { p.playInQueue(refs(r), "Playing \(r.title)", "track\(r.tracks.first?.id ?? 0)") } },
             onPlayTrack: { tid in if let r = release { p.playInQueue(Array(refs(r).drop { $0.trackId != tid }), "Playing \(r.title)", "track\(tid)") } },
             onRetry: { if status != .loading { Task { await load() } } },
@@ -227,7 +225,6 @@ struct AlbumPage: View {
             onShareAlbum: { if let r = release { app.share(TrackRef(bandId: band, type: r.type, tralbumId: r.id, trackId: 0, title: r.title, artist: r.artist, lead: true)) } },
             onShareTrack: { tid in if let r = release, let t = r.tracks.first(where: { $0.id == tid }) { app.share(TrackRef(bandId: band, type: r.type, tralbumId: r.id, trackId: tid, title: t.title, artist: r.artist)) } })
         .task { if release == nil || status != .ready { await load() } }
-        .reads(ids, { await db.play.playsFor(ids) }) { plays = Dictionary($0.map { ($0.trackId, $0.count) }, uniquingKeysWith: { a, _ in a }) }
     }
 }
 

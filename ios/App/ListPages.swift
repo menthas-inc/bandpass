@@ -358,11 +358,10 @@ struct PlaylistPage: View {
     private let app = AppModel.shared, p = Playing.shared
     @State private var tracks: [PlaylistTrack]?
     @State private var held: [String: Release] = [:]
-    @State private var plays: [Int64: Int] = [:]
 
     var body: some View {
         let lists = app.g.playlists, db = app.g.db, all = tracks ?? [], name = app.playlists?.first { $0.id == id }?.name
-        let gone = Tracks.unplayable(all, held, plays: plays), ids = all.map(\.trackId)
+        let gone = Tracks.unplayable(all, held), ids = all.map(\.trackId)
         PlaylistScreen(
             name: name, tracks: all, playingTrack: p.ref?.trackId, starting: p.starting,
             onPlay: { i in
@@ -379,7 +378,6 @@ struct PlaylistPage: View {
             let h = await offMain { Tracks.heldReleases(rows) }
             if !Task.isCancelled { held = h }
         }
-        .reads(ids, { await db.play.playsFor(ids) }) { plays = Dictionary($0.map { ($0.trackId, $0.count) }, uniquingKeysWith: { a, _ in a }) }
     }
 }
 

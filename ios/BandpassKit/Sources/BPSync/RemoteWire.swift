@@ -41,7 +41,7 @@ public enum RemoteWire {
             s.was = o["was"]?.string.map { Wire.words($0, maxText) }; s.fresh = r.bool("fresh", false); s.you = r.bool("you", false)
         }
         if let d = o["did"], !d.isNull { s.did = d.string.map { Wire.words($0, maxText) }; if s.did?.isEmpty ?? true { return nil } }
-        s.no = r.bool("no", false); s.plays = r.int("plays", 0); s.playedS = r.int("playedS", 0); s.heard = r.bool("heard", false)
+        s.no = r.bool("no", false); s.playedS = r.int("playedS", 0); s.heard = r.bool("heard", false)
         return r.bad ? nil : s
     }
 
@@ -106,7 +106,7 @@ public enum RemoteWire {
         var o: [String: JSONValue] = ["claim": .bool(p.claim), "v": .int(Int64(p.v)), "index": .int(Int64(p.index)), "positionMs": .int(Int64(p.positionMs)), "sounding": .bool(p.sounding),
                                       "starting": .bool(p.starting), "durationMs": .int(Int64(p.durationMs)), "note": .string(String(p.note.prefix(maxText)))]
         if let q = p.queue { o["queue"] = .array(q.map(value)); o["source"] = .string(String(p.source.prefix(maxText))) }
-        if let did = p.did { o["did"] = .string(did); o["no"] = .bool(p.no); o["plays"] = .int(Int64(p.plays)); o["playedS"] = .int(Int64(p.playedS)); o["heard"] = .bool(p.heard) }
+        if let did = p.did { o["did"] = .string(did); o["no"] = .bool(p.no); o["playedS"] = .int(Int64(p.playedS)); o["heard"] = .bool(p.heard) }
         return JSONValue.object(o).jsonString
     }
 

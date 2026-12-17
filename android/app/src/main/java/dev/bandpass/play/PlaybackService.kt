@@ -35,7 +35,6 @@ import dev.bandpass.MainActivity
 import dev.bandpass.R
 import dev.bandpass.bandcamp.Engine
 import dev.bandpass.data.Heard
-import dev.bandpass.data.Plays
 import dev.bandpass.data.QueueRow
 import dev.bandpass.data.Playlists
 import dev.bandpass.session.Session
@@ -87,7 +86,8 @@ class PlaybackService : MediaLibraryService() {
         val db = Bandpass.db(this)
         dev.bandpass.Net.watch(this)
         // The release read to play a track is the album page's too, so the playing and the next tracks' albums open with no connection.
-        val resolver = Resolver(call = Bandpass.press(this), plays = { db.play().plays(it)?.count ?: 0 },
+        val resolver = Resolver(call = Bandpass.press(this),
+            owned = { ref -> ownedPurchase(db, ref) }, background = scope,
             keep = { db.cache().putRelease(dev.bandpass.data.ReleaseRow(it.key, kotlinx.serialization.json.Json.encodeToString(dev.bandpass.bandcamp.Release.serializer(), it), System.currentTimeMillis())) })
         // Spec 036: what really plays is the pick, the featured track or the first that streams: the item, the notification, the heard mark, the saved queue and the listen row follow it.
         resolver.served = { ref, s, title -> scope.launch { adopt(ref, s, title) } }
@@ -108,9 +108,10 @@ class PlaybackService : MediaLibraryService() {
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             // Ten minutes read ahead, not fifty seconds: the playing track whole and the next one or two begun, so a gap in the
-            // signal (the subway, 2026-12-13) plays on from what is held. mp3-128 is about a megabyte a minute.
+            // signal (the subway, 2026-12-13) plays on from what is held. MP3 V0 is about 1.8 MB a minute, 128 was one; the
+            // default 12.5 MB cap would stop at about seven minutes of V0, so time decides, not bytes.
             .setLoadControl(androidx.media3.exoplayer.DefaultLoadControl.Builder().setBufferDurationsMs(AHEAD_MS, AHEAD_MS,
-                androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS, androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS).build())
+                androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS, androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS).setPrioritizeTimeOverSizeThresholds(true).build())
             .build()
         forgetItem = { item -> TrackRef.parse(Uri.parse(item.mediaId))?.let(resolver::forget) }
         var leaving: MediaItem? = null
@@ -121,9 +122,7 @@ class PlaybackService : MediaLibraryService() {
                 val ref = item?.let(::refOf)
                 logListen(ended = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT)
                 current.value = ref
-                // 038 AC-11: what a move brought is set after the change has cleared the tally, or the sound starting would count the track again.
-                val brought = tally.transition(ref?.trackId)
-                if (brought > 0 && ref != null) scope.launch { if ((db.play().plays(ref.trackId)?.count ?: 0) < brought) db.play().putPlays(Plays(ref.trackId, brought)) }
+                tally.transition(ref?.trackId)
                 Playing.note.value = null
                 save(player)
             }
@@ -131,11 +130,6 @@ class PlaybackService : MediaLibraryService() {
                 if (!isPlaying) { save(player); return }
                 skipped = 0
                 waiting = false
-                // A play counts once its track sounds, not when the queue passes over it (S3: a paused queue skipped through every track).
-                val ref = current.value ?: return
-                if (tally.countedFor == ref.trackId) return
-                tally.countedFor = ref.trackId
-                scope.launch { db.play().putPlays(Plays(ref.trackId, (db.play().plays(ref.trackId)?.count ?: 0) + 1)) }
             }
             // A pause by the person ends a wait: nothing starts again behind their back. The service's own pause, from inside
             // onPlayerError, arrives here after the handler set the wait (Media3 defers nested events), so it is passed over once.
@@ -179,8 +173,8 @@ class PlaybackService : MediaLibraryService() {
                     // Three in a row failed: the queue stays here, paused, rather than asking Bandcamp for every track after it.
                     PlayRules.OnError.Stop -> { skipped = 0; player.pause(); Playing.note.value = "Couldn't play these tracks" }
                     PlayRules.OnError.Skip -> {
-                        if (causes.none { it is PlayLimitReached }) skipped++
-                        Playing.note.value = if (causes.any { it is PlayLimitReached }) "Play limit reached" else "Couldn't play this track"
+                        skipped++
+                        Playing.note.value = "Couldn't play this track"
                         if (player.hasNextMediaItem()) { player.seekToNextMediaItem(); player.prepare(); player.play() }
                     }
                 }
@@ -202,7 +196,7 @@ class PlaybackService : MediaLibraryService() {
         val asked = SessionPlayer(player) { session?.let { s -> s.controllerForCurrentRequest?.let { !ours(s, it) && link.playByOther() } } ?: false }
         session = MediaLibrarySession.Builder(this, asked, Callback()).setSessionActivity(open).build()
         // 038: the real player is the link's; the service holds the link while this phone is the player, the activity while it is in front.
-        link.local = ServiceLocal(player, tally) { db.play().plays(it)?.count ?: 0 }
+        link.local = ServiceLocal(player, tally)
         val settings = Bandpass.settings(this)
         scope.launch {
             combine(settings.devices, settings.sync, link.role) { on, sync, role -> on && sync != null && role == RemoteLink.Role.Player }
@@ -420,6 +414,14 @@ class PlaybackService : MediaLibraryService() {
     }
 
     companion object {
+        /** The purchase to ask [ref]'s MP3 V0 streams of: its row in the owned list (release, else the track alone, else its album), or null for a guest, a track not owned, or an owned list never read. */
+        internal suspend fun ownedPurchase(db: dev.bandpass.data.Db, ref: TrackRef): dev.bandpass.bandcamp.Owned? {
+            val fan = Bandpass.fan()?.takeIf { !ref.guest } ?: return null
+            val dao = db.collection()
+            val row = dao.one("owned", ref.releaseKey) ?: dao.one("owned", "t${ref.trackId}") ?: ref.albumId.takeIf { it > 0 }?.let { dao.one("owned", "a$it") } ?: return null
+            if (row.added <= 0) return null
+            return dev.bandpass.bandcamp.Owned(fan, row.key, row.added, dao.boughtAt("owned", row.added), db.cache().release(ref.releaseKey) != null)
+        }
         private const val LISTENS_KEPT_MS = 90 * 86_400_000L
         private const val AHEAD_MS = 10 * 60_000
         private const val SLOW_MS = 5_000L

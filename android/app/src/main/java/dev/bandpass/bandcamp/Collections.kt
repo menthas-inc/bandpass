@@ -16,6 +16,12 @@ data class CollectionItem(
     val hidden: Boolean = false,
 )
 
+/** One owned purchase to ask the streams of: its key, the second it was bought in, and how many owned rows share that second ([same]); [cached]: the release is already in the phone's cache. */
+data class Owned(val fanId: Long, val key: String, val at: Long, val same: Int, val cached: Boolean)
+
+/** The owner's streams of one purchase: every track, and its signed mp3-v0 URL for this play only (never stored, never logged). */
+data class OwnStreams(val tracks: List<ReleaseTrack>, val streams: Map<Long, String>)
+
 data class CollectionPage(val items: List<CollectionItem>, val more: Boolean, val next: String?, val dropped: Int)
 
 /** `POST /api/fancollection/1/collection_items` and `wishlist_items`: the same item shape (research/wishlist, research/fan). */
@@ -28,7 +34,7 @@ object Collections {
         val also_collected_count: Int? = null, val is_purchasable: Boolean? = null, val is_preorder: Boolean? = null,
         val num_streamable_tracks: Int? = null, val is_private: Boolean? = null, val hidden: Boolean? = null, val is_subscriber_only: Boolean? = null,
         val album_id: Long? = null, val label_id: Long? = null, val price: Double? = null, val currency: String? = null,
-        val added: String? = null, val token: String? = null, val is_subscription_item: Boolean? = null,
+        val added: String? = null, val purchased: String? = null, val token: String? = null, val is_subscription_item: Boolean? = null,
     )
     @Suppress("PropertyName") @Serializable private class Envelope(val items: List<JsonElement>, val more_available: Boolean? = null, val last_token: String? = null)
     @Serializable private class Error(val error: Boolean? = null)
@@ -59,7 +65,8 @@ object Collections {
         title = r.item_title.orEmpty().take(400), artist = r.band_name.orEmpty().take(400), supporters = r.also_collected_count ?: -1,
         purchasable = r.is_purchasable != false && (r.item_type == null || r.item_type == "album" || r.item_type == "track"),
         preorder = r.is_preorder == true, trackCount = r.num_streamable_tracks, price = r.price, currency = r.currency?.take(3),
-        added = bandcampSeconds(r.added), labelId = r.label_id ?: 0, hidden = r.is_private == true || r.hidden == true,
+        // A token starts with the purchase second, so an owned row's date is `purchased`; a wishlist row has none and keeps `added`.
+        added = bandcampSeconds(r.purchased).takeIf { it > 0 } ?: bandcampSeconds(r.added), labelId = r.label_id ?: 0, hidden = r.is_private == true || r.hidden == true,
         kind = when {
             r.is_subscription_item == true || r.item_type == "subscription" -> "Subscription"
             r.item_type == "package" -> "Package"
@@ -74,5 +81,30 @@ object Collections {
             put("fan_id", fanId); put("older_than_token", cursor ?: "${nowMs / 1000}::a::"); put("count", 100)
         }
         return call(Request(kind.path, method = "POST", json = json)).body().then(::parse)
+    }
+
+    @Suppress("PropertyName") @Serializable private class OwnTrack(val id: Long, val title: String? = null, val duration: Double? = null, val track_number: Int? = null, val file: Map<String, String>? = null)
+    @Suppress("PropertyName") @Serializable private class OwnEnvelope(val items: List<JsonElement>, val tracklists: Map<String, List<JsonElement>> = emptyMap())
+
+    /** The owner's `collection_items` answer for [key]: its tracks and their mp3-v0 URLs (this play only). Shape when the item or its tracklist is not in it. */
+    fun parseOwn(body: String, key: String): Got<OwnStreams> {
+        if (runCatching { lenient.decodeFromString(Error.serializer(), body).error }.getOrNull() == true) return Got.Fail(Failure.LoggedOut)
+        return decode(body, OwnEnvelope.serializer()).then { e ->
+            val here = e.items.any { runCatching { lenient.decodeFromJsonElement(Raw.serializer(), it) }.getOrNull()?.let { r -> itemKey(r.tralbum_type, r.tralbum_id) == key } == true }
+            val list = e.tracklists[key]
+            if (!here || list == null) return@then Got.Fail(Failure.Shape)
+            val tracks = list.mapNotNull { runCatching { lenient.decodeFromJsonElement(OwnTrack.serializer(), it) }.getOrNull() }
+            Got.Ok(OwnStreams(
+                tracks.map { ReleaseTrack(it.id, it.title.orEmpty().take(400), maxOf(0.0, it.duration ?: 0.0), maxOf(0, it.track_number ?: 0), true) },
+                tracks.mapNotNull { t -> Releases.stream(t.file?.get("mp3-v0"))?.let { t.id to it } }.toMap(),
+            ))
+        }
+    }
+
+    /** One purchase, asked as the second after it was bought (a token starts with its purchase second) for every owned row that shares it. */
+    suspend fun fetchOwn(call: Call, o: Owned): Got<OwnStreams> {
+        if (!KEY.matches(o.key) || o.fanId <= 0 || o.at <= 0) return Got.Fail(Failure.Shape)
+        val json = buildJsonObject { put("fan_id", o.fanId); put("older_than_token", "${o.at + 1}::a::"); put("count", o.same.coerceIn(1, 100)) }
+        return call(Request(Kind.Owned.path, method = "POST", json = json)).body().then { parseOwn(it, o.key) }
     }
 }

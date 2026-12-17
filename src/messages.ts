@@ -49,8 +49,6 @@ export type RunPreview = z.infer<typeof RunPreview>;
 export const Current = z.object({
   storyKey: StoryKey, trackId: Id, albumId: Id, bandId: Id, title: Short, artist: Short, album: Short, artId: Id, duration: z.number().check(z.minimum(0)), num: Id,
   tracks: z.array(QueueItem).check(z.maxLength(100)),
-  /** Bandcamp's free plays per track for this release; 0 when unlimited. */
-  streamingLimit: z.optional(Id),
   label: z.optional(Short),
   year: z.optional(Id),
   /** The release behind the track: its type, price (the minimum when name-your-price), currency and purchasability, for the cart (2026-09-08). */
@@ -73,8 +71,6 @@ export const PlayerRecord = z.object({
   run: z.nullable(z.object({ items: z.array(RunItem).check(z.maxLength(800)), cursor: Id, expand: z.optional(z.boolean()), featured: z.optional(z.boolean()), /** 012: the algorithm that listed the run, for the per-algorithm metrics. */ origin: z.optional(Origin) })),
   /** Story keys already played in this run (through the queue or in order), so nothing replays after a restart. */
   played: z.optional(z.array(StoryKey).check(z.maxLength(1_000))),
-  /** Bandpass plays per track, to honour Bandcamp's free-play limit the way its own player does. Local only. */
-  plays: z.optional(z.record(z.string(), Id)),
   queue: z.array(QueueItem).check(z.maxLength(200)),
   /** The last tracks played, oldest first, for the queue list's "previous five" (2026-09-08). */
   history: z.optional(z.array(QueueItem).check(z.maxLength(20))),

@@ -49,13 +49,12 @@ public enum Tracks {
     }
 
     /// Track id to why it cannot play, from the held releases; a release not held yet says nothing.
-    public static func unplayable(_ tracks: [PlaylistTrack], _ releases: [String: Release], plays: [Int64: Int]) -> [Int64: String] {
+    public static func unplayable(_ tracks: [PlaylistTrack], _ releases: [String: Release]) -> [Int64: String] {
         var out: [Int64: String] = [:]
         for t in tracks {
             guard let rel = releases["\(t.type)\(t.tralbumId)"] else { continue }
             let held = rel.tracks.first { $0.id == t.trackId }
             if held == nil || !held!.streamable { out[t.trackId] = "Unavailable" }
-            else if rel.streamingLimit > 0 && (plays[t.trackId] ?? 0) >= rel.streamingLimit { out[t.trackId] = "Play limit reached" }
         }
         return out
     }

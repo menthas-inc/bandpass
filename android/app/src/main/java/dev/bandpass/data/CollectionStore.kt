@@ -21,7 +21,9 @@ class CollectionStore(private val db: Db, private val clock: () -> Long = System
         val state = dao.read(list)
         // Something left the list elsewhere (bought, or taken off on the web): only a whole read drops it (live pass, 2026-12-03).
         val differs = listed != null && start - (state?.wholeAt ?: 0) >= DAY_MS && dao.keys(list).size != listed
-        if (state?.complete == true && start - state.readAt < KEEP_MS && !differs) return newest(call, kind, fanId, list, start, state.wholeAt, progress)
+        // Rows read before then have the day a record was wished for, not bought, and its MP3 V0 is asked by the second it was bought: read whole once more.
+        val undated = kind == Collections.Kind.Owned && (state?.wholeAt ?: 0) < BOUGHT_SINCE
+        if (state?.complete == true && start - state.readAt < KEEP_MS && !differs && !undated) return newest(call, kind, fanId, list, start, state.wholeAt, progress)
         val resumed = state?.cursor != null
         // A resumed read missed what arrived above its first pages while it was stopped: one newest-first read catches it.
         return whole(call, kind, fanId, list, start, state, progress) ?: if (resumed) newest(call, kind, fanId, list, start, dao.read(list)?.wholeAt ?: start) {} else null
@@ -105,6 +107,8 @@ class CollectionStore(private val db: Db, private val clock: () -> Long = System
         const val KEEP_MS = 30 * 86_400_000L
         const val FAN_KEEP_MS = 7 * 86_400_000L
         private const val DAY_MS = 86_400_000L
+        /** 2026-12-17, 9:50 AM EST: owned rows read since hold the purchase date. */
+        private const val BOUGHT_SINCE = 1_797_519_000_000L
         /** A list Bandcamp says is 20,000 long is 200 pages; past that the walk is stuck, not long. */
         private const val MAX_PAGES = 250
         /** Room above the held list for a catch-up's new items, newest first. */

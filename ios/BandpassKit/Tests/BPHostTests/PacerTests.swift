@@ -78,6 +78,15 @@ final class PacerRig: PacingStore, Caller, @unchecked Sendable {
         #expect(rig.reloads == 1)
     }
 
+    /// Spec 039: the owner's stream refused is a 404 page. It is an answer, so the 128 stream plays at once; any other call's page is still a challenge.
+    @Test func theOwnersRefusedRedirectIsNotAChallenge() async {
+        rig.next = { _ in Reply(id: 0, status: 404, type: "text/html; charset=utf-8") }
+        guard case .ok(let r) = await rig.pacer.call(Request("/x", resolve: true, asOwner: true), pace: .press) else { Issue.record("the 404 was not handed back"); return }
+        #expect(r.status == 404)
+        #expect(rig.reloads == 0 && rig.state.pausedUntil == 0)
+        #expect(await rig.pacer.call(req, pace: .press) == .fail(.challenge))
+    }
+
     /// The audit, 2026-12-14: Bandcamp's own error page is a server error, not a bot check, and reloads nothing.
     @Test func aServerErrorPageIsAServerErrorNotAChallenge() async {
         rig.next = { _ in Reply(id: 0, status: 502, type: "text/html; charset=utf-8", body: "<html>Bad gateway</html>") }

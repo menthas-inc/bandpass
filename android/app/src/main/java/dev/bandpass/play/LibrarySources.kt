@@ -20,7 +20,7 @@ class LibrarySources(private val context: Context) : Library.Sources {
     override suspend fun playlists() = playlists.all().first()
     // A track that can no longer play is left out of the car's list, as the phone's queue skips it (feature spec item 15).
     override suspend fun playlistTracks(id: String) = playlists.tracks(id).first().let { all ->
-        val gone = Tracks.unplayable(all, Tracks.heldReleases(db, all), all.associate { it.trackId to (db.play().plays(it.trackId)?.count ?: 0) })
+        val gone = Tracks.unplayable(all, Tracks.heldReleases(db, all))
         all.filter { it.trackId !in gone }
     }.map {
         TrackRef(it.bandId, it.type, it.tralbumId, it.trackId, it.title, it.artist, it.artId, it.album)

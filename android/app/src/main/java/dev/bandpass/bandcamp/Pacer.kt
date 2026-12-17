@@ -66,7 +66,7 @@ class Pacer(
                 Got.Fail(Failure.RateLimited)
             }
             reply.status >= 500 -> { store.save(backOff(s, started)); Got.Fail(Failure.Http(reply.status)) }
-            reply.type.startsWith("text/html") -> {
+            reply.type.startsWith("text/html") && !(request.asOwner && reply.status == 404) -> { // the owner's stream refused is a 404 page: an answer, and the 128 plays
                 store.save(backOff(s, started))
                 // Reload the parked page once; a second challenge before any good answer just fails the call.
                 if (!challenged) { challenged = true; reload() }

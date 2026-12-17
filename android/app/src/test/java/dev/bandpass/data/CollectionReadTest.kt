@@ -129,6 +129,19 @@ class CollectionReadTest {
         assertTrue("a9991" in keys())
     }
 
+    /** 2026-12-17: rows read before then hold the day a record was wished for, and its streams are asked by the second it was bought. */
+    @Test fun anOwnedListReadBeforeItHeldPurchaseDatesIsReadWholeOnceMore() = runTest {
+        now = 1_797_000_000_000L                                    // 2026-12-11
+        store.read(call, Collections.Kind.Owned, fanId = 1); store.read(call, Collections.Kind.Wishlist, fanId = 1)
+        now = 1_797_600_000_000L                                    // 2026-12-18
+        cursors.clear(); store.read(call, Collections.Kind.Owned, fanId = 1)
+        assertEquals(3, cursors.size)
+        cursors.clear(); now += 60_000; store.read(call, Collections.Kind.Owned, fanId = 1)
+        assertEquals(1, cursors.size)
+        cursors.clear(); store.read(call, Collections.Kind.Wishlist, fanId = 1)
+        assertEquals(1, cursors.size)                               // a wishlist row's date was right
+    }
+
     @Test fun aListThatAgreesWithTheSummaryIsReadNewestFirstAsBefore() = runTest {
         store.read(call, Collections.Kind.Wishlist, fanId = 1)
         now += 2 * 86_400_000L

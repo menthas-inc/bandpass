@@ -66,7 +66,12 @@ public final class Engine: NSObject, Caller {
 
     /// `timeoutMs` covers waiting for the page to be ready plus the call; on timeout the call is status 0 (Network), and a page that was not yet ready is closed so the next call starts clean.
     public func call(_ request: Request, timeoutMs: Int64) async -> Reply {
-        if request.resolve { return await StreamRedirect.resolve(request.path) }
+        if request.resolve {
+            // The owner's redirect only: the web view's cookies for bandcamp.com (the login), read now and handed on, never kept.
+            var cookie: String?
+            if request.asOwner, let url = URL(string: Bridge.origin + request.path) { cookie = CookieHeader.header(for: url, from: await WKWebsiteDataStore.default().httpCookieStore.allCookies()) }
+            return await StreamRedirect.resolve(request.path, cookie: cookie)
+        }
         lastId += 1
         let id = lastId
         // Native check of the path the script also checks: one leading slash, nothing the URL parser turns into two.

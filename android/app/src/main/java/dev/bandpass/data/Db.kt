@@ -282,6 +282,8 @@ interface MineDao {
 interface CollectionDao {
     @Query("SELECT * FROM collection WHERE list = :list ORDER BY position") suspend fun list(list: String): List<CollectionRow>
     @Query("SELECT * FROM collection WHERE list = :list ORDER BY position") fun flow(list: String): Flow<List<CollectionRow>>
+    @Query("SELECT * FROM collection WHERE list = :list AND `key` = :key") suspend fun one(list: String, key: String): CollectionRow?
+    @Query("SELECT COUNT(*) FROM collection WHERE list = :list AND added = :at") suspend fun boughtAt(list: String, at: Long): Int
     @Query("SELECT `key` FROM collection WHERE list = :list") suspend fun keys(list: String): List<String>
     @Query("SELECT MIN(position) FROM collection WHERE list = :list") suspend fun minPosition(list: String): Long?
     @Upsert suspend fun upsert(rows: List<CollectionRow>)

@@ -9,18 +9,17 @@ public final class LibrarySources: Library.Sources, @unchecked Sendable {
         public var playlists: @Sendable () async -> [PlaylistSummary]
         public var playlistTracks: @Sendable (String) async -> [PlaylistTrack]
         public var heldReleases: @Sendable ([PlaylistTrack]) async -> [String: Release]
-        public var plays: @Sendable ([Int64]) async -> [Int64: Int]
         public var feed: @Sendable (Order?) async -> [FeedItem]
         public var list: @Sendable (_ tab: String) async -> [CollectionRow]
         public var releaseTracks: @Sendable (_ type: String, _ id: Int64, _ bandId: Int64) async -> [TrackRef]?
         public var search: @Sendable (String) async -> [SearchHit]
         public var read: @Sendable (_ tab: String) async -> ReadOutcome
         public init(playlists: @escaping @Sendable () async -> [PlaylistSummary], playlistTracks: @escaping @Sendable (String) async -> [PlaylistTrack],
-                    heldReleases: @escaping @Sendable ([PlaylistTrack]) async -> [String: Release], plays: @escaping @Sendable ([Int64]) async -> [Int64: Int],
+                    heldReleases: @escaping @Sendable ([PlaylistTrack]) async -> [String: Release],
                     feed: @escaping @Sendable (Order?) async -> [FeedItem], list: @escaping @Sendable (String) async -> [CollectionRow],
                     releaseTracks: @escaping @Sendable (String, Int64, Int64) async -> [TrackRef]?, search: @escaping @Sendable (String) async -> [SearchHit],
                     read: @escaping @Sendable (String) async -> ReadOutcome) {
-            self.playlists = playlists; self.playlistTracks = playlistTracks; self.heldReleases = heldReleases; self.plays = plays; self.feed = feed; self.list = list
+            self.playlists = playlists; self.playlistTracks = playlistTracks; self.heldReleases = heldReleases; self.feed = feed; self.list = list
             self.releaseTracks = releaseTracks; self.search = search; self.read = read
         }
     }
@@ -36,7 +35,7 @@ public final class LibrarySources: Library.Sources, @unchecked Sendable {
     // A track that can no longer play is left out of the car's list, as the phone's queue skips it.
     public func playlistTracks(_ id: String) async -> [TrackRef] {
         let all = await ports.playlistTracks(id)
-        let gone = Tracks.unplayable(all, await ports.heldReleases(all), plays: await ports.plays(all.map(\.trackId)))
+        let gone = Tracks.unplayable(all, await ports.heldReleases(all))
         return all.filter { gone[$0.trackId] == nil }.map {
             TrackRef(bandId: $0.bandId, type: $0.type, tralbumId: $0.tralbumId, trackId: $0.trackId, title: $0.title, artist: $0.artist, artId: $0.artId, album: $0.album)
         }

@@ -5,7 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Heard at three seconds (the desktop's rule), with its release; the free-play limit as src/worker/player.ts has it. */
+/** Heard at three seconds (the desktop's rule), with its release. */
 class PlayRulesTest {
     private val ref = TrackRef(bandId = 7, type = "a", tralbumId = 3, trackId = 5)
 
@@ -32,13 +32,11 @@ class PlayRulesTest {
     @Test fun aFailedTrackIsRetriedOnceThenSkippedButAPauseHoldsTheQueue() {
         assertEquals(PlayRules.OnError.Retry, PlayRules.onError(listOf(java.io.IOException("x")), retried = false))
         assertEquals(PlayRules.OnError.Skip, PlayRules.onError(listOf(java.io.IOException("x")), retried = true))
-        assertEquals(PlayRules.OnError.Skip, PlayRules.onError(listOf(PlayLimitReached()), retried = false))
         assertEquals(PlayRules.OnError.Hold, PlayRules.onError(listOf(RuntimeException("source"), CallsPaused(0, dev.bandpass.bandcamp.Pause.Limit)), retried = false))
         // 021, the host-page review: a list whose tracks keep failing stops after three in a row, where each next one would ask Bandcamp again.
         assertEquals(PlayRules.OnError.Skip, PlayRules.onError(listOf(java.io.IOException("x")), retried = true, skipped = 2))
         assertEquals(PlayRules.OnError.Stop, PlayRules.onError(listOf(java.io.IOException("x")), retried = true, skipped = 3))
         assertEquals(PlayRules.OnError.Retry, PlayRules.onError(listOf(java.io.IOException("x")), retried = false, skipped = 3))
-        assertEquals(PlayRules.OnError.Skip, PlayRules.onError(listOf(PlayLimitReached()), retried = false, skipped = 9))   // a used-up track asks nothing
     }
 
     /** The subway, 2026-12-13: with no connection every next track fails the same way, so the queue waits for the network. */
@@ -51,12 +49,6 @@ class PlayRulesTest {
         assertEquals(PlayRules.OnError.Wait, PlayRules.onError(listOf(java.io.IOException("x"), java.net.SocketException("reset")), retried = true, skipped = 2))
         assertEquals(PlayRules.OnError.Wait, PlayRules.onError(listOf(javax.net.ssl.SSLException("read")), retried = true))
         assertEquals(PlayRules.OnError.Wait, PlayRules.onError(listOf(java.io.IOException("x")), retried = true, network = true))
-    }
-
-    @Test fun theLimitCountsAtStartAndOnlyWhenThereIsOne() {
-        assertTrue(PlayRules.mayPlay(limit = 0, plays = 99))
-        assertTrue(PlayRules.mayPlay(limit = 3, plays = 2))
-        assertFalse(PlayRules.mayPlay(limit = 3, plays = 3))
     }
 
     /** 006 AC-30: a play is logged only once it crossed the heard mark, with how it ended; ids and numbers only. */

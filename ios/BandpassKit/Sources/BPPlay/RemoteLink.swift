@@ -295,7 +295,7 @@ import BPModel
         p.claim = claiming
         p.index = player.index; p.positionMs = Int(player.position() * 1000); p.durationMs = Int((player.duration() ?? 0) * 1000); p.note = player.note ?? ""
         if needQueue || p.claim { p.queue = q; p.source = player.source }
-        if let a { p.did = a.id; p.no = a.no; p.plays = a.moved?.plays ?? 0; p.playedS = a.moved?.playedS ?? 0; p.heard = a.moved?.heard ?? false }
+        if let a { p.did = a.id; p.no = a.no; p.playedS = a.moved?.playedS ?? 0; p.heard = a.moved?.heard ?? false }
         return p
     }
 
@@ -350,7 +350,7 @@ import BPModel
                 timers.after(5) { [weak self] in self?.waiters.removeValue(forKey: id)?.resume(returning: nil) }
             }
             guard let a = answered, !a.no, !remote.queue.isEmpty else { say("Couldn't move the music here. It's still on \(name)."); return }
-            player.start(SavedQueue(source: remote.source, items: remote.queue, index: a.index, positionMs: Int64(a.positionMs)), moved: Player.Moved(plays: a.plays, playedS: a.playedS, heard: a.heard), paused: !was && !play)
+            player.start(SavedQueue(source: remote.source, items: remote.queue, index: a.index, positionMs: Int64(a.positionMs)), moved: Player.Moved(playedS: a.playedS, heard: a.heard), paused: !was && !play)
         case .quiet:
             guard !remote.queue.isEmpty else { return }
             player.start(SavedQueue(source: remote.source, items: remote.queue, index: remote.index, positionMs: Int64(remote.progress.seconds * 1000)), moved: nil, paused: false)

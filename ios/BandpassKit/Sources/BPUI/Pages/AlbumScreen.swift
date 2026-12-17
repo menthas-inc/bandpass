@@ -75,9 +75,8 @@ public struct AlbumScreen: View {
     }
 
     private func track(_ r: Release, _ tr: ReleaseTrack) -> some View {
-        let limited = r.streamingLimit > 0 && (s.plays[tr.id] ?? 0) >= r.streamingLimit
-        let playable = tr.streamable && !limited
-        let caption: String? = !tr.streamable ? (r.preorder ? "Preorder" : "Unavailable") : limited ? "Play limit reached" : nil
+        let playable = tr.streamable
+        let caption: String? = !tr.streamable ? (r.preorder ? "Preorder" : "Unavailable") : nil
         let playing = s.playingTrack == tr.id
         return HStack(spacing: 0) {
             Button { onPlayTrack(tr.id) } label: {

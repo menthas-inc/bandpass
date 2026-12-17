@@ -21,7 +21,7 @@ extension Gallery {
             "SearchNone": s(SearchDemo(.none)), "SearchLink": s(SearchDemo(.link)), "SearchTracks": s(SearchDemo(.tracks)),
             "History": s(LogDemo.history(Fx.history)), "HistoryEmpty": s(LogDemo.history([])), "Fans": s(LogDemo.fans(Fx.fans, nil)), "FansEmpty": s(LogDemo.fans([], "No fans to follow yet. The list is made every night.")),
             "FansOne": s(LogDemo.fans(Array(Fx.fans.prefix(1)), nil)), "Recent": s(LogDemo.recent(Fx.links)), "RecentEmpty": s(LogDemo.recent([])),
-            "Album": s(AlbumDemo(.ready)), "AlbumLoading": s(AlbumDemo(.loading)), "AlbumFailed": s(AlbumDemo(.failed)), "AlbumLimits": s(AlbumDemo(.limits)),
+            "Album": s(AlbumDemo(.ready)), "AlbumLoading": s(AlbumDemo(.loading)), "AlbumFailed": s(AlbumDemo(.failed)),
             "AlbumPlaying": s(AlbumDemo(.playing)), "AlbumLong": s(AlbumDemo(.long)),
             "Player": s(PlayerDemo(.plain)), "PlayerTicking": s(PlayerDemo(.ticking)), "PlayerStarting": s(PlayerDemo(.starting)), "PlayerNote": s(PlayerDemo(.note)),
             "PlayerLong": s(PlayerDemo(.long)), "PlayerNoSlots": s(PlayerDemo(.noSlots)), "PlayerMisfit": s(PlayerDemo(.misfit)), "PlayerPaused": s(PlayerDemo(.paused)), "PlayerFit": s(PlayerDemo(.fit)),
@@ -62,10 +62,10 @@ enum Fx {
         TrackRef(bandId: 1, type: "t", tralbumId: Int64(n), trackId: Int64(n), title: title, artist: artist, artId: Int64(n % 5 + 1), album: album, albumId: 20, scene: 3, sceneName: "Night Bus Disco")
     }
     static let titles = ["Harbour lights", "Salt and copper", "A slow signal", "Paper garden", "Quiet hours (extended mix)", "Lanterns at low tide", "Amber static"]
-    static func release(limit: Int = 0, long: Bool = false) -> Release {
+    static func release(long: Bool = false) -> Release {
         Release(key: "a20", type: "a", id: 20, albumId: 20, bandId: 1, title: long ? "The complete slow signals collection, remastered with bonus tracks and an unreasonably long subtitle" : "Slow Signals", artist: "Marlow Quay", label: "Tidal Records", artId: 3,
                 bandImageId: 4, releaseDate: 1_700_000_000, tracks: titles.enumerated().map { ReleaseTrack(id: Int64(10 + $0), title: $1, duration: Double(150 + $0 * 37), num: $0 + 1, streamable: $0 != 5) },
-                featuredTrackId: 11, streamingLimit: limit, price: 8, currency: "USD", purchasable: true, preorder: false)
+                featuredTrackId: 11, price: 8, currency: "USD", purchasable: true, preorder: false)
     }
     static let slots = [PlayerSlot(name: "Late night", holds: true), PlayerSlot(name: "Drive", holds: false), PlayerSlot(name: "Gym", holds: false)]
     static let history: [HistoryRow] = (0..<14).map { (i: Int) -> HistoryRow in
@@ -213,14 +213,14 @@ enum LogDemo {
 }
 
 struct AlbumDemo: View {
-    enum Kind { case ready, loading, failed, limits, playing, long }
+    enum Kind { case ready, loading, failed, playing, long }
     let kind: Kind
     @State private var last = ""
     @State private var playing: Int64?
     init(_ kind: Kind) { self.kind = kind; _playing = State(initialValue: kind == .playing ? 11 : nil) }
     var body: some View {
-        let rel = kind == .loading || kind == .failed ? nil : Fx.release(limit: kind == .limits ? 2 : 0, long: kind == .long)
-        let s = AlbumState(release: rel, status: kind == .loading ? .loading : kind == .failed ? .failed : .ready, highlight: kind == .playing ? 13 : 0, playingTrack: playing, startingTrack: nil, plays: kind == .limits ? [11: 2] : [:])
+        let rel = kind == .loading || kind == .failed ? nil : Fx.release(long: kind == .long)
+        let s = AlbumState(release: rel, status: kind == .loading ? .loading : kind == .failed ? .failed : .ready, highlight: kind == .playing ? 13 : 0, playingTrack: playing, startingTrack: nil)
         NavigationStack {
             AlbumScreen(s: s, onPlayAll: { last = "playAll" }, onPlayTrack: { playing = $0; last = "play \($0)" }, onRetry: { last = "retry" }, onArtist: { last = "artist" }, onAddAlbum: { last = "addAlbum" },
                         onAddTrack: { last = "add \($0)" }, onLike: { last = "like" }, onShareAlbum: { last = "shareAlbum" }, onShareTrack: { last = "share \($0)" })

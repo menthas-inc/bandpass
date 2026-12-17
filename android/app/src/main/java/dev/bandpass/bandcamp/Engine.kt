@@ -46,7 +46,10 @@ class Engine private constructor(private val app: Context) : Caller {
 
     /** [timeoutMs] is for the on-device test of a reply that never comes. */
     suspend fun call(request: Request, timeoutMs: Long): Reply {
-        if (request.resolve) return withContext(Dispatchers.IO) { StreamRedirect.resolve(request.path) }
+        if (request.resolve) return withContext(Dispatchers.IO) {
+            // The owner's redirect only: the web view's cookies for bandcamp.com (the login), read now and handed on, never kept.
+            StreamRedirect.resolve(request.path, cookie = if (request.asOwner) android.webkit.CookieManager.getInstance().getCookie(Bridge.ORIGIN) else null)
+        }
         val id = ids.incrementAndGet()
         val answer = CompletableDeferred<Reply>().also { pending[id] = it }
         return try {

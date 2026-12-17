@@ -7,9 +7,9 @@ import BPModel
 @Suite(.timeLimit(.minutes(1))) @MainActor struct RemoteMoveTests {
     private let queue = [ref(1, release: 1), ref(2, release: 2), ref(3, release: 3)]
 
-    private func answer(_ l: Lane, index: Int = 1, positionMs: Int = 42_000, plays: Int = 1, playedS: Int = 30, heard: Bool = true, no: Bool = false) async {
+    private func answer(_ l: Lane, index: Int = 1, positionMs: Int = 42_000, playedS: Int = 30, heard: Bool = true, no: Bool = false) async {
         var s = Lane.state("Pixel 9", index: index, positionMs: positionMs, sounding: false, did: l.net.pressIds.all.last)
-        s.plays = plays; s.playedS = playedS; s.heard = heard; s.no = no
+        s.playedS = playedS; s.heard = heard; s.no = no
         await l.send(.state(s))
     }
 
@@ -25,30 +25,21 @@ import BPModel
         #expect(l.r.askedTracks.all.first == 2)
     }
 
-    @Test func theMovedTrackIsCountedOnceAndLoggedOnceBetweenTheTwoDevices() async {
+    @Test func theMovedTrackIsLoggedOnceBetweenTheTwoDevices() async {
         let l = Lane(); await l.asRemote(queue: queue, index: 1)
         let move = Task { await l.link.takeHere() }
-        await l.quiet(); await answer(l, plays: 1, playedS: 30, heard: true); await move.value
+        await l.quiet(); await answer(l, playedS: 30, heard: true); await move.value
         await l.r.idle(); l.r.sounding(); await l.quiet()
-        #expect(l.r.plays.all.map(\.count) == [1] && l.r.plays.all.map(\.trackId) == [2])         // its count is taken over, and the sound starting counts nothing more
         l.r.timers.advance(4)
         l.r.player.next(); await l.r.idle()
         #expect(l.r.listens.count == 1 && (l.r.listens.all.first?.seconds ?? 0) >= 34 && l.r.listens.all.first?.key == "t2")
         #expect(l.r.heard.count == 0)                                                               // the heard mark came along, so it is not written again
     }
 
-    @Test func aTrackNotCountedThereIsCountedHereWhenItSounds() async {
-        let l = Lane(); await l.asRemote(queue: queue, index: 1)
-        let move = Task { await l.link.takeHere() }
-        await l.quiet(); await answer(l, plays: 0, playedS: 0, heard: false); await move.value
-        await l.r.idle(); l.r.sounding(); await l.quiet()
-        #expect(l.r.plays.all.map(\.count) == [1])
-    }
-
     @Test func pausedMusicMovesAndStaysPaused() async {
         let l = Lane(); await l.asRemote(queue: queue, index: 2, sounding: false)
         let move = Task { await l.link.takeHere() }
-        await l.quiet(); await answer(l, index: 2, positionMs: 7_000, plays: 0, playedS: 0, heard: false); await move.value; await l.quiet()
+        await l.quiet(); await answer(l, index: 2, positionMs: 7_000, playedS: 0, heard: false); await move.value; await l.quiet()
         #expect(l.r.player.index == 2 && !l.r.player.wantsToPlay && l.r.player.position() == 7 && l.r.session.activations == 0 && l.link.role == .player)
         #expect(l.net.posts.all.first?.claim == true && l.net.posts.all.first?.sounding == false)
     }
@@ -84,8 +75,6 @@ import BPModel
         await l.r.idle(); #expect(l.r.engine.syncs.first?.first?.startAt == 41)
         await l.quiet()
         #expect(l.net.posts.all.first?.claim == true)
-        await l.r.idle(); l.r.sounding(); await l.quiet()
-        #expect(l.r.plays.all.map(\.count) == [1])
     }
 
     @Test func nothingMovesWhenThereIsNothingToMoveOrNoRemote() async {

@@ -9,8 +9,6 @@ public struct PlayerPorts {
     public var resolve: @Sendable (TrackRef, Bool) async throws -> String
     /// Spec 036: what `resolve` served in place of a lead's pick, asked right after it, taken once; nil for a track chosen by hand.
     public var served: @Sendable (TrackRef) async -> (Picks.Served, String)?
-    public var plays: @Sendable (Int64) async -> Int
-    public var putPlays: @Sendable (Plays) async -> Void
     public var heard: @Sendable ([Heard]) async -> Void
     public var listen: @Sendable (Listen) async -> Void
     public var dropListens: @Sendable (_ before: Int64) async -> Void
@@ -25,12 +23,12 @@ public struct PlayerPorts {
     /// UIApplication.beginBackgroundTask behind a closure; answers the end.
     public var beginBackgroundTask: () -> (() -> Void)
     public var session: any AudioSessionPort
-    public init(resolve: @escaping @Sendable (TrackRef, Bool) async throws -> String, served: @escaping @Sendable (TrackRef) async -> (Picks.Served, String)? = { _ in nil }, plays: @escaping @Sendable (Int64) async -> Int, putPlays: @escaping @Sendable (Plays) async -> Void,
+    public init(resolve: @escaping @Sendable (TrackRef, Bool) async throws -> String, served: @escaping @Sendable (TrackRef) async -> (Picks.Served, String)? = { _ in nil },
                 heard: @escaping @Sendable ([Heard]) async -> Void, listen: @escaping @Sendable (Listen) async -> Void, dropListens: @escaping @Sendable (Int64) async -> Void,
                 syncNow: @escaping @Sendable () async -> Void, queue: @escaping @Sendable () async -> QueueRow?, putQueue: @escaping @Sendable (QueueRow) async -> Void,
                 now: @escaping @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) }, online: @escaping @Sendable () -> Bool = { true }, loggedIn: @escaping @Sendable () -> Bool = { true },
                 beginBackgroundTask: @escaping () -> (() -> Void) = { {} }, session: any AudioSessionPort) {
-        self.resolve = resolve; self.served = served; self.plays = plays; self.putPlays = putPlays; self.heard = heard; self.listen = listen; self.dropListens = dropListens; self.syncNow = syncNow
+        self.resolve = resolve; self.served = served; self.heard = heard; self.listen = listen; self.dropListens = dropListens; self.syncNow = syncNow
         self.queue = queue; self.putQueue = putQueue; self.now = now; self.online = online; self.loggedIn = loggedIn; self.beginBackgroundTask = beginBackgroundTask; self.session = session
     }
 }
@@ -79,8 +77,6 @@ public struct PlayerPorts {
     @ObservationIgnored private var engine: any PlayerEngine
     @ObservationIgnored private var nextUid = 0
     @ObservationIgnored private var resolved: [Int: Resolution] = [:]
-    /// A track that cannot play (its limit), found while resolving ahead: said when its turn comes.
-    @ObservationIgnored private var blocked: [Int: [Error]] = [:]
     @ObservationIgnored private var askFresh: Set<Int> = []
     @ObservationIgnored private var held: [Int] = []
     @ObservationIgnored private var pendingSeek: Double?
@@ -89,7 +85,6 @@ public struct PlayerPorts {
     @ObservationIgnored private var retried: Set<String> = []
     @ObservationIgnored private var skipped = 0
     @ObservationIgnored private var heardFor: Int64 = -1
-    @ObservationIgnored private var countedFor: Int64 = -1
     @ObservationIgnored private var playedS = 0
     @ObservationIgnored private var durationS: Int?
     @ObservationIgnored private var inflight: (uid: Int, ticket: Int, task: Task<Void, Never>)?
@@ -170,23 +165,23 @@ public struct PlayerPorts {
         begin()
     }
 
-    /// What a move to another device takes along (038 AC-11): the track's count behind Bandcamp's free limit (0 when this device had not counted it), the seconds really played and whether it was heard.
+    /// What a move to another device takes along (038 AC-11): the seconds really played and whether it was heard.
     public struct Moved: Sendable, Equatable {
-        public var plays: Int, playedS: Int, heard: Bool
-        public init(plays: Int, playedS: Int, heard: Bool) { self.plays = plays; self.playedS = playedS; self.heard = heard }
+        public var playedS: Int, heard: Bool
+        public init(playedS: Int, heard: Bool) { self.playedS = playedS; self.heard = heard }
     }
 
     /// What this device gives up with the track it plays: read once it is paused.
     public func carry() async -> Moved {
-        guard let ref = current else { return Moved(plays: 0, playedS: 0, heard: false) }
-        return Moved(plays: countedFor == ref.trackId ? await ports.plays(ref.trackId) : 0, playedS: playedS, heard: heardFor == ref.trackId)
+        guard let ref = current else { return Moved(playedS: 0, heard: false) }
+        return Moved(playedS: playedS, heard: heardFor == ref.trackId)
     }
 
     /// Given up to another device: what it played goes with the track, so no listen row is written here (038 AC-11).
     public func handedOver() { playedS = 0; heardFor = -1 }
 
-    /// 038 AC-15: a queue at its place, from another device or the last one known. `moved` (Switch here) puts the other's play in place of a new one: the count as the larger of the two, the seconds and the heard
-    /// mark carried, so the track is neither counted nor logged twice. `paused` moves music that was paused and leaves it so.
+    /// 038 AC-15: a queue at its place, from another device or the last one known. `moved` (Switch here) puts the other's play in place of a new one: the seconds and the heard
+    /// mark carried, so the track is not logged twice. `paused` moves music that was paused and leaves it so.
     public func start(_ q: SavedQueue, moved: Moved? = nil, paused: Bool = false) {
         guard !q.items.isEmpty else { return }
         onStart?()
@@ -201,11 +196,6 @@ public struct PlayerPorts {
         if let m = moved, let id = current?.trackId {
             playedS = m.playedS
             if m.heard { heardFor = id }
-            if m.plays > 0 {
-                countedFor = id
-                let plays = ports.plays, put = ports.putPlays
-                write { if await plays(id) < m.plays { await put(Plays(trackId: id, count: m.plays)) } }
-            }
         }
         save(positionMs: q.positionMs)
         notify()
@@ -303,7 +293,7 @@ public struct PlayerPorts {
         resumeAfterInterruption = false; waiting = false; waitToken?.cancel()
         if !wantsToPlay { note = nil }
         setWants(true)
-        enterCurrent(); settleState()
+        settleState()
     }
 
     public func pause() {
@@ -394,7 +384,7 @@ public struct PlayerPorts {
 
     private func cancelInflight() { inflight?.task.cancel(); inflight = nil }
 
-    private func resetTrack() { heardFor = -1; countedFor = -1; playedS = 0; durationS = nil; progress.seconds = 0; progress.duration = nil }
+    private func resetTrack() { heardFor = -1; playedS = 0; durationS = nil; progress.seconds = 0; progress.duration = nil }
 
     /// The queue changed under the playing item: the engine, the asks and the saved queue follow.
     private func afterEdit() {
@@ -408,7 +398,6 @@ public struct PlayerPorts {
         if !keepNote { note = nil }
         pendingSeek = nil
         save(positionMs: 0)
-        enterCurrent()
         settleState()
         rearmSlow()
     }
@@ -417,11 +406,6 @@ public struct PlayerPorts {
         logListen(ended: ended)
         index = i
         finishTransition(keepNote: keepNote)
-    }
-
-    /// A track known not to play says so now that it is the current one.
-    private func enterCurrent() {
-        if let uid = currentUid, let causes = blocked.removeValue(forKey: uid) { fail(causes) }
     }
 
     /// The engine holds the current item if it is resolved, and the next ones that are, in order, at most three.
@@ -444,7 +428,6 @@ public struct PlayerPorts {
         }
         let keep = Set(entries.map(\.uid))
         resolved = resolved.filter { keep.contains($0.key) }
-        blocked = blocked.filter { keep.contains($0.key) }
     }
 
     private func applyIntent() { if wantsToPlay && !held.isEmpty { engine.play() } else { engine.pause() } }
@@ -486,7 +469,7 @@ public struct PlayerPorts {
         if needsCurrent { return start(cur) }
         for i in (index + 1)..<max(index + 1, min(entries.count, index + ahead + 1)) {
             let e = entries[i]
-            if fresh(e.uid) != nil || blocked[e.uid] != nil { continue }
+            if fresh(e.uid) != nil { continue }
             if aheadHold { return }
             return start(e)
         }
@@ -522,13 +505,10 @@ public struct PlayerPorts {
         case .failure(let e):
             if e is CancellationError { return pump() }
             if at == index { fail([e]); return }
-            // Ahead: a used-up track says so at its turn; anything else is tried again in a while, never in a burst.
-            if e is PlayLimitReached { blocked[uid] = [e]; pump() }
-            else {
-                aheadHold = true
-                aheadToken?.cancel()
-                aheadToken = timers.after(Self.slowAgainSeconds) { [weak self] in self?.aheadHold = false; self?.pump() }
-            }
+            // Ahead: tried again in a while, never in a burst.
+            aheadHold = true
+            aheadToken?.cancel()
+            aheadToken = timers.after(Self.slowAgainSeconds) { [weak self] in self?.aheadHold = false; self?.pump() }
         }
     }
 
@@ -563,10 +543,9 @@ public struct PlayerPorts {
             note = "Couldn't play these tracks"
             settleState()
         case .skip:
-            let limit = causes.contains { $0 is PlayLimitReached }
-            if !limit { skipped += 1 }
+            skipped += 1
             invalidate(uid)
-            let text = limit ? "Play limit reached" : "Couldn't play this track"
+            let text = "Couldn't play this track"
             if index + 1 < entries.count { transition(to: index + 1, ended: false, keepNote: true); note = text; rearmSlow() }
             else { wantsToPlay = false; note = text; settleState() }
         }
@@ -616,13 +595,9 @@ public struct PlayerPorts {
         }
     }
 
-    /// Sound started: the failures in a row are over, and a play counts the first time its track sounds.
+    /// Sound started: the failures in a row are over.
     private func onSound() {
         skipped = 0; waiting = false
-        guard let ref = current, countedFor != ref.trackId else { return }
-        countedFor = ref.trackId
-        let id = ref.trackId, plays = ports.plays, put = ports.putPlays
-        write { await put(Plays(trackId: id, count: await plays(id) + 1)) }
     }
 
     // MARK: Time really played

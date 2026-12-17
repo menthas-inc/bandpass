@@ -32,7 +32,7 @@ Someone logged out, on a first open or later by choice, has **the guest app**: R
 - AC-1 A first open with no login draws Radio at once. No welcome page, and the login page is not opened by itself.
 - AC-2 A guest can open any radio, play it and move through it, with the phone locked too. Streams are Bandcamp's own, asked for by the phone with no account, under the app's existing pacing.
 - AC-3 Nothing a guest cannot do is drawn: hearts, the listened mark, Mark as heard, history, playlists, the feed, the collection, search of Bandcamp, More like this, Doesn't belong, Unheard only, New to me, Settings. A link shared to the app from Bandcamp says to log in first.
-- AC-4 A guest's plays are written nowhere: no heard mark, no listen row, no play count, nothing queued for a later sync. The one thing kept is the per-track counter behind Bandcamp's free-play limit, which stays on the phone. So the first login starts with nothing heard.
+- AC-4 A guest's plays are written nowhere: no heard mark, no listen row, no play count, nothing queued for a later sync. So the first login starts with nothing heard.
 - AC-5 Log in opens Bandcamp's own login page. Back closes it and the radio keeps playing. A finished login opens the full app and the radio keeps playing.
 - AC-6 A login that lapsed shows "Log in to Bandcamp again" with Log in and, under it, **Listen to radios**, which opens the guest app. What the fan has on the phone is kept and not shown.
 - AC-7 Radio works with no Bandpass server token, for a guest and for someone logged in without one. Someone logged in and not connected has Radio without Your radios; everything else the server gives stays behind the token.

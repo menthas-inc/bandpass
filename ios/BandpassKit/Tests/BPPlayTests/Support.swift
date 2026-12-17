@@ -52,9 +52,9 @@ nonisolated func settle(_ turns: Int = 30) async { for _ in 0..<turns { await Ta
 
 nonisolated struct IOFailure: Error {}
 
-nonisolated func release(_ id: Int64 = 3, type: String = "a", limit: Int = 0, tracks: [Int64] = [5]) -> Release {
+nonisolated func release(_ id: Int64 = 3, type: String = "a", tracks: [Int64] = [5]) -> Release {
     Release(key: "\(type)\(id)", type: type, id: id, albumId: 0, bandId: 7, title: "Album", artist: "Band", label: "", artId: 9, bandImageId: 0, releaseDate: 0,
-            tracks: tracks.map { ReleaseTrack(id: $0, title: "t\($0)", duration: 60, num: 1, streamable: true) }, featuredTrackId: tracks.first ?? 0, streamingLimit: limit, price: nil, currency: nil, purchasable: true, preorder: false)
+            tracks: tracks.map { ReleaseTrack(id: $0, title: "t\($0)", duration: 60, num: 1, streamable: true) }, featuredTrackId: tracks.first ?? 0, price: nil, currency: nil, purchasable: true, preorder: false)
 }
 
 nonisolated func ref(_ track: Int64, release: Int64 = 100, type: String = "a", title: String? = nil) -> TrackRef {
@@ -128,14 +128,13 @@ final class FakeEngine: PlayerEngine {
     var engines = 0
     let asked = Log<String>()           // "track" or "track!" when asked fresh
     let askedTracks = Log<Int64>()
-    let listens = Log<Listen>(), heard = Log<[Heard]>(), plays = Log<Plays>(), queues = Log<QueueRow>(), drops = Log<Int64>()
+    let listens = Log<Listen>(), heard = Log<[Heard]>(), queues = Log<QueueRow>(), drops = Log<Int64>()
     let synced = Box(0), backgroundBegun = Box(0), backgroundEnded = Box(0)
     let online = Box(true), loggedIn = Box(true)
     let inflight = Box(0), peak = Box(0)
     let gates = Box<[Int64: Gate]>([:])
     let failures = Box<[Int64: Error]>([:])
     let savedQueue = Box<QueueRow?>(nil)
-    let playCounts = Box<[Int64: Int]>([:])
     let version = Box(0)
     /// 036: what the resolver served in place of a lead's pick, by the lead's track: the track and its title.
     let serve = Box<[Int64: (Picks.Served, String)]>([:])
@@ -155,8 +154,6 @@ final class FakeEngine: PlayerEngine {
                 return "https://t4.bcbits.com/stream/\(version.value)/\(ref.pick != 0 ? serve.value[ref.trackId]?.0.id ?? ref.trackId : ref.trackId)"
             },
             served: { [serve] ref in ref.pick != 0 ? serve.value[ref.trackId] : nil },
-            plays: { [playCounts] id in playCounts.value[id] ?? 0 },
-            putPlays: { [plays, playCounts] p in plays.add(p); playCounts.value[p.trackId] = p.count },
             heard: { [heard] in heard.add($0) },
             listen: { [listens] in listens.add($0) },
             dropListens: { [drops] in drops.add($0) },

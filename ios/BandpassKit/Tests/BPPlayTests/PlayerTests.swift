@@ -287,16 +287,6 @@ import BPLogic
         #expect(lapsed.heard.count == 1 && lapsed.listens.count == 1)
     }
 
-    @Test func aPlayCountsOnceTheFirstTimeATrackSounds() async {
-        let r = Rig()
-        r.playCounts.value = [1: 2]
-        await r.start([ref(1)])
-        #expect(r.plays.count == 0)                           // asked for, not yet sounding
-        r.sounding(); await r.idle()
-        r.engine.sound(false); r.engine.sound(true); await r.idle()
-        #expect(r.plays.all == [Plays(trackId: 1, count: 3)])
-    }
-
     // MARK: The saved queue
 
     @Test func theQueueIsSavedOnATransitionAndOnAPauseAsIdsAndWordsOnly() async {
@@ -390,16 +380,6 @@ import BPLogic
         #expect(r.asked.all.contains("1!") && r.player.index == 0)
         r.engine.fail([IOFailure()]); await r.idle()
         #expect(r.player.index == 1 && r.player.note == "Couldn't play this track")
-    }
-
-    @Test func aTrackAtItsPlayLimitIsSkippedAtOnceAndDoesNotCountTowardStopping() async {
-        let r = Rig()
-        r.failures.value = [1: PlayLimitReached(), 2: PlayLimitReached(), 3: PlayLimitReached(), 4: IOFailure()]
-        await r.start(Array(tracks.prefix(6)))
-        for _ in 0..<8 { await r.idle() }
-        // Three used-up tracks, then one that fails twice: the queue moves on, it does not stop.
-        #expect(r.player.index == 4 && r.player.wantsToPlay && r.engine.loaded.first == 5)
-        #expect(r.player.note == "Couldn't play this track")
     }
 
     @Test func threeFailedTracksInARowStopTheQueueWithItsNote() async {

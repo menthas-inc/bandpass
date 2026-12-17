@@ -26,7 +26,7 @@ import BPModel
         defer { try? FileManager.default.removeItem(at: dir) }
         let files: [Int64: URL] = [1: try Self.wav(dir, "1.wav"), 2: try Self.wav(dir, "2.wav")]
         let listens = Log<Listen>()
-        let ports = PlayerPorts(resolve: { r, _ in files[r.trackId]!.absoluteString }, plays: { _ in 0 }, putPlays: { _ in }, heard: { _ in }, listen: { listens.add($0) },
+        let ports = PlayerPorts(resolve: { r, _ in files[r.trackId]!.absoluteString }, heard: { _ in }, listen: { listens.add($0) },
                                 dropListens: { _ in }, syncNow: {}, queue: { nil }, putQueue: { _ in }, session: FakeSession())
         let player = Player(ports: ports, makeEngine: { AVEngine(volume: 0) }, timers: SystemTimers())
         player.play([ref(1), ref(2)], source: "test")

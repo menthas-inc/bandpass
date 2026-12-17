@@ -1461,7 +1461,7 @@ private fun App() {
                 var status by remember { mutableStateOf<Status>(Status.Loading) }
                 suspend fun load() {
                     status = Status.Loading
-                    db.cache().release("$type$id")?.let { release = Json.decodeFromString(Release.serializer(), it.projection) }
+                    db.cache().release("$type$id")?.let { release = dev.bandpass.bandcamp.lenient.decodeFromString(Release.serializer(), it.projection) }
                     // The album refreshes on open (impl-spec, Rate): the cache draws at once, Bandcamp's answer replaces it.
                     val r = Releases.fetch(Bandpass.press(context), type, id, band)
                     status = when (r) {
@@ -1478,10 +1478,9 @@ private fun App() {
                 }
                 LaunchedEffect(type, id) { load() }
                 val r = release
-                val plays by db.play().playsFor(r?.tracks?.map { it.id } ?: emptyList()).collectAsState(emptyList())
                 fun refs(rel: Release) = rel.tracks.filter { it.streamable }.map { TrackRef(rel.bandId.takeIf { it > 0 } ?: band, rel.type, rel.id, it.id, it.title, rel.artist, rel.artId, rel.title) }
                 AlbumScreen(
-                    AlbumState(r, status, track.takeIf { it > 0 } ?: id.takeIf { type == "t" } ?: 0, player?.ref?.trackId, starting?.removePrefix("track")?.toLongOrNull(), plays.associate { it.trackId to it.count }),
+                    AlbumState(r, status, track.takeIf { it > 0 } ?: id.takeIf { type == "t" } ?: 0, player?.ref?.trackId, starting?.removePrefix("track")?.toLongOrNull()),
                     albumHeart = { if (r != null) WithShare("${r.title}, album", { share(TrackRef(band, r.type, r.id, 0, r.title, r.artist, lead = true)) }) { heartOf(r.key, r.type, r.id, band, "${r.title}, album")() } },
                     trackHeart = { tid, name -> WithShare(name, { r?.let { rel -> share(TrackRef(band, rel.type, rel.id, tid, name.removeSuffix(", track"), rel.artist)) } }) { heartOf("t$tid", "t", tid, band, name)() } },
                     onBack = { nav.popBackStack() },
@@ -1590,8 +1589,7 @@ private fun App() {
                 val tracks = tracksOrNull.orEmpty()
                 val p = allPlaylists.firstOrNull { it.id == id }
                 val held by produceState(emptyMap<String, Release>(), tracks) { value = Tracks.heldReleases(db, tracks) }
-                val plays by remember(tracks) { db.play().playsFor(tracks.map { it.trackId }) }.collectAsState(emptyList())
-                val unplayable = remember(tracks, held, plays) { Tracks.unplayable(tracks, held, plays.associate { it.trackId to it.count }) }
+                val unplayable = remember(tracks, held) { Tracks.unplayable(tracks, held) }
                 PlaylistScreen(p?.name, tracks, player?.ref?.trackId, starting,
                     onBack = { nav.popBackStack() },
                     onPlay = { i -> play(tracks.drop(i).filter { it.trackId !in unplayable }.map { TrackRef(it.bandId, it.type, it.tralbumId, it.trackId, it.title, it.artist, it.artId, it.album, origin = Origins.PLAYLIST) }, "Playing ${p?.name.orEmpty()}", "t${tracks[i].trackId}") },

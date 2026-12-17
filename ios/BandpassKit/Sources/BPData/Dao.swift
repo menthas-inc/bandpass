@@ -137,6 +137,8 @@ public struct CollectionDao: Sendable {
     public nonisolated(nonsending) func list(_ list: String) async -> [CollectionRow] { await db.list(CollectionRow.self, "WHERE list = ? ORDER BY position", [list]) }
     public nonisolated(nonsending) func flow(_ list: String) async -> AsyncStream<[CollectionRow]> { await db.observe(["collection"]) { $0.list(CollectionRow.self, "WHERE list = ? ORDER BY position", [list]) } }
     public nonisolated(nonsending) func keys(_ list: String) async -> [String] { await db.texts("SELECT `key` FROM collection WHERE list = ?", [list]) }
+    public nonisolated(nonsending) func one(_ list: String, _ key: String) async -> CollectionRow? { await db.list(CollectionRow.self, "WHERE list = ? AND `key` = ?", [list, key]).first }
+    public nonisolated(nonsending) func boughtAt(_ list: String, _ at: Int64) async -> Int { await db.query("SELECT COUNT(*) FROM collection WHERE list = ? AND added = ?", [list, at]) { $0.int(0) }.first ?? 0 }
     public nonisolated(nonsending) func minPosition(_ list: String) async -> Int64? { await db.query("SELECT MIN(position) FROM collection WHERE list = ?", [list]) { $0.optInt64(0) }.first ?? nil }
     public nonisolated(nonsending) func upsert(_ rows: [CollectionRow]) async { await db.upsert(rows) }
     public nonisolated(nonsending) func dropOlder(_ list: String, _ before: Int64) async { await db.run("DELETE FROM collection WHERE list = ? AND fetchedAt < ?", [list, before]) }

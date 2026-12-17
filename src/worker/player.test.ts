@@ -92,6 +92,19 @@ describe("PlayerWorker (004)", () => {
     expect(JSON.stringify(feed.sent)).not.toContain("bcbits");
     expect(worker.view().playing).toBe(true);
   });
+  it("a release whose details carry a streaming limit of 3 still plays a track the fourth time: Bandpass counts and refuses nothing (2026-12-16)", async () => {
+    feed.receive({ type: "play", fanId: 1, run: [runItem("t1", "t", 1, 1)], cursor: 0, current: ({ ...current(1, "t1"), streamingLimit: 3 } as Current), streams: [stream(1)] });
+    await tick();
+    for (let i = 0; i < 3; i++) {
+      feed.receive({ type: "command", command: { command: "queue", item: track(1) } }); await tick();
+      off.receive({ type: "ended" }); await tick();
+      const need = feed.last<{ key: string }>("needItem");
+      if (need && worker.view().busy) feed.receive({ type: "item", key: need.key, current: ({ ...current(1, "t1b" + i), streamingLimit: 3 } as Current), streams: [stream(1)], startTrackId: 1 });
+      await tick();
+    }
+    expect(off.all("load").length).toBe(4);
+    expect(worker.view().note).toBeNull();
+  });
   it("on end: the queue first, then the next run item; the rest of an album is never played on its own (AC-4, tweak 2026-09-08)", async () => {
     const album = current(10, "a900", [track(10, 1), track(11, 2)]);
     feed.receive({ type: "play", fanId: 1, run: [runItem("a900", "a", 900, 10), runItem("t2", "t", 2, 2)], cursor: 0, current: album, streams: [stream(10), stream(11)] });

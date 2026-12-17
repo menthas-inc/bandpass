@@ -12,14 +12,14 @@ import BPLogic
     func pick(_ id: Int64, _ how: String = "fit") -> TrackRef { var r = lead; r.pick = id; r.how = how; return r }
 
     /// An album of tracks 5 (number 1), 6, 7 (number 3); `off`: tracks that do not stream.
-    func resolver(off: Set<Int64> = [], limit: Int = 0, plays: [Int64: Int] = [:]) -> Resolver {
+    func resolver(off: Set<Int64> = []) -> Resolver {
         let tracks = [(5, 1), (6, 2), (7, 3)].map { ReleaseTrack(id: Int64($0.0), title: "track \($0.0)", duration: 60, num: $0.1, streamable: !off.contains(Int64($0.0))) }
         let rel = Release(key: "a3", type: "a", id: 3, albumId: 0, bandId: 7, title: "Album", artist: "Band", label: "", artId: 9, bandImageId: 0, releaseDate: 0, tracks: tracks, featuredTrackId: 6,
-                          streamingLimit: limit, price: nil, currency: nil, purchasable: true, preorder: false)
+                          price: nil, currency: nil, purchasable: true, preorder: false)
         let ok: Call = { _ in .ok(Reply(id: 0, status: 200, type: "application/json", body: "{}")) }
         let m = media
         return Resolver(.init(call: ok, fetch: { call, _, _, _ in await call(Request("/api/mobile/24/tralbum_details")).body() }, parse: { _ in .ok(rel) },
-                              streams: { _ in Dictionary(uniqueKeysWithValues: [5, 6, 7].filter { !off.contains(Int64($0)) }.map { (Int64($0), m(Int64($0))) }) }, plays: { plays[$0] ?? 0 }))
+                              streams: { _ in Dictionary(uniqueKeysWithValues: [5, 6, 7].filter { !off.contains(Int64($0)) }.map { (Int64($0), m(Int64($0))) }) }))
     }
     func thrown(_ r: Resolver, _ ref: TrackRef) async -> Error? { do { _ = try await r.url(ref); return nil } catch { return error } }
 
@@ -49,13 +49,6 @@ import BPLogic
         #expect(try await resolver().url(pick(TrackRef.first, "first")) == media(5))
         let r = resolver(off: [5])
         #expect(try await r.url(pick(TrackRef.first, "first")) == media(6))
-    }
-
-    /// The free-plays check is of the track served: a used-up pick is passed over, not a skip.
-    @Test func theFreePlaysCheckReadsTheServedTrack() async throws {
-        #expect(try await resolver(limit: 3, plays: [7: 3]).url(pick(7)) == media(6))
-        #expect(try await resolver(limit: 3, plays: [6: 3]).url(pick(7)) == media(7))
-        #expect(await thrown(resolver(limit: 3, plays: [5: 3, 6: 3, 7: 3]), pick(7)) is PlayLimitReached)
     }
 
     /// AC-7: a track chosen by hand is never moved: no pick, the release is read as today, nothing is served.
@@ -88,7 +81,6 @@ import BPLogic
         #expect(r.heard.all.flatMap { $0 }.map(\.key).sorted() == ["a3", "t7"])
         r.engine.end(); await r.idle()
         #expect(r.listens.all.first?.key == "t7" && r.listens.all.first?.how == "fit")
-        #expect(r.plays.all.first?.trackId == 7)
     }
 
     /// Review 2: the same entry asked again is the track served, not a new choice.

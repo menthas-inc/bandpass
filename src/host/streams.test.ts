@@ -17,7 +17,6 @@ describe("projectStreams (004 AC-2, AC-16)", () => {
     expect(r.value.tracks.every((t) => t.streamable)).toBe(true);
     expect(r.value.featuredTrackId).toBe(td.featured_track_id);
     expect(r.value.albumId).toBe(td.id);
-    expect(r.value.streamingLimit).toBe(3);
     expect(r.value.releaseUrl).toBeNull(); // the fixture's url is a placeholder off bandcamp.com
     const linked = projectStreams({ ...withUrls(td), bandcamp_url: "https://someband.bandcamp.com/album/x?from=y" });
     expect(linked.ok && linked.value.releaseUrl).toBe("https://someband.bandcamp.com/album/x");
