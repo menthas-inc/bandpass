@@ -69,3 +69,29 @@ import BPModel
         #expect(counts.value == [1, 100])
     }
 }
+
+/// Spec 039 AC-30: where a purchase's files are asked for. Hand-made from FAN_REFERENCE.md's "A file", with made-up numbers.
+@Suite struct PurchasePageTests {
+    static func item(_ type: String, _ id: Int, sale: Int, kind: String = "p") -> String { "{\"tralbum_type\":\"\(type)\",\"tralbum_id\":\(id),\"band_id\":7,\"sale_item_type\":\"\(kind)\",\"sale_item_id\":\(sale)}" }
+    static func page(_ sale: Int, _ host: String = "https://bandcamp.com") -> String { "\(host)/download?from=collection&payment_id=1&sitem_id=\(sale)&si" + "g=abc" }
+    static func body(_ items: [String], _ pages: [String: String]) -> String { "{\"items\":[\(items.joined(separator: ","))],\"redownload_urls\":{\(pages.map { "\"\($0)\":\"\($1)\"" }.joined(separator: ","))}}" }
+
+    @Test func thePageIsThePurchasesOwnAskedAsAPage() {
+        let b = Self.body([Self.item("a", 5, sale: 11), Self.item("t", 9, sale: 12, kind: "r")], ["p11": Self.page(11), "r12": Self.page(12)])
+        guard case .ok(let a) = Collections.parsePage(b, key: "a5"), case .ok(let t) = Collections.parsePage(b, key: "t9") else { Issue.record("not ok"); return }
+        #expect(a.path == "/download?from=collection&payment_id=1&sitem_id=11&si" + "g=abc" && a.expects == .html && a.host == nil && a.method == "GET")
+        #expect(a.headers?["accept"] == "text/html" && t.path.contains("sitem_id=12"))
+    }
+    @Test func boughtTwiceTheOneWithAPageIsTaken() {
+        let b = Self.body([Self.item("a", 5, sale: 11), Self.item("a", 5, sale: 13)], ["p13": Self.page(13)])
+        guard case .ok(let a) = Collections.parsePage(b, key: "a5") else { Issue.record("not ok"); return }
+        #expect(a.path.contains("sitem_id=13"))
+    }
+    @Test func anotherAddressIsNotAsked() {
+        for bad in [Self.page(11, "https://evil.example"), Self.page(11, "http://bandcamp.com"), Self.page(11, "https://me@bandcamp.com"), Self.page(11, "https://x.bandcamp.com"), "https://bandcamp.com/logout?x=1", ""] {
+            #expect(Collections.parsePage(Self.body([Self.item("a", 5, sale: 11)], ["p11": bad]), key: "a5") == .fail(.shape), "\(bad.prefix(24))")
+        }
+        #expect(Collections.parsePage(Self.body([Self.item("a", 6, sale: 11)], ["p11": Self.page(11)]), key: "a5") == .fail(.shape))
+        #expect(Collections.parsePage("{\"error\":true}", key: "a5") == .fail(.loggedOut))
+    }
+}

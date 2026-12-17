@@ -22,6 +22,8 @@ public struct RemoteHandlers {
 public protocol NowPlayingSink: AnyObject {
     func publish(_ info: [String: Any]?, playing: Bool)
     func install(_ handlers: RemoteHandlers)
+    /// Whether the system's controls act on this app at all (039 AC-50).
+    func enable(_ on: Bool)
 }
 
 /// Title, artist, album, cover, length, place and rate on the lock screen, kept right on every play, pause, seek and stall.
@@ -31,6 +33,7 @@ public final class NowPlayingCenter {
     private let sink: any NowPlayingSink
     private let loadArt: @Sendable (URL) async -> Data?
     private var artFor: Int64?
+    public var on = true { didSet { if on != oldValue { sink.enable(on); refresh() } } }
     private var art: Data?
 
     public init(player: Player, sink: any NowPlayingSink, artwork: @escaping @Sendable (URL) async -> Data?) {
@@ -42,7 +45,7 @@ public final class NowPlayingCenter {
     }
 
     private func refresh() {
-        guard let ref = player.current else { artFor = nil; art = nil; sink.publish(nil, playing: false); return }
+        guard on, let ref = player.current else { artFor = nil; art = nil; sink.publish(nil, playing: false); return }
         if artFor != ref.trackId {
             artFor = ref.trackId; art = nil
             if let url = TrackRef.artUrl(ref.artId).flatMap(URL.init(string:)) {
@@ -83,6 +86,11 @@ public final class SystemNowPlaying: NowPlayingSink {
         let c = MPNowPlayingInfoCenter.default()
         c.nowPlayingInfo = info
         c.playbackState = info == nil ? .stopped : (playing ? .playing : .paused)
+    }
+
+    public func enable(_ on: Bool) {
+        let rc = MPRemoteCommandCenter.shared()
+        for c in [rc.playCommand, rc.pauseCommand, rc.togglePlayPauseCommand, rc.nextTrackCommand, rc.previousTrackCommand, rc.changePlaybackPositionCommand] { c.isEnabled = on }
     }
 
     public func install(_ h: RemoteHandlers) {

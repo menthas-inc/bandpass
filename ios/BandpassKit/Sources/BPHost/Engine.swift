@@ -87,8 +87,8 @@ public final class Engine: NSObject, Caller {
         }
         lastId += 1
         let id = lastId
-        // Native check of the path the script also checks: one leading slash, nothing the URL parser turns into two.
-        guard Bridge.validPath(request.path) else { return Reply(id: id, status: 0) }
+        // Native check of what the script also checks: one leading slash, nothing the URL parser turns into two; and a host only for a file's status.
+        guard Bridge.validTarget(host: request.host, path: request.path) else { return Reply(id: id, status: 0) }
         idle?.cancel()
         await prepare()
         let reply = await withTaskCancellationHandler {

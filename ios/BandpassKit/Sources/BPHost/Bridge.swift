@@ -33,6 +33,18 @@ public enum Bridge {
         return path.utf8.allSatisfy { $0 >= 0x20 && $0 != 0x7F && $0 != UInt8(ascii: "\\") }
     }
 
+    /// What a request may reach: its path (above), and with a `host` only an https `*.bandcamp.com` origin (lower-case labels, no port, no user, no path) and a file's status path.
+    public static func validTarget(host: String?, path: String) -> Bool {
+        guard validPath(path) else { return false }
+        guard let host else { return true }
+        guard path.hasPrefix(statusPath), host.hasPrefix("https://") else { return false }
+        let labels = host.dropFirst("https://".count).split(separator: ".", omittingEmptySubsequences: false)
+        return labels.count >= 3 && labels.suffix(2) == ["bandcamp", "com"]
+            && labels.allSatisfy { !$0.isEmpty && $0.utf8.allSatisfy { ($0 >= 97 && $0 <= 122) || ($0 >= 48 && $0 <= 57) || $0 == UInt8(ascii: "-") } }
+    }
+
+    public static let statusPath = "/statdownload/"
+
     /// Installed at document start on https://bandcamp.com only, in the engine's own content world. It also refuses to run anywhere else.
     public static let script: String = template
         .replacingOccurrences(of: "$NAME.postMessage", with: "window.webkit.messageHandlers.\(name).postMessage")
@@ -57,7 +69,12 @@ public enum Bridge {
             if (form && r.crumbFor) { const c = crumb(r.crumbFor); if (c) form = Object.assign({}, form, { crumb: c }); }
             if (form) { init.body = new URLSearchParams(form).toString(); init.headers["content-type"] = "application/x-www-form-urlencoded"; }
             else if (r.json) { init.body = JSON.stringify(r.json); init.headers["content-type"] = "application/json"; }
-            const res = await fetch(r.path, init);
+            let url = r.path;
+            if (r.host) { // a file's status, on another of Bandcamp's hosts: the same checks as Bridge.validTarget, and the login's cookies
+              if (!/^https:[/][/]([a-z0-9-]+[.])+bandcamp[.]com$/.test(r.host) || !r.path.startsWith("\(statusPath)")) throw new Error("host");
+              url = r.host + r.path; init.credentials = "include";
+            }
+            const res = await fetch(url, init);
             post({ id, status: res.status, type: res.headers.get("content-type") || "", retryAfter: res.headers.get("retry-after"), body: await res.text() });
           } catch (e) { post({ id, status: 0, body: String((e && e.name) || "Error") }); }
         },

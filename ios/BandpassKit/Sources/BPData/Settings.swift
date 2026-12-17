@@ -87,6 +87,14 @@ public actor Settings {
     /// 039: the Mac's volume, 0 to 1; the iPhone never sets it.
     public func volume() -> AsyncStream<Float> { stream { Float($0["volume"]?.double ?? 1) } }
     public func volume(_ v: Float) { edit { $0["volume"] = .double(Double(v)) } }
+    /// 039 AC-50: whether the Mac's media keys act on the app.
+    public func mediaKeys() -> AsyncStream<Bool> { stream { $0["mediaKeys"]?.bool ?? true } }
+    public func mediaKeys(_ on: Bool) { edit { $0["mediaKeys"] = .bool(on) } }
+    /// 039 AC-30, AC-34: what the Mac downloads in, and where to (a bookmark; nil is Music / Bandpass).
+    public func downloadFormat() -> AsyncStream<String> { stream { $0["downloadFormat"]?.string ?? "flac" } }
+    public func downloadFormat(_ f: String) { edit { $0["downloadFormat"] = .string(f) } }
+    public func downloadFolder() -> AsyncStream<Data?> { stream { $0["downloadFolder"]?.string.flatMap { Data(base64Encoded: $0) } } }
+    public func downloadFolder(_ d: Data?) { edit { $0["downloadFolder"] = d.map { .string($0.base64EncodedString()) } } }
 
     // MARK: 038: use with my other devices
 

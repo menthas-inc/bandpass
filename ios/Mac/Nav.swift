@@ -52,7 +52,7 @@ import Observation
         app.stopWalk()
         startOver(guest: true); queues.turn(to: front.id)
         names = [:]; panel = nil
-        CartStore.shared.clear()
+        CartStore.shared.clear(); DownloadStore.shared.logOut()
         Task {
             // First, so the login page follows at once: a login that only lapsed would leave the window and a band over it.
             await g.settings.refreshed(0)

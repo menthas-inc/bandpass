@@ -10,6 +10,8 @@ final class FakeSink: NowPlayingSink {
     var handlers: RemoteHandlers?
     func publish(_ info: [String: Any]?, playing: Bool) { published.append((info, playing)) }
     func install(_ handlers: RemoteHandlers) { self.handlers = handlers }
+    var enabled: [Bool] = []
+    func enable(_ on: Bool) { enabled.append(on) }
     var last: [String: Any]? { published.last?.0 }
     var rate: Double? { last?[MPNowPlayingInfoPropertyPlaybackRate] as? Double }
     var elapsed: Double? { last?[MPNowPlayingInfoPropertyElapsedPlaybackTime] as? Double }
@@ -25,6 +27,20 @@ final class FakeSink: NowPlayingSink {
     @Test func nothingPlayingPublishesNothing() {
         let (_, sink, c) = rig(); defer { withExtendedLifetime(c) {} }
         #expect(sink.last == nil && sink.handlers != nil)
+    }
+
+    /// 039 AC-50: off, the system is told nothing and its controls do nothing; on again, what plays is there at once.
+    @Test func turnedOffNothingIsPublishedUntilItIsOnAgain() async {
+        let (r, sink, c) = rig()
+        await r.start([ref(1), ref(2)])
+        #expect(sink.last != nil)
+        c.on = false
+        #expect(sink.last == nil && sink.published.last?.1 == false && sink.enabled == [false])
+        let told = sink.published.count
+        r.player.next()
+        #expect(sink.published[told...].allSatisfy { $0.0 == nil })
+        c.on = true
+        #expect(sink.last != nil && sink.enabled == [false, true])
     }
 
     /// MediaPlayer asks for the picture on its own queue: a main-actor closure there stops the app.

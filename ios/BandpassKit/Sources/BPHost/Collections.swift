@@ -64,9 +64,23 @@ extension Collections {
     }
 
     /// One purchase, asked as the second after it was bought (a token starts with its purchase second) for every owned row that shares it.
-    public static func fetchOwn(_ call: Call, _ o: OwnedPurchase) async -> Got<OwnStreams> {
+    public static func fetchOwn(_ call: Call, _ o: OwnedPurchase) async -> Got<OwnStreams> { await purchase(call, o).then { parseOwn($0, key: o.key) } }
+    public static func fetchPage(_ call: Call, _ o: OwnedPurchase) async -> Got<Request> { await purchase(call, o).then { parsePage($0, key: o.key) } }
+    private static func purchase(_ call: Call, _ o: OwnedPurchase) async -> Got<String> {
         if !isItemKey(o.key) || o.fanId <= 0 || o.at <= 0 { return .fail(.shape) }
         let json: JSONValue = ["fan_id": .int(o.fanId), "older_than_token": .string("\(o.at + 1)::a::"), "count": .int(Int64(min(100, max(1, o.same))))]
-        return await call(Request(Kind.owned.path, method: "POST", json: json)).body().then { parseOwn($0, key: o.key) }
+        return await call(Request(Kind.owned.path, method: "POST", json: json)).body()
+    }
+
+    /// The page of `key`'s files, as the call that asks it (research/fan/FAN_REFERENCE.md, "A file"): its sale's own address, on bandcamp.com and nowhere else. It signs the person in: held for this download only.
+    public static func parsePage(_ body: String, key: String) -> Got<Request> {
+        guard let v = JSONValue(parsing: body) else { return .fail(.shape) }
+        if v["error"]?.bool == true { return .fail(.loggedOut) }
+        for r in v["items"]?.array ?? [] where itemKey(r["tralbum_type"]?.string ?? "", r["tralbum_id"]?.int64 ?? 0) == key {
+            guard let kind = r["sale_item_type"]?.string, let id = r["sale_item_id"]?.int64, let u = v["redownload_urls"]?["\(kind)\(id)"]?.string.flatMap({ URLComponents(string: $0) }),
+                  u.scheme == "https", u.host == "bandcamp.com", u.user == nil, u.port == nil, u.percentEncodedPath == "/download", let q = u.percentEncodedQuery else { continue }
+            return .ok(Request("/download?" + q, headers: ["accept": "text/html"], expects: .html))
+        }
+        return .fail(.shape)
     }
 }

@@ -20,7 +20,7 @@ struct TabBar: View {
             }
             .padding(.horizontal, 4)
             .accessibilityElement(children: .contain).accessibilityLabel("Tabs")
-            CartSwitch()
+            CartSwitch(); DownloadSwitch()
             MacIcon(.queue, "Queue", on: nav.panel == .queue) { nav.panel = nav.panel == .queue ? nil : .queue }
             MacIcon(.panel, "Playing", on: nav.panel == .playing) { nav.panel = nav.panel == .playing ? nil : .playing }
         }

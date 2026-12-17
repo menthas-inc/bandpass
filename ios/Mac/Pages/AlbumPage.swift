@@ -54,6 +54,7 @@ struct AlbumPage: View {
         }
         .names(.at(.album(type: type, id: id, band: band, track: track)), release?.title ?? "Album", art: release.flatMap { TrackRef.artUrl($0.artId, size: 16) }.flatMap(URL.init(string:)))
         .task { if release == nil || status != .ready { await load() } }
+        .onChange(of: release?.key, initial: true) { if let r = release { DownloadStore.shared.knows(r.key, seconds: r.tracks.reduce(0) { $0 + $1.duration }) } }
     }
     private func item(_ r: Release) -> MacItem {
         var i = MacItem(key: r.key, type: r.type, itemId: r.id, bandId: bandId, albumId: r.albumId, trackId: r.featuredTrackId, title: r.title, artist: r.artist, artId: r.artId)
@@ -81,6 +82,7 @@ struct AlbumPage: View {
                 MacFlow(gap: 8) {
                     MacButton(sounding ? "Pause" : "Play", icon: sounding ? .pause : .play, main: true, big: true) { if p.carriesOn(r.key) { p.toggle() } else { p.playInQueue(refs(r), "Playing \(r.title)", "track\(r.tracks.first?.id ?? 0)") } }
                     BuyButton(item: item(r), open: $buy)
+                    DownloadMany(items: [item(r)], big: true)
                     if !owned {
                         let on = p.heart(r.key) == .on
                         MacButton("Wishlist", icon: on ? .heartFilled : .heart, on: on, big: true) { p.press(HeartItem(key: r.key, type: r.type, id: r.id, bandId: bandId)) }

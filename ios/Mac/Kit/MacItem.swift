@@ -100,9 +100,17 @@ extension AppModel {
     }
 }
 
+/// What a list of the server's albums adds to its items' menus: Not for me, and in a radio Doesn't belong. Set on the page with `.environment(\.recMenu, …)`; nothing by default.
+struct MacRecMenu {
+    var notForMe: ((MacItem) -> Void)?
+    var misfit: ((MacItem) -> Void)?
+}
+extension EnvironmentValues { @Entry var recMenu = MacRecMenu() }
+
 /// The menu of a cover or a row, by right-click and by •••: the same items (AC-17a).
 struct MacItemMenu: View {
     let item: MacItem
+    @Environment(\.recMenu) private var rec
     private let app = AppModel.shared
     private func queue(atEnd: Bool) { Playing.shared.addToQueue(type: item.type, id: item.itemId, bandId: item.bandId, title: item.title, origin: item.origin, atEnd: atEnd) }
     var body: some View {
@@ -120,9 +128,14 @@ struct MacItemMenu: View {
         }
         if let like = app.likeThis, MacPage.has(.at(.like(""))) { Button("More like this") { like(item.seed) } }
         if !item.heard { Button("Mark as heard") { app.markHeard(item.key) } }
-        if !owned { Button("Buy…") { CartStore.shared.buying = item } }
+        if !owned { Button("Buy…") { CartStore.shared.buying = item } } else { DownloadMenu(key: item.key) }
         Divider()
         Button("Copy link") { app.share(item.shared) }
         Button("Open on Bandcamp") { app.openOnBandcamp(item) }
+        if rec.notForMe != nil || rec.misfit != nil {
+            Divider()
+            if let f = rec.notForMe { Button("Not for me") { f(item) } }
+            if let f = rec.misfit { Button("Doesn't belong") { f(item) } }
+        }
     }
 }

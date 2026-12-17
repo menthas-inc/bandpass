@@ -58,4 +58,29 @@ import BPModel
         #expect(s.contains(#"credentials: "same-origin""#) && s.contains(#"r.path.startsWith("//")"#) && s.contains("meta#js-crumbs-data") && s.contains("v.length < 400"))
         #expect(s.hasPrefix("(() => {\n  if (location.origin"))
     }
+
+    // Spec 039, 4.1: a file's status is on another of Bandcamp's hosts, and only that.
+    @Test func aHostIsAnHttpsBandcampSubdomainAndAStatusPathOnly() {
+        let status = "/statdownload/album?enc=flac&id=1"
+        #expect(Bridge.validTarget(host: nil, path: "/api/x"))
+        #expect(Bridge.validTarget(host: "https://popplers5.bandcamp.com", path: status))
+        for host in ["http://popplers5.bandcamp.com", "https://bandcamp.com", "https://evil.example", "https://bandcamp.com.evil.example", "https://x.bandcamp.com.evil.example",
+                     "https://evil.example/.bandcamp.com", "https://x.bandcamp.com:8443", "https://u@x.bandcamp.com", "https://x.bandcamp.com@evil.example", "https://X.bandcamp.com",
+                     "https://.bandcamp.com", "https://a..bandcamp.com", "https://x.bandcamp.com/", "popplers5.bandcamp.com", "//x.bandcamp.com", "https://x.bandcamp.com\\@evil.example", ""] {
+            #expect(!Bridge.validTarget(host: host, path: status), "\(host)")
+        }
+        for path in ["/download/album?enc=flac", "/api/fan/2/collection_summary", "/statdownload", "//evil.example/statdownload/x", "/statdownload\\/x", "statdownload/x", "/stat" + "download/\n"] {
+            #expect(!Bridge.validTarget(host: "https://popplers5.bandcamp.com", path: path), "\(path.debugDescription)")
+        }
+    }
+
+    /// Nothing that existed changes: a request with no host and the default expectation crosses as it did before the field was added.
+    @Test func aRequestWithNoHostCrossesExactlyAsBefore() throws {
+        #expect(Bridge.callScript(3, Request("/x")) == #"__bp.call(3,"{\"asOwner\":false,\"method\":\"GET\",\"path\":\"/x\",\"resolve\":false}")"#)
+        let withHost = Request("/statdownload/x", host: "https://a.bandcamp.com", expects: .html)
+        let back = try JSONDecoder().decode(Request.self, from: JSONEncoder().encode(withHost))
+        #expect(back.host == "https://a.bandcamp.com"); #expect(back.expects == .json, "what a page answer is taken to be never crosses")
+        #expect(Request("/x").host == nil && Request("/x").expects == .json)
+        #expect(Bridge.script.contains("r.host"))
+    }
 }

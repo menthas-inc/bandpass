@@ -78,6 +78,17 @@ final class PacerRig: PacingStore, Caller, @unchecked Sendable {
         #expect(rig.reloads == 1)
     }
 
+    /// Spec 039, 4.1: a page that is the answer is good only with the marker; any other HTML is the challenge, and a call that did not ask for a page never takes one.
+    @Test func anHtmlAnswerIsGoodOnlyWhenAskedForAndOnlyWithItsMarker() async {
+        let page = Reply(id: 0, status: 200, type: "text/html; charset=utf-8", body: #"<html><div id="pagedata" data-blob="{}"></div></html>"#)
+        rig.next = { _ in page }
+        guard case .ok = await rig.pacer.call(Request("/download?x=1", expects: .html), pace: .press) else { Issue.record("a page with its marker should pass"); return }
+        #expect(await rig.pacer.call(Request("/download?x=1"), pace: .press) == .fail(.challenge), "the default is as it was")
+        await rig.pacer.reset() // the challenge above paused the pacer
+        rig.next = { _ in Reply(id: 0, status: 200, type: "text/html", body: "<html>Client Challenge</html>") }
+        #expect(await rig.pacer.call(Request("/download?x=1", expects: .html), pace: .press) == .fail(.challenge))
+    }
+
     /// Spec 039: the owner's stream refused is a 404 page. It is an answer, so the 128 stream plays at once; any other call's page is still a challenge.
     @Test func theOwnersRefusedRedirectIsNotAChallenge() async {
         rig.next = { _ in Reply(id: 0, status: 404, type: "text/html; charset=utf-8") }

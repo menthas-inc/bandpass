@@ -105,6 +105,7 @@ extension View {
 /// A cover card: 168 wide, 150 in a narrow window, as wide as its grid's column (AC-14).
 struct MacCard: View {
     let item: MacItem, play: (MacItem) -> Void
+    @Environment(Picked.self) private var picked: Picked?
     @State private var over = false
     var body: some View {
         let now = NowState(item: item), shown = over || now.playing, app = AppModel.shared
@@ -119,6 +120,7 @@ struct MacCard: View {
                         Menu { MacItemMenu(item: item) } label: { TideIcon(.more, size: 17).foregroundStyle(Tide.text).frame(width: 30, height: 30).background(Tide.mapBase.opacity(0.82), in: Circle()).contentShape(Circle()) }
                             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).quiet(shown).accessibilityLabel("More actions, \(item.title)").help("More")
                         MacHeart(item: item, size: 30, main: false, shown: shown)
+                        DownloadMark(key: item.key, title: item.title, round: true, shown: shown)
                     }.padding(8)
                 }
                 .overlay(alignment: .bottomLeading) {
@@ -131,6 +133,7 @@ struct MacCard: View {
         }
         .onHover { over = $0 }.contentShape(Rectangle()).opensInTab(item.page)
         .contextMenu { MacItemMenu(item: item) }
+        .draggable(item, picked)
         .accessibilityElement(children: .contain).accessibilityValue(now.playing ? "Playing" : "")
     }
 }
@@ -233,6 +236,7 @@ struct MacRow: View {
                 Spacer(minLength: 0)
                 if item.playable { MacIconFab(icon: now.icon, label: "\(now.verb) \(item.title)", shown: shown) { play(item) } }
                 MacRowHeart(item: item, shown: shown)
+                DownloadMark(key: item.key, title: item.title, shown: shown)
                 if let like = app.likeThis, MacPage.has(.at(.like(""))) { MacIconFab(icon: .moreLike, label: "More like \(item.title)", shown: shown) { like(item.seed) } }
                 Menu { MacItemMenu(item: item) } label: { TideIcon(.more, size: 18).foregroundStyle(Tide.textMuted).frame(width: 30, height: 30).contentShape(Rectangle()) }
                     .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).quiet(shown).accessibilityLabel("More actions, \(item.title)")
@@ -243,6 +247,7 @@ struct MacRow: View {
         .background(now.playing ? Tide.accentTint : over ? Tide.surface1 : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .onHover { over = $0 }.contentShape(Rectangle()).opensInTab(item.page)
         .contextMenu { MacItemMenu(item: item) }
+        .draggable(item, picked)
         .accessibilityElement(children: .contain).accessibilityValue(now.playing ? "Playing" : "")
     }
 }
@@ -267,6 +272,8 @@ private struct MacRowHeart: View {
 /// A row that scrolls sideways, whose title leads to its whole list; two buttons show while the mouse is over it (AC-14).
 struct MacShelf<Content: View>: View {
     let title: String, count: String?, go: Page?, ids: [String]
+    /// A button of its own beside the two that scroll, as Radio's Show others.
+    var extra: (icon: TideIcon.Name, label: String, run: () -> Void)?
     @ViewBuilder let content: (String) -> Content
     @Environment(\.windowWidth) private var window
     @State private var over = false
@@ -278,6 +285,7 @@ struct MacShelf<Content: View>: View {
                 if let go { MacLink(title, .section, color: Tide.text, to: go) } else { Text(title).mac(.section).lineLimit(1) }
                 if let count { Text(count).mac(.number).foregroundStyle(Tide.textMuted).padding(.top, 12) }
                 Spacer(minLength: 0)
+                if let extra { MacIcon(extra.icon, extra.label, action: extra.run) }
                 MacIcon(.back, "Scroll back") { step(-1) }.opacity(over ? 1 : 0)
                 MacIcon(.chevron, "Scroll on") { step(1) }.opacity(over ? 1 : 0)
             }

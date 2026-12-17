@@ -7,13 +7,14 @@ import SwiftUI
 /// The server's list for a record, as a shelf (039 AC-19, AC-42): asked once a record a run, nothing drawn without a list or a server.
 struct LikeShelf: View {
     let item: MacItem
+    var title = "More like this"
     @MainActor private static var kept: [String: [RecRow]] = [:]
     @State private var rows: [RecRow] = []
     private let app = AppModel.shared
     var body: some View {
         Group {
             if !rows.isEmpty {
-                MacShelf(title: "More like this", count: nil, go: nil, ids: rows.map(\.key)) { key in
+                MacShelf(title: title, count: nil, go: nil, ids: rows.map(\.key)) { key in
                     if let i = rows.firstIndex(where: { $0.key == key }), case let origin = RecOrder().origin {
                         MacCard(item: MacItem(rows[i], app, origin: origin), play: { _ in Playing.shared.play(app.started(Recs.refs(Array(rows[i...]), origin: origin), .like, seeds: item.seed.seeds.map { "\($0.type)\($0.id)" }), "Playing more like \(item.title)", key) })
                     }

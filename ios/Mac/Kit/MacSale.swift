@@ -30,11 +30,3 @@ struct PickedSale: View {
         if !rest.isEmpty { MacButton("Add to cart", icon: .cart) { CartStore.shared.addAll(rest) } }
     }
 }
-
-/// Filled with slice 4.
-struct DownloadMany: View {
-    let items: [MacItem]
-    var big = false
-    var then: () -> Void = {}
-    var body: some View { EmptyView() }
-}

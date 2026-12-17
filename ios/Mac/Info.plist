@@ -14,6 +14,11 @@
 	<key>SyncHost</key><string>$(SYNC_HOST)</string>
 	<key>LSApplicationCategoryType</key><string>public.app-category.music</string>
 	<key>NSHighResolutionCapable</key><true/>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict><key>UTTypeIdentifier</key><string>dev.bandpass.mac.drag</string><key>UTTypeDescription</key><string>Bandpass release</string><key>UTTypeConformsTo</key><array><string>public.data</string></array></dict>
+		<dict><key>UTTypeIdentifier</key><string>dev.bandpass.mac.row</string><key>UTTypeDescription</key><string>Bandpass playlist row</string><key>UTTypeConformsTo</key><array><string>public.data</string></array></dict>
+	</array>
 	<key>ITSAppUsesNonExemptEncryption</key><false/>
 </dict>
 </plist>

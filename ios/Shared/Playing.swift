@@ -60,6 +60,9 @@ import Observation
         watchLink()
     }
 
+    /// 039 AC-50: the Mac can leave the media keys to other apps.
+    func mediaKeys(_ on: Bool) { nowPlaying.on = on }
+
     /// The role moves the connection and is read aloud; the other device's start ending ends the row's ring.
     private func watchLink() {
         withObservationTracking { _ = (link.role, link.remote.starting) } onChange: { [weak self] in Task { @MainActor in self?.linkMoved(); self?.watchLink() } }

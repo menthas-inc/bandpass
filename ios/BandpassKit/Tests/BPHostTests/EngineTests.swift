@@ -87,6 +87,20 @@ window.fetch = async (path, init) => {
         #expect(!e.isOpen)
     }
 
+    /// Spec 039, 4.1: a file's status is asked of another of Bandcamp's hosts, with the login's cookies; every other host or path is never sent.
+    @Test func aStatusCallGoesToItsHostWithCookiesAndAnythingElseNeverLeaves() async throws {
+        let e = engine()
+        let r = await e.call(Request("/statdownload/album?enc=flac", host: "https://popplers5.bandcamp.com"))
+        let seen = try #require(JSONValue(parsing: r.body))
+        #expect(seen["path"]?.string == "https://popplers5.bandcamp.com/statdownload/album?enc=flac"); #expect(seen["cred"]?.string == "include")
+        let own = await e.call(Request("/api/x"))
+        #expect(JSONValue(parsing: own.body)?["cred"]?.string == "same-origin", "a call with no host is as it was")
+        e.closeIdle()
+        let closed = engine()
+        for bad in [Request("/statdownload/x", host: "https://evil.example"), Request("/statdownload/x", host: "http://a.bandcamp.com"), Request("/api/x", host: "https://a.bandcamp.com")] { #expect(await closed.call(bad).status == 0) }
+        #expect(!closed.isOpen)
+    }
+
     /// A page's own script cannot see the bridge, cannot reach the handler, and a message it forges answers nothing.
     @Test func aMessageFromAPageScriptCannotAnswerACall() async throws {
         let e = engine()

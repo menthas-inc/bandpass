@@ -42,7 +42,7 @@ public actor Pacer {
         defer { release() }
         if Task.isCancelled { return .fail(.network) }
         let caller = caller
-        return await locked(pace, htmlIsGood: { request.asOwner && $0.status == 404 }) { await caller.call(request) }
+        return await locked(pace, htmlIsGood: { request.asOwner && $0.status == 404 || request.expects == .html && $0.body.contains(Self.pageMarker) }) { await caller.call(request) }
     }
 
     /// A page opened rather than a call made (039, a release's own page): the same turn, the same counts and the same pauses.
@@ -115,6 +115,8 @@ public actor Pacer {
         await store.save(s)
     }
 
+    /// A page that is the answer, as against the challenge page (impl-spec, Pacer changes).
+    public static let pageMarker = #"id="pagedata""#
     public static let hourly = 2_000
     public static let daily = 5_000
     public static let pauseMs: Int64 = 3 * 3_600_000

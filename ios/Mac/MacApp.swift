@@ -28,7 +28,8 @@ final class MacDelegate: NSObject, NSApplicationDelegate {
         // A press plays in the tab it was made in, whichever is in front when the sound starts (AC-4).
         playing.claim = { let tab = nav.front.id; return { nav.queues.turn(to: tab) } }
         playing.elsewhere = { nav.queues.active != nil && nav.queues.active != nav.front.id }
-        AppModel.shared.start()
+        AppModel.shared.start(); DownloadStore.shared.start()
+        Task { for await on in await Bandpass.shared.settings.mediaKeys() { Playing.shared.mediaKeys(on) } }
     }
 
     /// The tabs as they are, at ⌘Q (AC-8).
@@ -43,7 +44,7 @@ struct MacCommands: Commands {
     var body: some Commands {
         CommandGroup(replacing: .newItem) { Button("New tab") { AppModel.shared.nav.newTab() }.keyboardShortcut("t") }
         CommandGroup(replacing: .saveItem) { CloseItem() }
-        CommandGroup(after: .appSettings) { LogOutItem() }
+        CommandGroup(replacing: .appSettings) { Button("Settings…") { AppModel.shared.nav.go(.settings) }.keyboardShortcut(","); LogOutItem() }
         CommandGroup(before: .toolbar) { ViewItems() }
         CommandMenu("Controls") { ControlItems() }
         CommandGroup(replacing: .help) { Button("Keyboard shortcuts") { AppModel.shared.nav.keys = true }.keyboardShortcut("/") }

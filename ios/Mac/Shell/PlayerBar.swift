@@ -92,6 +92,7 @@ private struct Right: View {
                     MacIcon(.moreLike, "More like this") { ask(.release(type: ref.type, id: ref.tralbumId, albumId: ref.albumId, title: ref.title, artist: ref.artist, album: ref.album)) }
                 }
                 MacIcon(.playlistAdd, "Add to playlist") { app.adding = .init(what: ref.title, refs: [ref]) }
+                DownloadPlaying(ref: ref)
             }
             if !p.remote { VolumeControl() }
         }

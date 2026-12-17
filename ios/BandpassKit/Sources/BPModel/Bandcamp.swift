@@ -164,16 +164,22 @@ public struct Request: Sendable, Equatable, Hashable, Codable {
     public var resolve: Bool
     /// With `resolve`: the owner's stream redirect, asked with the web view's cookies for bandcamp.com. The flag only: the cookie is read at call time and goes nowhere else.
     public var asOwner: Bool
-    public init(_ path: String, method: String = "GET", form: [String: String]? = nil, json: JSONValue? = nil, headers: [String: String]? = nil, crumbFor: String? = nil, resolve: Bool = false, asOwner: Bool = false) {
-        self.path = path; self.method = method; self.form = form; self.json = json; self.headers = headers; self.crumbFor = crumbFor; self.resolve = resolve; self.asOwner = asOwner
+    /// Another of Bandcamp's hosts, as an origin (`https://popplers5.bandcamp.com`): a file's status, fetched with the login. Refused unless `Bridge.validTarget` allows it, natively and in the script.
+    public var host: String?
+    /// What a good answer looks like. Native only: it never crosses to the page. `.html` is an HTML answer that holds the page's data (`Pacer.pageMarker`); without it, it is the challenge.
+    public var expects: Expects
+    public init(_ path: String, method: String = "GET", form: [String: String]? = nil, json: JSONValue? = nil, headers: [String: String]? = nil, crumbFor: String? = nil, resolve: Bool = false, asOwner: Bool = false, host: String? = nil, expects: Expects = .json) {
+        self.path = path; self.method = method; self.form = form; self.json = json; self.headers = headers; self.crumbFor = crumbFor; self.resolve = resolve; self.asOwner = asOwner; self.host = host; self.expects = expects
     }
-    enum CodingKeys: String, CodingKey { case path, method, form, json, headers, crumbFor, resolve, asOwner }
+    enum CodingKeys: String, CodingKey { case path, method, form, json, headers, crumbFor, resolve, asOwner, host }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.init(try c.decode(String.self, forKey: .path), method: c.lenient(.method, "GET"), form: c.lenientOptional(.form), json: c.lenientOptional(.json),
-                  headers: c.lenientOptional(.headers), crumbFor: c.lenientOptional(.crumbFor), resolve: c.lenient(.resolve, false), asOwner: c.lenient(.asOwner, false))
+                  headers: c.lenientOptional(.headers), crumbFor: c.lenientOptional(.crumbFor), resolve: c.lenient(.resolve, false), asOwner: c.lenient(.asOwner, false), host: c.lenientOptional(.host))
     }
 }
+
+public enum Expects: Sendable, Equatable, Hashable { case json, html }
 
 /// What the page hands back: status, content type, Retry-After and the body as text. Status 0 is a network failure.
 public struct Reply: Sendable, Equatable, Hashable, Codable {

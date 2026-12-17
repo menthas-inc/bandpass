@@ -122,3 +122,31 @@ struct RadioTile: View {
         }
     }
 }
+
+/// A playlist's first covers: four in a square, or the first alone, or the mark where it holds none.
+struct PlaylistMosaic: View {
+    let arts: [Int64], size: CGFloat
+    var body: some View {
+        let url = { (id: Int64) in TrackRef.artUrl(id, size: 16).flatMap(URL.init(string:)) }
+        Group {
+            if arts.count >= 4 {
+                VStack(spacing: 0) { ForEach(0..<2, id: \.self) { r in HStack(spacing: 0) { ForEach(0..<2, id: \.self) { c in Art(url(arts[r * 2 + c]), radius: 0, size: size / 2) } } } }
+            } else if let first = arts.first { Art(url(first), radius: 0, size: size) }
+            else { TideIcon(.shelfPlaylists, size: 30).foregroundStyle(Tide.textMuted).frame(width: size, height: size).background(Tide.surface2) }
+        }
+        .frame(width: size, height: size).clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous)).accessibilityHidden(true)
+    }
+}
+
+/// A playlist: its picture, its name, how many tracks. Whatever is dragged onto it is added (039 AC-17).
+struct PlaylistTile<More: View>: View {
+    let p: PlaylistSummary, arts: [Int64]
+    @ViewBuilder let menu: More
+    @State private var targeted = false
+    var body: some View {
+        MacTile(title: p.name, line: Lists.tracks(p.count), to: .at(.playlist(p.id)), play: p.count > 0 ? TilePlay(label: p.name) { AppModel.shared.playPlaylist(p.id, p.name) } : nil,
+                cover: { s in PlaylistMosaic(arts: arts, size: s) }, menu: { menu })
+            .overlay { if targeted { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Tide.accent, lineWidth: 2).background(Tide.accentTint, in: RoundedRectangle(cornerRadius: 10, style: .continuous)).allowsHitTesting(false) } }
+            .dropDestination(for: Dragged.self) { d, _ in if let d = d.first { AppModel.shared.drop(d, on: p) }; return true } isTargeted: { targeted = $0 }
+    }
+}
