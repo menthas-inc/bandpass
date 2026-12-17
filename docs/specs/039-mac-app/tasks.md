@@ -1,0 +1,53 @@
+# 039 · tasks
+
+Each starts with the test named, seen red first (QUAL-3). A slice ends with the person using it before the next begins. Anything on the person's Bandcamp account, any install and any deploy is asked for when it comes. One heavy build at a time.
+
+## 1 · The phones first
+
+- [x] **1.1** No play limit of ours, on the three clients (AC-10).
+- [x] **1.2** The owner's stream, its redirect asked with the login, the ordinary one when it is refused (AC-9). First test: a server that answers 404 without the cookie and 302 with it; then a refused redirect plays the 128. 2026-12-17; a refusal that comes as a page is not taken for a bot check. Never played from a real phone yet (1.4).
+- [x] **1.3** (2026-12-17) When 038 is committed: apply both on main, take the count out of 038's AC-11 and `Moved`, `docs/tech/decisions.md` (two entries). First test: 038's moved track carries no count.
+- [ ] **1.4** Both apps installed at the person's word, one owned and one other track played on each. *2026-12-17: both installed. On the Pixel the owned list read itself whole again (1,714), an owned album played as MP3 V0 (25.2 MB for the ten minutes ahead, a wishlist track 15.8 under the same cap) and a track not owned at 128 (7.05 MB for 6:45). A "Package" (a record bought with its download) played at 128 (8.02 MB for 7:39): fixed the same day, b1c6a95a. That build is on both since 10:41 AM EST, and on the Pixel the same package is V0 (14.6 MB for the same 7:39). Open: the Mac played.*
+
+## 2 · A window that plays
+
+- [ ] **2.1** *Kit* `AppModel`, `Holds`, `Picks`, `Playing`, `Bandpass` to `ios/Shared/`, the iPhone's own behind a port. No new test: the iPhone's suite and its before and after pictures are equal.
+- [ ] **2.1b** *Kit* `TabState` (AC-3, 14). First test: an order and a filter set in one tab leave the other's, and the iPhone's one set, as they were.
+- [ ] **2.2** *Mac* The target, sandbox, entitlements, login window, parked page in an AppKit view, log out (AC-46a, 48, 52a). First test: `swift test` on `Engine`'s AppKit host; then the built app's entitlements read back equal the four in Permissions and no more.
+- [ ] **2.3** *Kit* `TabQueues` (AC-3 to AC-7). First test: playing in B leaves A's queue and place; next walks B; closing B while it plays keeps it going; at the end nothing follows; after a restart every tab is paused and the iPhone's row 0 still restores.
+- [ ] **2.4** *Mac* Sidebar, tabs, back and forward, ⌘-click, saved and restored (AC-1, 2, 8). First test: `tabs.json` round trip, an unreadable file gives Home and is kept aside, a restored tab behind reads nothing.
+- [ ] **2.5** *Mac* Player bar, large player, queue panel, volume, media keys, sleep (AC-11 to 13; P10). First test: sleep pauses and waking plays nothing; the volume survives a track change.
+- [ ] **2.6** *Mac* Feed, album, artist: shelves, grid, table, filters, the menu of a cover (AC-14, 15, 17a, 40, 41). First test: each chip's count is what it alone keeps; a half-read list says so.
+- [ ] **2.7** *Mac* Menus, keys, focus, names for VoiceOver, window behaviour (AC-8a, 8b, 44, 45). First test: Space in a text field types a space; each text colour on each of its grounds reads at 4.5 to 1.
+- [ ] **2.8** Off and failing: no server, no connection, a pause, a changed answer, log out (AC-46 to 53). Log out takes tabs and queues here, the cart in 3.5 and unfinished downloads in 4.2. First test: a full run with planted addresses and titles leaves none in a file or a log line; each failure in its words, and the other shelves still drawn.
+- [ ] **2.9** Usability S1, S2 and S7; the person uses it.
+
+## 3 · Wishlist and buying
+
+- [ ] **3.0** *Mac* P4, with leave: one add from the app's login, a look at the cart in the person's browser, one remove. If the cart is not there, stop and ask before 3.6.
+- [ ] **3.1** *Kit* P9 with leave, then `Pacer.page`, `expects`, `PageHost` (AC-51). First test: an html answer without the marker is a challenge; a page and a fetch never overlap.
+- [ ] **3.2** *Kit* `ReleasePage.offers` and `CartWire.read` from fixtures (AC-23, 25). First test: the fixture's email, state and zip are in no value read.
+- [ ] **3.3** *Kit* `CartWire.add`, `remove`, `CartModel` (AC-24, 25, 26). First test: an answer out of step replaces the list and keeps the change; a new price leaves one line; an amount under the minimum is never sent.
+- [ ] **3.4** *Mac* The audition page: grid, big artwork, tracks, Buy, Follow, More like this (AC-19 to 22). First test: a held arrow key plays one record, the one it stops on.
+- [ ] **3.5** *Mac* Buy, the cart panel, picking many (AC-16, 23 to 26). First test: Stop leaves what was added and adds no more; after a log out the cart is empty.
+- [ ] **3.6** *Mac* Check out opens the browser (AC-27). First test: the press hands over one address, on `bandcamp.com`, and only with a cart that has lines.
+- [ ] **3.7** *Kit, Mac* Coming back (AC-28). First test: back unpaid changes nothing; a purchase older than the press counts for nothing; a line gone from Bandcamp's cart goes here, and is Owned only once listed.
+- [ ] **3.8** Usability S3 and S4. One real purchase, by the person. One gift line added and removed, with leave (P7).
+
+## 4 · Collection, playlists, downloads
+
+- [ ] **4.1** *Kit* P8 with leave: one track, then one small album. `Request.host`, `DownloadPage` from fixtures (AC-30, 33). First test: a host that is not Bandcamp's, or another path on it, is refused before any call; `download_items` and `digital_items` both read; a page in a file's place is refused.
+- [ ] **4.2** *Kit* `Downloads` (AC-31 to 36). First test: the third waits; stop all; a restart brings lines back waiting for a press; the saved file holds no address; a log out takes the unfinished ones and leaves the finished.
+- [ ] **4.3** *Kit* `FileFetcher`, unpacking, the folder (AC-34, 34a, 35). First test: an archive with `../x` or a link fails and leaves nothing anywhere; one with an app, a hidden file and a song keeps the song and says two were left out; a file that exists is not replaced; too little room starts nothing.
+- [ ] **4.4** *Mac* Download on what is owned, the panel, what was bought offered after a checkout, Settings (AC-29 to 37). First test: the mark goes when the file is moved away.
+- [ ] **4.5** *Mac* Collection and playlists, dragging and its menu twin, export and import (AC-17, 38, 39, 46b). First test: Move down does what a drag does.
+- [ ] **4.6** Usability S5; the person downloads what they last bought.
+
+## 5 · The rest
+
+- [ ] **5.1** *Mac* Home (AC-18). First test: a restart asks one page a shelf, and no more than the spec's count.
+- [ ] **5.2** *Mac* Radio by kind, For you, More like this in a tab (AC-40 to 42). First test: More like this opened behind leaves the playing queue alone.
+- [ ] **5.3** *Mac* Fans: their pages, filters, follow, P6 with leave (AC-43). First test: a failed follow puts the button back and says why.
+- [ ] **5.4** *Mac* Search, history, the remote strip (AC-13, 42a). First test: as a remote no tab is the playing one; Switch here gives it to the tab in front.
+- [ ] **5.5** Usability S6, then S1 to S7 again.
+- [ ] **5.6** `design/decisions.md`, `docs/tech/decisions.md`, CLAUDE.md's status, the README.

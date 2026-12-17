@@ -20,6 +20,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Why:** The person, 2026-12-16: "mark it in the UI clearly that this is a remote control now", and the solid strip over the quiet one from two pictures.
 **Design system impact:** One new piece, the remote strip, made of the existing accent, ink and pill; no new token.
 
+### 2026-12-17 · Bandpass for Mac: the prototype is the design
+**Surface:** The native Mac app (spec 039, not built)
+**Was:** No Mac app; the iPhone app in a window.
+**Is:** A dark Tide window: sidebar, tabs with a queue each, a page of shelves and grids, a side panel (Playing, Queue, Cart, Downloads) and the player. Page titles are 46 to 52 px and shelf titles 36 px. Home opens on two large cards, then shelves. The wishlist is a list beside one record with its tracks, Buy and shelves. Buy lists every format with its price. What is owned has one download button: the press takes FLAC, its arrow the other formats; many are picked by a checkbox on the cover in every whole list, or offered after a purchase.
+**Why:** The person, 2026-12-16: lists as shelves and grids "because we have more width", the wishlist "around evaluation and purchase", and after three rounds "otherwise looks good, continue". Words that explain the interface were taken out at their word. Downloads came back the same night: "in items i own allow download, default to flac".
+**Design system impact:** Two new icons, `download` and `folder`. The source is `design/mac/prototype/`.
+
 ### 2026-12-16 · iPhone app on a Mac: larger text, and grids that follow the window
 **Surface:** The iPhone app running in a window on a Mac (Home, Radio, Your radios, Owned, an artist's releases). Nothing changes on an iPhone.
 **Was:** The phone's layout stretched: Feed's tile filled the window with no For you beside it, covers stood two across at any width, and macOS draws the app at 77 %, so text was small.

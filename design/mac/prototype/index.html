@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bandpass for Mac, prototype</title>
+<meta name="claude:search" content="A clickable prototype of a Mac music app for digging on Bandcamp: tabs with their own queues, a feed, a wishlist for auditioning and buying, a cart, a collection with playlists, radios and fan pages. Dark, dense, cover-led.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;500&family=IBM+Plex+Mono:wght@400&display=swap">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="app" class="app">
+  <aside id="side" class="side" aria-label="Library"></aside>
+  <header id="bar" class="bar"></header>
+  <main id="main" class="main" tabindex="-1"></main>
+  <aside id="panel" class="panel" aria-label="Side panel"></aside>
+  <footer id="player" class="player" aria-label="Player"></footer>
+</div>
+<div id="pop" class="pop" hidden></div>
+<div id="sheet" class="scrim" hidden></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="big.js" async></script>
+<script src="data.js"></script>
+<script src="art.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
