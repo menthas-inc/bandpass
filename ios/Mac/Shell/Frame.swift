@@ -51,6 +51,7 @@ struct MacShell: View {
         .tideNote($app.note, inset: Mac.player + 12, width: 420)
         .sheet(item: $app.adding) { AddList(adding: $0) }
         .sheet(item: Binding { CartStore.shared.buying } set: { CartStore.shared.buying = $0 }) { BuySheet(item: $0) }
+        .sheet(isPresented: Binding { CartStore.shared.paying } set: { if !$0 { CartStore.shared.paying = false } }) { CheckoutSheet() }
         .sheet(isPresented: Binding { CartStore.shared.bought != nil } set: { if !$0 { CartStore.shared.bought = nil } }) { BoughtSheet(rows: CartStore.shared.bought ?? []) }
         // After what the page in front asks for, and not for a login that lapsed.
         .task(id: lapsed) { try? await Task.sleep(for: .seconds(3)); if !lapsed, !Task.isCancelled { CartStore.shared.refresh() } }

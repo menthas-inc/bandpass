@@ -31,8 +31,8 @@ On the person's own Mac with the built app, logged in as them, the server connec
 ## S4 · Pay on Bandcamp, and come back
 
 **Starts at:** a cart with what the person really wants.
-**Does:** presses Check out, looks at the browser and comes back without paying; presses it again; **the person pays** in the browser, by hand, and comes back.
-**Done when:** the browser had the same lines and prices both times. After the first, nothing changed here. After the second, within a minute what was bought is Owned everywhere, off the wishlist and out of the cart, and can be downloaded with one press.
+**Does:** presses Check out, looks at Bandcamp's page and closes it without paying; presses it again; **the person pays** there, by hand, and closes it.
+**Done when:** Bandcamp's page had the same lines and prices both times. After the first, nothing changed here. After the second, within a minute what was bought is Owned everywhere, off the wishlist and out of the cart, and can be downloaded with one press.
 **Watch for:** whether it is clear where to go after paying.
 **Must not:** anything be called Owned before Bandcamp lists it.
 

@@ -18,6 +18,8 @@ import Observation
     /// The record whose offers stand in a sheet, and what a checkout brought.
     var buying: MacItem?
     var bought: [CollectionRow]?
+    /// Bandcamp's checkout is open (AC-27).
+    var paying = false { didSet { if oldValue, !paying { cameBack() } } }
 
     @ObservationIgnored private let app = AppModel.shared
     @ObservationIgnored private lazy var host = PageHost(in: app.g.engine.hostView)
@@ -145,31 +147,33 @@ import Observation
     private static let atOnce = 100
     func stopMany() { manyJob?.cancel() }
 
-    func clear() { turn += 1; manyJob?.cancel(); backJob?.cancel(); chain = nil; model.clear(); page = nil; pressed = nil; unread = nil; buying = nil; bought = nil }
+    func clear() { turn += 1; manyJob?.cancel(); backJob?.cancel(); chain = nil; model.clear(); page = nil; pressed = nil; paying = false; unread = nil; buying = nil; bought = nil }
 
     // MARK: Paying is Bandcamp's
 
-    /// Bandcamp's own checkout in the person's browser (AC-27), and only with something in the cart.
+    /// Bandcamp's own checkout, in a window of the app (AC-27), and only with something in the cart.
     func checkOut() {
         guard !model.rows.isEmpty else { return }
         Task {
             await chain?.value
-            guard !model.cart.lines.isEmpty else { return }
-            pressed = (model.cart, await newest())
-            Native.open(CartWire.checkout)
+            let t = turn, at = await newest()
+            guard t == turn, !model.cart.lines.isEmpty, !paying else { return }
+            pressed = (model.cart, at)
+            paying = true
         }
     }
     private func newest() async -> Int64 { await app.g.db.collection.list("owned").map(\.added).max() ?? 0 }
 
-    /// The app is in front again after Check out (AC-28): the cart once, and where something left it, the purchases now and at 5, 15 and 45 seconds until it is listed.
-    func cameBack() {
-        guard let was = pressed, backJob == nil else { return }
+    /// The checkout is closed (AC-28): the cart once, and where something left it, the purchases now and at 5, 15 and 45 seconds until it is listed.
+    private func cameBack() {
+        guard let was = pressed else { return }
+        pressed = nil
+        let before = backJob
         backJob = Task {
-            defer { backJob = nil }
-            guard await read(), !Task.isCancelled else { return }
+            await before?.value
+            guard !Task.isCancelled, await read(), !Task.isCancelled else { return }
             let left = CartModel.left(was.cart, now: model.cart)
             if left.isEmpty { return }
-            pressed = nil
             guard case .ok(let fan) = await Who.fanId(call) else { return }
             var new: [CollectionRow] = []
             for wait in [0, 5, 10, 30] {

@@ -34,7 +34,7 @@ struct MacRoot: View {
         .tideTheme()
         .task { await TabKeeper.shared.start() }
         .onAppear { app.front = NSApp.isActive; app.opened() }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in app.front = true; app.linkChanged(); app.cameToFront(); CartStore.shared.cameBack(); DownloadStore.shared.check() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in app.front = true; app.linkChanged(); app.cameToFront(); DownloadStore.shared.check() }
         .onChange(of: app.shows) { if $1 == .full { DownloadStore.shared.loggedIn() } }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in app.front = false; app.linkChanged() }
     }

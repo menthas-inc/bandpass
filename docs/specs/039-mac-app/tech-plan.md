@@ -44,7 +44,7 @@ and menus are the Mac's own. No third-party dependency.
 - **Our list is a copy.** Bandcamp's cart is the truth: it is read from a release's page when the app opens, and again whenever an answer says it
   is out of step (P1).
 - A new price is one add: it replaces the line. Below the minimum is refused here, because the cart takes it; a $0 item is a download, never a cart line.
-- Check out opens Bandcamp's checkout in the browser. That the browser has the same cart is still to be seen (P4).
+- Check out opens Bandcamp's checkout in a window of the app: the browser has a cart of its own (P4, no).
 - Paid is never assumed: when the app comes to the front again, the collection's newest page is read, and only what is in it becomes Owned and leaves the cart.
 
 ## Owned music

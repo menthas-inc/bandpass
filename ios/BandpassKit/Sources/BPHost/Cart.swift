@@ -50,9 +50,6 @@ public enum CartWire {
         return await post(["req": "del", "local_id": nonce(), "req_id": nonce(), "id": String(line), "sync_num": String(max(1, cart.sync))], call) { _ in line }
     }
 
-    /// Bandcamp's own checkout of the cart, for the person's browser (AC-27).
-    public static let checkout = URL(string: "https://bandcamp.com/cart/checkout_start?return_url=https%3A%2F%2Fbandcamp.com%2F&from=dialog")!
-
     private static func post(_ form: [String: String], _ call: Call, id: (JSONValue) -> Int64?) async -> Got<CartAnswer> {
         switch await call(Request("/cart/cb", method: "POST", form: form, headers: ["x-requested-with": "XMLHttpRequest"])).body() {
         case .fail(let f): return .fail(f)

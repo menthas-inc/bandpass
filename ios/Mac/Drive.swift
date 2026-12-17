@@ -3,6 +3,7 @@ import AppKit
 import BPHost
 import BPUI
 import SwiftUI
+import WebKit
 
 /// For looking at the app without anyone at it: `-demo -shot <folder> [-size 940x600] [-open <page>] [-drive "<steps>"]`. The window stays off the screen and the app never comes to the front.
 /// Steps, with `;` between: `click x,y [cmd] [shift]`, `middle x,y`, `move x,y`, `scroll x,y dy`, `key <character> [cmd]`, `type <words>`, `wait <seconds>`, `shot <name>`. Points count from the top left.
@@ -82,7 +83,7 @@ import SwiftUI
         func press(_ s: String) {
             if step.hasPrefix("key") { NSLog("drive: key window \(NSApp.keyWindow === w), first \(w.firstResponder.map { "\(type(of: $0))" } ?? "none")") }
             for t in [NSEvent.EventType.keyDown, .keyUp] {
-                if let e = NSEvent.keyEvent(with: t, location: .zero, modifierFlags: keys, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, characters: s, charactersIgnoringModifiers: s, isARepeat: false, keyCode: ["\u{F702}": 123, "\u{F703}": 124, "\t": 48, "\r": 36][s] ?? (s == " " ? 49 : 0)) { NSApp.postEvent(e, atStart: false) }
+                if let e = NSEvent.keyEvent(with: t, location: .zero, modifierFlags: keys, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, characters: s, charactersIgnoringModifiers: s, isARepeat: false, keyCode: ["\u{F702}": 123, "\u{F703}": 124, "\t": 48, "\r": 36, "\u{1B}": 53][s] ?? (s == " " ? 49 : 0)) { NSApp.postEvent(e, atStart: false) }
             }
         }
         switch p.first {
@@ -90,6 +91,19 @@ import SwiftUI
         case "middle":
             if let c = CGEvent(mouseEventSource: nil, mouseType: .otherMouseUp, mouseCursorPosition: .zero, mouseButton: .center), let e = NSEvent(cgEvent: c) { NSLog("drive: middle \(e.buttonNumber) is not sent, its window cannot be set") }
         case "move": mouse(.mouseMoved)
+        case "web":
+            // `web words`: the page in the sheet by its address without its query, and whether it says the words. Nothing else of it is printed: a checkout has the person's own details.
+            func all(_ v: NSView) -> [WKWebView] { ((v as? WKWebView).map { [$0] } ?? []) + v.subviews.flatMap(all) }
+            let pages = w.attachedSheet?.contentView.map(all) ?? []
+            for x in pages {
+                let says = try? await x.callAsyncJavaScript("return document.body.innerText.toLowerCase().includes(t.toLowerCase())", arguments: ["t": rest], contentWorld: .defaultClient)
+                NSLog("drive: page \(x.url?.host() ?? "none")\(x.url?.path() ?? "") \(Int(x.frame.width))x\(Int(x.frame.height)) says \(rest): \(says as? Bool == true)")
+            }
+            if pages.isEmpty { NSLog("drive: no page in a sheet") }
+        case "js":
+            // In the top page of the sheet, as if pressed: how a page opens a window of its own or leaves.
+            func top(_ v: NSView) -> WKWebView? { v.subviews.reversed().lazy.compactMap { ($0 as? WKWebView) ?? top($0) }.first }
+            if let x = w.attachedSheet?.contentView.flatMap(top) { _ = try? await x.callAsyncJavaScript(rest, contentWorld: .page) } else { NSLog("drive: no page in a sheet") }
         case "size":
             let wh = rest.split(separator: "x").compactMap { Double($0) }
             w.setFrame(NSRect(x: w.frame.minX, y: w.frame.minY, width: wh[0], height: wh[1]), display: true); try? await Task.sleep(for: .milliseconds(400)); NSLog("drive: asked \(rest), is \(Int(w.frame.width))x\(Int(w.frame.height)), least \(Int(w.contentMinSize.width))")
@@ -111,7 +125,7 @@ import SwiftUI
             // An item by its name, wherever it is in the menu bar.
             func find(_ m: NSMenu?) -> (NSMenu, Int)? { for (i, x) in (m?.items ?? []).enumerated() { if x.title == rest { return (m!, i) }; if let f = find(x.submenu) { return f } }; return nil }
             if let (m, i) = find(NSApp.mainMenu) { m.delegate?.menuNeedsUpdate?(m); NSLog("drive: \(rest) is \(m.items[i].isEnabled ? "on" : "off"), playing \(Playing.shared.ref != nil)"); m.performActionForItem(at: i) } else { NSLog("drive: no menu item \(rest)") }
-        case "key": press(["space": " ", "left": "\u{F702}", "right": "\u{F703}", "up": "\u{F700}", "down": "\u{F701}", "tab": "\t", "return": "\r"][p.last == "cmd" ? p[1] : rest] ?? p[1])
+        case "key": press(["space": " ", "left": "\u{F702}", "right": "\u{F703}", "up": "\u{F700}", "down": "\u{F701}", "tab": "\t", "return": "\r", "esc": "\u{1B}"][p.last == "cmd" ? p[1] : rest] ?? p[1])
         case "type": for c in rest { press(String(c)) }
         case "wait": try? await Task.sleep(for: .seconds(Double(rest) ?? 1))
         case "shot":

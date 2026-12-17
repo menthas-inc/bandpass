@@ -26,13 +26,13 @@ Each starts with the test named, seen red first (QUAL-3). A slice ends with the 
 
 *2026-12-17, the person: "finish it end 2 end, no need to ask". The wait for their use between slices is lifted; the usability passes stay open until they run.*
 
-- [ ] **3.0** *Mac* P4, with leave: one add from the app's login, a look at the cart in the person's browser, one remove. If the cart is not there, stop and ask before 3.6. 2026-12-17: one wish added from the app, read back in a new run, removed; the cart left empty. The look in the person's Chrome, same day: not there (P4 is no), so 3.6 is open again.
+- [x] **3.0** *Mac* P4, with leave: one add from the app's login, a look at the cart in the person's browser, one remove. If the cart is not there, stop and ask before 3.6. 2026-12-17: one wish added from the app, read back in a new run, removed; the cart left empty. The look in the person's Chrome, same day: not there (P4 is no), so 3.6 was done again.
 - [x] **3.1** *Kit* P9 with leave, then `Pacer.page`, `expects`, `PageHost` (AC-51). First test: an html answer without the marker is a challenge; a page and a fetch never overlap. P9 says no: WebKit drops script elements when a page's scripts are off, so the page is fetched from an empty Bandcamp document and parsed.
 - [x] **3.2** *Kit* `ReleasePage.offers` and `CartWire.read` from fixtures (AC-23, 25). First test: the fixture's email, state and zip are in no value read.
 - [x] **3.3** *Kit* `CartWire.add`, `remove`, `CartModel` (AC-24, 25, 26). First test: an answer out of step replaces the list and keeps the change; a new price leaves one line; an amount under the minimum is never sent.
 - [x] **3.4** *Mac* The audition page: grid, big artwork, tracks, Buy, Follow, More like this (AC-19 to 22). First test: a held arrow key plays one record, the one it stops on.
 - [x] **3.5** *Mac* Buy, the cart panel, picking many (AC-16, 23 to 26). First test: Stop leaves what was added and adds no more; after a log out the cart is empty. Add to cart takes a hundred at a time.
-- [ ] **3.6** *Mac* Check out opens the browser (AC-27). First test: the press hands over one address, on `bandcamp.com`, and only with a cart that has lines. Built, and wrong: the browser's cart is another one, so Check out ends on Bandcamp's error page. Waits for the person's choice (P4's last column).
+- [x] **3.6** *Mac* Check out opens Bandcamp's page over the window (AC-27). First test: `CheckoutTests`, what may open and when it is over. 2026-12-17, with the real login: the page had the cart's one line and its price; a window opened from it came on top, Escape closed that first and then the checkout; the line was taken out again. Not seen: PayPal, a card's own check, a payment, and AC-28 after one (S4, the person).
 - [x] **3.7** *Kit, Mac* Coming back (AC-28). First test: back unpaid changes nothing; a purchase older than the press counts for nothing; a line gone from Bandcamp's cart goes here, and is Owned only once listed. Never met a real purchase.
 - [ ] **3.8** Usability S3 and S4. One real purchase, by the person. One gift line added and removed, with leave (P7).
 

@@ -13,6 +13,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-12-17 · Bandpass for Mac: Bandcamp's checkout stands over the window
+**Surface:** The native Mac app's Check out (spec 039)
+**Was:** Check out went to the person's browser, which has a cart of its own.
+**Is:** A sheet nearly the window's size with Bandcamp's page as it is. Our part is one bar above it: the page's host on the left, Close on the right. A window the page opens comes on top, and Close or Escape closes that one first.
+**Why:** The person's choice. The host is what tells whose page asks for a card.
+**Design system impact:** none.
+
 ### 2026-12-17 · Bandpass for Mac: every page of the prototype is built, and what differs
 **Surface:** The native Mac app (spec 039, on the person's Mac)
 **Was:** The feed, albums and artists only.

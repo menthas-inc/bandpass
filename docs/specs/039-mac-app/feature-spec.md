@@ -78,8 +78,8 @@ directions at once, and browses what they own. A wide window should be used as o
 - AC-25 The cart shown is Bandcamp's, as of its last answer: read when the app opens, when the cart is opened and on coming back from a checkout. What was added elsewhere is in it and what was removed elsewhere is not. While a change is on its way its line
   says so; a change Bandcamp refuses puts the line back and says why; a change made on an old copy counts, and the list is put right from the answer.
 - AC-26 The cart groups by artist, keeps each line's currency, gives Bandcamp's own total in the person's currency, with shipping and tax where it has them, and offers the album when wished tracks of it cost half of it or more.
-- AC-27 Check out opens Bandcamp's checkout in the person's browser, with the same cart. Paying is all Bandcamp's and the browser's (the person, 2026-12-17: "for paying, for now just open the bandcamp card page").
-- AC-28 When the app comes to the front after that, it reads the cart and Bandcamp's own list of purchases, and the list again three times within about a minute while something that left the cart is not in it. What is in the list is Owned everywhere and off the
+- AC-27 Check out opens Bandcamp's own checkout over the app's window, with the same cart and login (the person, 2026-12-17: "Window in the app", after the browser was found to have another cart). Paying is all Bandcamp's: the app puts nothing in the page, reads nothing of it and keeps nothing of it. The host of the page in front is always shown. Only pages over https open, the card's own bank and PayPal among them; a window such a page opens comes on top, and Escape or Close closes that one first. Back at Bandcamp's front page the checkout closes.
+- AC-28 When the checkout closes, the app reads the cart and Bandcamp's own list of purchases, and the list again three times within about a minute while something that left the cart is not in it. What is in the list is Owned everywhere and off the
   wishlist; what left Bandcamp's cart leaves this one; with neither changed, all is as before.
 - AC-29 After a purchase the app shows what was bought with Download all (AC-30). A gift and a thing with no files are not in it.
 
@@ -176,7 +176,7 @@ windows. A mini player window. Discover's shuffle. Radio without a login (037): 
 - *Cap how many one press may add to the cart or download (project lead).* The person buys a wishlist of a hundred at once and asked for exactly that. One at a time at the phones' pace, and it can be stopped (AC-16).
 - *Drop "bought in the last sixty days" (project lead).* It needs no more record-keeping than the mark on a cover does, and it is how what was bought on the phone gets here.
 - *Sell only digital and send the rest to Bandcamp (host page, as one of two ways).* The person asked for every format with its price. The release's own page is read for it (AC-23), and the digital rows do not wait for it.
-- *A sheet with Bandcamp's checkout in it, and all that guarded it (security, UX, host page).* Taken first, then gone with the sheet: the person, 2026-12-17.
+- *A list of the payment hosts the checkout may open (security, host page).* A card's bank asks on an address of its own that nobody can list, and a refused one loses a payment half way; https and the host on show stand in its place.
 - *Keep the address of a half file, to go on after a restart (host page, as one of two ways).* It signs the person in. A file starts again (AC-35).
 - *Ask before quitting while music plays (UX).* A music app does not.
 - *Ask which way to unpack (security).* The criterion says what may be left on the disk (AC-34a), the impl-spec how.
