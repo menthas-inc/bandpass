@@ -2,7 +2,7 @@
 
 **A music discovery app for Bandcamp fans, and a running set of experiments on alternative music recommendation systems.**
 
-Bandpass comes as a Chrome extension that sits on top of bandcamp.com, an Android app and an iPhone app. They are backed by a small server and a nightly ML pipeline that learns from a graph of who bought what. The apps add what the site lacks: a player that runs through a feed, a wishlist or a collection end to end, filters and marks on the feed, one-press buying, and personal recommendations. The research behind those recommendations is in the open, round by round, with every experiment that worked and every one that did not.
+Bandpass comes as a Chrome extension that sits on top of bandcamp.com, an Android app, an iPhone app and a Mac app. They are backed by a small server and a nightly ML pipeline that learns from a graph of who bought what. The apps add what the site lacks: a player that runs through a feed, a wishlist or a collection end to end, filters and marks on the feed, one-press buying, and personal recommendations. The research behind those recommendations is in the open, round by round, with every experiment that worked and every one that did not.
 
 The extension shipped to the Chrome Web Store in September 2026 and has been built one spec at a time since then.
 
@@ -55,6 +55,7 @@ The research log is in [`ml/research/`](ml/research/): [`FINDINGS.md`](ml/resear
 | Chrome extension | TypeScript, Preact, [WXT](https://wxt.dev), Manifest V3 | `entrypoints/`, `src/` |
 | Android app | Kotlin, Media3 | `android/` |
 | iPhone app | Swift 6, SwiftUI; run in the Simulator so far | `ios/` |
+| Mac app | Swift 6, SwiftUI, over the iPhone app's package: tabs with a queue each, the cart, downloads of what you own | `ios/Mac/` |
 | Server | Node 22 alone (`node:http`, `node:sqlite`), one container with a volume; it also holds the research crawl's queue and planner, and an operator's page at `/ops` | `server/` |
 | ML pipeline | Python on Modal: dataset releases, the candidate model, the ranker, the vectors, the scenes, the track picks, fans to follow, the Like this index | `ml/jobs/`, `ml/cg/`, `ml/local/`, `ml/dataset/` |
 | Research | The training and evaluation harness, and the log of every round | `ml/research/`, `ml/lib/` |

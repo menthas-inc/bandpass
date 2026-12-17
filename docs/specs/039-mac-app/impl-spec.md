@@ -34,7 +34,7 @@ player, the cart and the session stay one for the app. A new tab begins with wha
 
 | Call | Fields used | When | Seen |
 |---|---|---|---|
-| `GET https://<sub>.bandcamp.com/album or track/<slug>` (a navigation, not a fetch: CORS) | the three rows above | Buy opened; the cart read (AC-25): the newest wish's page, else the newest purchase's; with neither, the cart is first known at the first Buy | yes; in this web view no |
+| `GET https://<sub>.bandcamp.com/album or track/<slug>` (`PageHost`: a fetch from an empty document on that host, so no page's script runs) | the three rows above | Buy opened; the cart read (AC-25): the newest wish's page, else the newest purchase's; with neither, the cart is first known at the first Buy | yes |
 | `POST /cart/cb` `req=add` with `item_type` `t, a, p, b` | `id, sync_num, resync, cart_data` | a press | yes, all four |
 | `POST /cart/cb` `req=del, id` | `sync_num, resync, cart_data` | a press | yes |
 | a gift's fields on `add` | same | a press | **no** (P7): until seen, Gift opens the release on Bandcamp |
@@ -43,17 +43,17 @@ player, the cart and the session stay one for the app. A new tab begins with wha
 | `GET bandcamp.com/stream_redirect?…` with the login's cookies | `Location` | play of owned music | yes |
 | `GET bandcamp.com/download?…` (HTML) | the formats row | a download starts | yes |
 | the format's `url` with `/statdownload/`, `Accept: application/json`, cookies | `result, download_url, errortype, retry_url` | a download starts, then AC-33's wait | yes, `ok` at once, by a fetch from a `bandcamp.com` page; the wait not met |
-| `download_url` (the file) | the bytes | same | **no** (P8) |
+| `download_url` (the file) | the bytes | same | yes |
 | `POST /fan_follow_cb` | `ok` | a press | **no** (P6) |
 
-**Rate.** Everything but the files goes through `Pacer`, presses at `.press`. Worst case a press: opening Buy 1; add, change or remove 1; a purchase read 1 each, four at most, with one cart read (on coming back, then 5, 15 and 45 s); a download 3 (the purchase, its page, the status) and then one a wait, eighteen at most in ten minutes, for the
-two in flight. Sizes on buttons cost nothing: they are worked out from the tracks' lengths in the collection's own list, and the real ones come with the page, read when the format list is opened or the file's turn comes. Adding a hundred wishes is a hundred calls, about two minutes, shown and stoppable. No background task is new: the cart's read at open is one page, skipped while paused.
+**Rate.** Everything but the files goes through `Pacer`, presses at `.press`. Worst case a press: opening Buy 1; add, change or remove 1; a purchase read 1 each, four at most, with one cart read (on coming back, then 5, 15 and 45 s); a download 3 (the purchase, its page, the status) and then one a wait, about thirteen at most in ten minutes, for the
+two in flight; with more than one line under way downloads ask at the background's pace, and three refusals in a row stop them all. Sizes on buttons cost nothing: they are worked out from the tracks' lengths in the collection's own list, and the real ones come with the page, read when the format list is opened or the file's turn comes. Adding a hundred wishes, the most one press takes, is a hundred calls, about two minutes, shown and stoppable. No background task is new: the cart's read at open is one page, skipped while paused.
 
 **Bridge change.** A file's status is on another of Bandcamp's hosts, and the bridge takes paths only. `Request` gets an optional `host`, refused natively and in the script unless it is `https`, ends in `.bandcamp.com`, and the path starts `/statdownload/`.
 It is fetched with the login.
 
-**Pacer changes.** `Request` gets `expects: .json | .html` (default json). An HTML answer to an html request is good only if its marker is there (`id="pagedata"`); without it, it is the challenge it is today. A navigation goes through the same lock and the same
-counts by a new `Pacer.page(_:)`, so one thing at a time still holds. Statuses the navigation sees (429, 5xx) pause as a fetch's do.
+**Pacer changes.** The background waits out its two-second gap before it takes the lock, so a press goes ahead of it and waits only for a call already on its way; everything is still one at a time and counted together. `Request` gets `expects: .json | .html` (default json). An HTML answer to an html request is good only if its marker is there (`id="pagedata"`); without it, it is the challenge it is today. A page goes through the same lock and the same
+counts by a new `Pacer.page(_:)`, so one thing at a time still holds. Its statuses (429, 5xx) pause as any call's do; a page that is gone (404) is not the challenge.
 
 **When it breaks.** No offers found: the digital row that is already known, and "See on Bandcamp" (AC-23). No cart found: the cart says it could not be read, with Refresh; adding goes on working, Check out opens Bandcamp's. No formats: that download fails in words.
 Each is caught first by its fixture test, and in use by the same words the phones use for "Bandcamp changed".
@@ -69,20 +69,20 @@ enum ReleasePage  { static func read(_ url: URL, in host: PageHost, pace: Pace) 
 enum CartWire     { static func add(_ o: Offer, price: Decimal, sync: Int, call: Call) async -> Got<CartAnswer>
                     static func remove(_ line: Int64, sync: Int, call: Call) async -> Got<CartAnswer> }   // .done(id, sync) or .whole(Cart)
 enum DownloadPage { static func formats(_ html: String) -> Got<[FileFormat]>; static func ready(_ json: String) -> Ready }  // .file(URL) .wait(URL) .failed
-final class PageHost     // the second web view: one page at a time, images blocked, page scripts off, closed after 30 s
+final class PageHost     // the second web view: one page at a time, images blocked, reads by fetch and DOMParser, closed after 30 s
 final class FileFetcher  // WKDownload from a web view with the login's store; progress, cancel; only to the app's own container
 // BPPlay
 struct TabQueues { var active: TabID?; mutating func play(_ t: TabID, _ q: SavedQueue) ; mutating func leave(with: SavedQueue) ; mutating func close(_ t: TabID) }
 // BPLogic
 struct CartModel     // lines, changes on their way; pure, driven by answers
-struct DownloadLine  { key: String; saleItem: String; format: String; bytes: Int64?; state: queued|preparing|fetching|unpacking|done|failed; folder: String?; finishedAt: Int64? }
+struct DownloadLine  { key: String; format: String; bytes: Int64?; state: queued|preparing|fetching|unpacking|done|failed; folder: String?; finishedAt: Int64? }
 struct Downloads     // the queue: two in flight, order, stop, retry, resume at start as "waiting for a press"; pure
 ```
 
 `Player` keeps its one queue and gains a volume. `TabQueues` sits over it: a press in tab B saves the player's queue under A, then starts B's, with the player's own `carry()` and `start(_:paused:)`. A tab's queue is a row of the `queue` table the phones have, by the tab's id; the player
 saves to the active tab's row, where the iPhone's is always 0 (`queue(id:)`). While the Mac is a remote (038) nothing is active and every tab keeps what it had.
 
-**Web views.** `PageHost` runs with the page's own scripts off and reads by `evaluateJavaScript` in our own content world once the page has loaded (never a user script), so nothing of the page runs and nothing of it calls out. That is the only new one.
+**Web views.** `PageHost` opens an empty document on the release's host, fetches the page there with the login and reads it with `DOMParser`, so nothing of the page runs and nothing of it calls out. (Page scripts stay allowed in its settings: with them off WebKit drops `<script>` elements even from a parsed document, the data among them.) `FileFetcher`'s is the other new one; a `WKDownload`'s delegate is set inside the completion handler, never after an `await`, or WebKit may cancel the file.
 
 **Files.** The fetcher writes to `Caches/incoming/<uuid>/`. An archive's entries are listed first by the system's `zipinfo`: a link, an absolute path or a `..` fails it unopened. `ditto` unpacks it there into an empty folder, which is walked once more with `lstat`, and regular files with a known music, picture, `txt` or `pdf` ending are moved, one by one, into
 `<folder>/<artist>/<album>/`, with names cleaned (no `/ : \0` or control characters, no leading dot, 200 bytes), mode 0644 and the quarantine mark. A name that exists is never replaced. `incoming` is emptied at each start.
@@ -178,8 +178,8 @@ Notarising and updates (the person's own Mac only; trigger: a second person). A 
 | P4 | Does the browser, logged in as the same fan, have the cart the app filled | the first task of slice 3: one add from the app, a look in the browser, one remove | ask the person: a window of the app on Bandcamp's checkout, or each record opened in the browser |
 | P6 | Follow a fan | slice 5, one fan, undone | opens their page |
 | P7 | A gift in the cart | slice 3, one add and remove, with leave | opens the release |
-| P8 | A large file by `WKDownload` from the sandbox, `ditto` writing there, and an album archive's contents | the first task of slice 4, one track and one album, with leave | the person's browser downloads it |
-| P9 | A release page in a web view with page scripts off has its data attributes | start of slice 3, read only | scripts on, images still blocked |
+| P8 | A large file by `WKDownload` from the sandbox, `ditto` writing there, and an album archive's contents | **yes**, 2026-12-17 | the person's browser downloads it |
+| P9 | A release page in a web view with page scripts off has its data attributes | **no**, 2026-12-17 | a fetch and `DOMParser` instead (Web views) |
 | P10 | Media keys and Now Playing from a Mac target | slice 2 | the menu's keys only |
 
 None of the open calls at the bottom of `docs/tech/decisions.md` is needed here.

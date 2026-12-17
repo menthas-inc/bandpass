@@ -13,6 +13,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-12-17 · Bandpass for Mac: every page of the prototype is built, and what differs
+**Surface:** The native Mac app (spec 039, on the person's Mac)
+**Was:** The feed, albums and artists only.
+**Is:** Home, wishlist, cart, collection, playlists, downloads, radio, fans, search, history and settings as drawn. What differs: the map stands still while another app is in front; a long list says "Reading 250" and draws what it has; a note with Undo is wider and stays six seconds; Settings has a line for the calls to Bandcamp with Reset, as the phones do; Radio, For you and Like this have no row until the server is connected.
+**Why:** The moving map cost a third of a core behind other windows. A thousand followed artists took half a minute behind an empty page.
+**Design system impact:** The note takes a width and a time; the iPhone's is unchanged. No new token.
+
 ### 2026-12-17 · Bandpass for Mac: its own playlist sheet, and one for the keys
 **Surface:** The native Mac app (spec 039, not installed)
 **Was:** Add to playlist was the phone's sheet, which macOS drew with a grey bar and a Close nobody could read.
