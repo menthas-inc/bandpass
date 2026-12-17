@@ -7,10 +7,6 @@ import BPTheme
 import BPUI
 import SwiftUI
 
-enum AppTab: Hashable { case home, feed, radio, collection, search }
-enum FeedPart: Int { case feed, forYou }
-enum CollectionPart: Int { case owned, wishlist, playlists, following }
-
 /// What every page reads and what every press does: Android's MainActivity `App()`, less the drawing.
 @MainActor @Observable final class AppModel {
     static let shared = AppModel()
@@ -39,8 +35,11 @@ enum CollectionPart: Int { case owned, wishlist, playlists, following }
     var allFans: [FanPick] = []
     var hiddenFans: Set<Int64> = []
     var prefs = Prefs()
-    var selection = Selection()
-    var recSelection = RecSelection()
+    /// The last choices made, as Settings keeps them; the place the person is in has its own on the Mac.
+    let kept = Choices()
+    var choices: Choices { nav.choices ?? kept }
+    var selection: Selection { get { choices.selection } set { choices.selection = newValue } }
+    var recSelection: RecSelection { get { choices.recSelection } set { choices.recSelection = newValue } }
     /// The Bandpass server's standing as kept; a guest has none of it (037), so every page reads `connected`.
     private var standing: SyncState?
     var connected: SyncState? { guest ? nil : standing }
@@ -50,7 +49,7 @@ enum CollectionPart: Int { case owned, wishlist, playlists, following }
     var sceneCuts: [String: Int] = [:]
     /// 036: the picks held, by ask; each list's choice, which lists the person has chosen on, and the radios' one setting.
     var pickMap: [String: [String: Int64]] = [:]
-    var starts: [PickList: Start] = [:]
+    var starts: [PickList: Start] { choices.starts }
     var chosenLists: Set<PickList> = []
     var radioStart = RadioStart.default
     /// 038: "Use with my other devices", and whether the app is in front (a background refresh starts it with no window); the connection follows both.
@@ -58,10 +57,8 @@ enum CollectionPart: Int { case owned, wishlist, playlists, following }
     var front = false
 
     // ---- Where the person is ----
-    var tab = AppTab.home
-    var paths: [AppTab: [Route]] = [:]
-    var feedPart = FeedPart.feed
-    var collectionPart = CollectionPart.owned
+    /// Each target's own: the phone's tabs and stacks, the Mac's tabs.
+    let nav = Nav()
     var loginOpen = false
     /// Spec 037: whether a feed was ever read on this phone (nil until known), and Listen to radios pressed on the logged-out page.
     private var everRefreshed: Bool?
@@ -69,8 +66,6 @@ enum CollectionPart: Int { case owned, wishlist, playlists, following }
     /// Nil until the phone's own state is read, and nothing is drawn: a fan never sees the guest app flash.
     var shows: LoginRules.Shows? { everRefreshed.map { LoginRules.shows(session, everRefreshed: $0, listening: listening) } }
     var guest: Bool { shows == .guest }
-    var playerOpen = false
-    var queueOpen = false
     var note: TideNote?
     var adding: Adding?
     struct Adding: Identifiable { let id = UUID(); var what: String, refs: [TrackRef] }
@@ -126,12 +121,12 @@ enum CollectionPart: Int { case owned, wishlist, playlists, following }
             self.prefs = p
             self.showing { self.everRefreshed = p.refreshedAt > 0 }
         }
-        watch({ await g.settings.selection() }) { self.selection = $0 }
-        watch({ await g.settings.recSelection() }) { self.recSelection = $0 }
+        watch({ await g.settings.selection() }) { self.kept.selection = $0 }
+        watch({ await g.settings.recSelection() }) { self.kept.recSelection = $0 }
         watch({ await g.taste.updates() }) { self.tasteScores = $0 }
         watch({ await g.sceneCuts.updates() }) { self.sceneCuts = $0 }
         watch({ await g.picks.updates() }) { self.pickMap = $0 }
-        watch({ await g.settings.starts() }) { self.starts = $0 }
+        watch({ await g.settings.starts() }) { self.kept.starts = $0 }
         watch({ await g.settings.chosen() }) { self.chosenLists = $0 }
         watch({ await g.settings.radioStart() }) { self.radioStart = $0 }
         watch({ await g.settings.devices() }) { self.devices = $0; self.linkChanged() }
@@ -160,7 +155,7 @@ enum CollectionPart: Int { case owned, wishlist, playlists, following }
         let was = guest
         change()
         if guest == was { return }
-        paths = [:]; tab = guest ? .radio : .home
+        nav.startOver(guest: guest)
         radio.startOver(); radio.selection = RecSelection()
         connectionChanged()
     }
@@ -172,7 +167,7 @@ enum CollectionPart: Int { case owned, wishlist, playlists, following }
             // Opening the app refreshes a feed older than five minutes (AC-7).
             if nowMs() - p.refreshedAt > 5 * 60_000 { await refresh(pressed: false) }
             // Someone who never logged in has no feed to read in the background.
-            FeedSchedule.apply(await g.settings.prefsNow().refreshedAt > 0 && p.background)
+            Native.refreshInBackground(await g.settings.prefsNow().refreshedAt > 0 && p.background)
             g.startBackfill()
         }
     }
@@ -188,11 +183,6 @@ enum CollectionPart: Int { case owned, wishlist, playlists, following }
     /// Every time the app comes to the front; the sync itself keeps to once a minute.
     func cameToFront() {
         Task { await g.syncNow() }
-        takeHandoff()
-    }
-    /// What the share sheet left for the app, taken once.
-    func takeHandoff() {
-        if let h = Handoff.take() { playerOpen = false; queueOpen = false; switch h.ask { case .open: openShared(h.text); case .like: likeShared(h.text) } }
     }
 
     // ---- Notices ----
@@ -203,15 +193,8 @@ enum CollectionPart: Int { case owned, wishlist, playlists, following }
 
     // ---- Getting about ----
 
-    func go(_ r: Route) { paths[tab, default: []].append(r) }
-    func back() { _ = paths[tab]?.popLast() }
-    /// From the player or the queue: they close first, as on Android.
-    func leavePlayer(to r: Route) { playerOpen = false; queueOpen = false; go(r) }
-    func open(_ t: AppTab) { tab = t; paths[t] = [] }
-    func openFeed(_ p: FeedPart) { feedPart = p; open(.feed) }
-    func openCollection(_ p: CollectionPart) { collectionPart = p; open(.collection) }
-    /// Opened from Home Radio starts over: its own page, and three others to discover (034 AC-2).
-    func openRadio() { radio.startOver(); open(.radio) }
+    func go(_ r: Route) { nav.go(r) }
+    func back() { nav.back() }
 
     // ---- The feed ----
 
@@ -282,7 +265,7 @@ enum CollectionPart: Int { case owned, wishlist, playlists, following }
             let asked = note?.id
             let r = await Tracks.share(g.releases, ref)
             if note?.id == asked { note = nil }
-            switch r { case .ok(let text): ShareSheet.show(text); case .fail(let f): say(failed(f, "Couldn't share this")) }
+            switch r { case .ok(let text): Native.share(text); case .fail(let f): say(failed(f, "Couldn't share this")) }
         }
     }
 
@@ -388,14 +371,4 @@ enum CollectionPart: Int { case owned, wishlist, playlists, following }
     func logOut() { let e = g.engine; Task { await e.logOut(session: .shared) } }
 }
 
-@MainActor func browse(_ url: String) { if let u = URL(string: url) { UIApplication.shared.open(u, options: [:], completionHandler: nil) } }
-
-/// The system's share sheet over whatever is on top.
-@MainActor enum ShareSheet {
-    static func show(_ text: String) {
-        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive }
-        guard var top = scene?.keyWindow?.rootViewController else { return }
-        while let p = top.presentedViewController { top = p }
-        top.present(UIActivityViewController(activityItems: [text], applicationActivities: nil), animated: true)
-    }
-}
+@MainActor func browse(_ url: String) { if let u = URL(string: url) { Native.open(u) } }

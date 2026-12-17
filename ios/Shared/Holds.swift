@@ -203,10 +203,7 @@ extension AppModel {
 
     /// 027 AC-11: a list's page, at its record's id, on a stack once: one further down takes the pages over it away with it. `from`: a link's page that gives way to its record's.
     func showLike(_ id: String, from: String? = nil) {
-        playerOpen = false; queueOpen = false
-        var path = paths[tab] ?? []
-        if let at = path.firstIndex(of: .like(id)) ?? from.flatMap({ path.lastIndex(of: .like($0)) }) { path.removeSubrange(at...) }
-        paths[tab] = path + [.like(id)]
+        nav.showLike(id, from: from)
     }
 
     /// The record's list, asked for now. Retry keeps that seed's last list under its line; another seed starts with none.

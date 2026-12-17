@@ -11,7 +11,7 @@ Each starts with the test named, seen red first (QUAL-3). A slice ends with the 
 
 ## 2 · A window that plays
 
-- [ ] **2.1** *Kit* `AppModel`, `Holds`, `Picks`, `Playing`, `Bandpass` to `ios/Shared/`, the iPhone's own behind a port. No new test: the iPhone's suite and its before and after pictures are equal.
+- [x] **2.1** *Kit* `AppModel`, `Holds`, `Picks`, `Playing`, `Bandpass` to `ios/Shared/`, the iPhone's own behind a port. No new test: the iPhone's suite and its before and after pictures are equal. 2026-12-17: the port is two small files a target has of its own, `Native.swift` (what only it can do) and `Nav.swift` (where the person is); `ListHold.swift` has what the list pages read and hold. Home, feed, collection and an album compared on the 17 Pro simulator.
 - [ ] **2.1b** *Kit* `TabState` (AC-3, 14). First test: an order and a filter set in one tab leave the other's, and the iPhone's one set, as they were.
 - [ ] **2.2** *Mac* The target, sandbox, entitlements, login window, parked page in an AppKit view, log out (AC-46a, 48, 52a). First test: `swift test` on `Engine`'s AppKit host; then the built app's entitlements read back equal the four in Permissions and no more.
 - [ ] **2.3** *Kit* `TabQueues` (AC-3 to AC-7). First test: playing in B leaves A's queue and place; next walks B; closing B while it plays keeps it going; at the end nothing follows; after a restart every tab is paused and the iPhone's row 0 still restores.

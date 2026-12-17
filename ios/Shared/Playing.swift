@@ -4,8 +4,8 @@ import BPLogic
 import BPModel
 import BPPlay
 import BPUI
+import Foundation
 import Observation
-import UIKit
 
 /// The one player with its lock screen, its hearts and its car, and the person's play presses (Android's MainActivity play functions).
 @MainActor @Observable final class Playing {
@@ -59,8 +59,8 @@ import UIKit
     private func linkMoved() {
         // AC-22: becoming a remote, the player going quiet, and being a remote no longer; not each pause.
         if link.role != announced {
-            if let w = link.spoken { UIAccessibility.post(notification: .announcement, argument: w); other = link.strip(sounding: false)?.device }
-            else if let was = other { UIAccessibility.post(notification: .announcement, argument: "No longer controlling \(was)"); other = nil }
+            if let w = link.spoken { Native.announce(w); other = link.strip(sounding: false)?.device }
+            else if let was = other { Native.announce("No longer controlling \(was)"); other = nil }
             announced = link.role
         }
         if case .remote = link.role, starting != nil, !link.remote.starting, !firstRead { starting = nil }

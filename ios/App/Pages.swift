@@ -11,21 +11,6 @@ import UniformTypeIdentifiers
 
 // Each page: what it reads, live, and what its presses do. Android's NavHost, page for page (MainActivity.kt).
 
-/// A screen's table, read while it is drawn.
-extension View {
-    func reads<T: Sendable>(_ id: some Equatable & Sendable = 0, _ make: @escaping @Sendable () async -> AsyncStream<T>, _ take: @escaping @MainActor (T) -> Void) -> some View {
-        task(id: id) { for await v in await make() { take(v) } }
-    }
-}
-
-/// Off the main thread: ranking thousands of rows on every press made frames late on Android too.
-func offMain<T: Sendable>(_ f: @escaping @Sendable () -> T) async -> T { await Task.detached(priority: .userInitiated) { f() }.value }
-
-extension AppModel {
-    func like(_ seed: LikeSeed) { likeThis?(seed) }
-    var connectedNow: Bool { connected != nil }
-}
-
 struct HomePage: View {
     private let app = AppModel.shared, p = Playing.shared
     @State private var times: [Int64] = []
@@ -71,12 +56,6 @@ struct HomePage: View {
         return ForYouCard(note: standing.note ?? (standing.loading ? "Loading…" : nil), count: count, covers: recs.rows.prefix(3).map { TrackRef.artUrl($0.row.artId, size: 16) },
                           canPlay: standing.list && !recs.rows.isEmpty)
     }
-}
-
-func feedRefs(_ from: [FeedItem], origin: String = Origins.feed) -> [TrackRef] {
-    AppModel.shared.started(from.filter { $0.featuredTrackId > 0 }.map {
-        TrackRef(bandId: $0.bandId, type: $0.type, tralbumId: $0.itemId, trackId: $0.featuredTrackId, title: $0.title, artist: $0.artist, artId: $0.artId, lead: true, albumId: $0.albumId, origin: origin)
-    }, .feed)
 }
 
 struct FansPage: View {

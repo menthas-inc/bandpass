@@ -4,7 +4,7 @@ import BPLogic
 import BPModel
 import BPPlay
 import BPSync
-import UIKit
+import Foundation
 
 /// The app's one graph: the database, the engine and the pacer every Bandcamp call goes through (AC-32). The screens, the car and the background refresh all use this one.
 @MainActor final class Bandpass {
@@ -72,8 +72,7 @@ import UIKit
     func remoteTransport() async -> HttpRemote? {
         let host = Bundle.main.object(forInfoDictionaryKey: "SyncHost") as? String ?? ""
         guard !host.isEmpty, let server = HttpServer(base: "https://\(host)"), await settings.syncStore.token() != nil else { return nil }
-        let kind = ProcessInfo.processInfo.isiOSAppOnMac ? "Mac" : UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
-        return server.remote(token: { [store = settings.syncStore] in await store.token() }, device: await settings.deviceId(), name: kind)
+        return server.remote(token: { [store = settings.syncStore] in await store.token() }, device: await settings.deviceId(), name: Native.kind)
     }
 
     /// The person's own press: one second apart.
@@ -135,10 +134,7 @@ extension Bandpass {
             resolve: { try await resolver.url($0, fresh: $1) }, served: { await resolver.served($0) },
             heard: { await db.play.heard($0) }, listen: { await db.play.listen($0) }, dropListens: { await db.play.dropListens($0) },
             syncNow: { await Bandpass.shared.syncNow() }, queue: { await db.play.queue() }, putQueue: { await db.play.putQueue($0) }, online: { Net.shared.online }, loggedIn: { if case .in = Session.shared.current { true } else { false } },
-            beginBackgroundTask: {
-                let id = UIApplication.shared.beginBackgroundTask()
-                return { UIApplication.shared.endBackgroundTask(id) }
-            }, session: session))
+            beginBackgroundTask: { Native.backgroundTask() }, session: session))
     }
 
     nonisolated func makeLibrary() -> LibrarySources {

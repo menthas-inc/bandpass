@@ -30,7 +30,7 @@ extension AppModel {
     /// Albums start on for one list, with the line under it from the page's own `PicksUi`.
     func startUi(_ l: PickList, _ note: PickNote) -> StartUi {
         let g = g
-        return StartUi(list: l, chosen: startOf(l), connected: connected != nil, note: note, onPick: { s in Task { await g.settings.start(l, s) } })
+        return StartUi(list: l, chosen: startOf(l), connected: connected != nil, note: note, onPick: { s in Task { @MainActor in self.choices.starts[l] = s; await g.settings.start(l, s) } })
     }
 }
 

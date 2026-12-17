@@ -46,7 +46,7 @@ struct RootView: View {
         .onAppear { fullSizeTextOnMac(); app.opened() }
         .onChange(of: phase, initial: true) { _, now in
             app.front = now != .background; app.linkChanged()
-            if now == .active { app.cameToFront(); p.player.appMoved(toBackground: false) } else if now == .background { p.player.appMoved(toBackground: true) }
+            if now == .active { app.cameToFront(); app.takeHandoff(); p.player.appMoved(toBackground: false) } else if now == .background { p.player.appMoved(toBackground: true) }
         }
         .onOpenURL { _ in app.takeHandoff() }
         // The queue ran out or was cleared: there is nothing to show.
