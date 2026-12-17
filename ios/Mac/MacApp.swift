@@ -8,7 +8,7 @@ struct MacApp: App {
     @NSApplicationDelegateAdaptor(MacDelegate.self) private var delegate
     var body: some Scene {
         // One window, not a group: closing it keeps the app alive and the Dock brings it back.
-        Window("Bandpass", id: "main") { MacRoot().frame(minWidth: 940, minHeight: 600) }
+        Window("Bandpass", id: "main") { MacRoot().frame(minWidth: Mac.minWidth, minHeight: Mac.minHeight) }
             .windowStyle(.hiddenTitleBar)
             .defaultSize(width: 1440, height: 900)
     }
@@ -21,8 +21,11 @@ final class MacDelegate: NSObject, NSApplicationDelegate {
         if Bandpass.demo { Session.shared.loggedIn(fanId: Int64(UserDefaults.standard.integer(forKey: "demoFan")).nonZero ?? 1) }
         if let folder = UserDefaults.standard.string(forKey: "shot") { Self.shoot(into: folder) }
         #endif
+        let nav = AppModel.shared.nav, playing = Playing.shared
+        // A press plays in the tab it was made in, whichever is in front when the sound starts (AC-4).
+        playing.claim = { let tab = nav.front.id; return { nav.queues.turn(to: tab) } }
+        playing.elsewhere = { nav.queues.active != nil && nav.queues.active != nav.front.id }
         AppModel.shared.start()
-        Task { await Playing.shared.player.restore() }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { false }

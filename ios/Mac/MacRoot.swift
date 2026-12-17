@@ -16,7 +16,7 @@ struct MacRoot: View {
             TideBackground(into: frames)
             switch app.shows {
             case nil: Color.clear
-            case .full?: placeholder
+            case .full?: MacPage(page: app.nav.front.page, tab: app.nav.front)
             case .guest?, .logInAgain?:
                 LoginPage()
             }
@@ -26,13 +26,6 @@ struct MacRoot: View {
         .onAppear { app.front = NSApp.isActive; app.opened() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in app.front = true; app.linkChanged(); app.cameToFront() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in app.front = false; app.linkChanged() }
-    }
-
-    private var placeholder: some View {
-        VStack(spacing: 12) {
-            Text("Bandpass").tide(.screenTitle)
-            TextAction("Log out") { logOut() }
-        }
     }
 
     private func logOut() {

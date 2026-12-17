@@ -29,6 +29,11 @@ import Observation
     /// Hearts pressed and not yet answered, by item key.
     private(set) var pending: [String: Bool] = [:]
 
+    /// 039 AC-4: the Mac plays in the tab that was pressed. Asked at the press, the answer turns the player to that tab's queue when the start happens; the phone has one queue.
+    @ObservationIgnored var claim: () -> @MainActor () -> Void = { {} }
+    /// Another tab's queue is the player's: there a press starts this tab's list, it does not resume the other's.
+    @ObservationIgnored var elsewhere: () -> Bool = { false }
+
     @ObservationIgnored private var playGen = 0
     @ObservationIgnored private var playAllJob: Task<Void, Never>?
     @ObservationIgnored private let nowPlaying: NowPlayingCenter
@@ -92,7 +97,7 @@ import Observation
     /// The remote's strip for the card and the player, nil while this device is the player or alone.
     var strip: RemoteStrip? {
         guard let w = link.strip(sounding: shown.wantsToPlay) else { return nil }
-        return RemoteStrip(words: w.words, device: w.device, button: w.button, busy: link.moving, quiet: w.quiet, onPress: { Task { await self.link.takeHere() } })
+        return RemoteStrip(words: w.words, device: w.device, button: w.button, busy: link.moving, quiet: w.quiet, onPress: { self.claim()(); Task { await self.link.takeHere() } })
     }
     /// What the player and the mini player draw; read it where it is drawn, it changes twice a second.
     var state: PlayerState {
@@ -103,13 +108,14 @@ import Observation
     private func say(_ t: String, _ action: String? = nil, _ on: (() -> Void)? = nil) { AppModel.shared.say(t, action, on) }
     private func line(_ f: Failure?, _ words: String) -> String { AppModel.shared.failed(f, words) }
 
-    private func startQueue(_ refs: [TrackRef], _ source: String, _ key: String) {
+    private func startQueue(_ refs: [TrackRef], _ source: String, _ key: String, _ here: @escaping @MainActor () -> Void) {
         if refs.isEmpty { starting = nil; say("Nothing here can play"); return }
         let guest = AppModel.shared.guest
         let queue = refs.map { var t = $0; t.guest = guest; return t }
         starting = key
         settled { [self] in
             guard starting == key else { return }
+            if case .remote = link.role {} else { here() }
             out.play(queue, source: source)
             // A press the other device never takes: the ring ends in five seconds (AC-8).
             if case .remote = link.role { Task { try? await Task.sleep(for: .seconds(5)); if starting == key { starting = nil } } }
@@ -123,9 +129,9 @@ import Observation
     /// The play control.
     func toggle() { settled { [self] in shown.toggle() } }
     /// The current release's row pauses and resumes it rather than starting it again.
-    func play(_ refs: [TrackRef], _ source: String, _ key: String) {
+    func play(_ refs: [TrackRef], _ source: String, _ key: String, here: (@MainActor () -> Void)? = nil) {
         stopPlayAll()
-        if Scenes.starts(key, ref?.releaseKey, starting != nil) { startQueue(refs, source, key) } else { toggle() }
+        if Scenes.starts(key, ref?.releaseKey, starting != nil) || !sounding && elsewhere() { startQueue(refs, source, key, here ?? claim()) } else { toggle() }
     }
     private func stopPlayAll() { playAllJob?.cancel(); playAllJob = nil; playGen += 1; firstRead = false }
 
@@ -133,8 +139,10 @@ import Observation
     func playInQueue(_ tracks: [TrackRef], _ source: String, _ key: String) {
         let refs = tracks.map { var t = $0; t.origin = Origins.album; return t }
         if refs.isEmpty { return }
+        let here = claim()
         settled { [self] in
-            if out.queue.isEmpty { play(refs, source, key); return }
+            if case .remote = link.role {} else { here() }
+            if out.queue.isEmpty { play(refs, source, key, here: here); return }
             stopPlayAll()
             out.insertAlbum(refs, source: out.source)
             starting = key
@@ -145,24 +153,24 @@ import Observation
     func playReleases(_ releases: [BandRelease], _ source: String, origin: String = Origins.band) {
         stopPlayAll()
         starting = releases.first?.key; firstRead = true
-        let gen = playGen, src = g.releases
+        let gen = playGen, src = g.releases, here = claim()
         playAllJob = Task {
             let r = await PlayAll.run(releases, origin: origin, read: { await Tracks.read(src, $0.type, $0.id, $0.bandId) },
-                                      start: { refs, key, lead in await self.began(gen, refs, source, key, lead) },
+                                      start: { refs, key, lead in await self.began(gen, refs, source, key, lead, here) },
                                       append: { ref in await self.more(gen, ref) })
             guard playGen == gen else { return }
             firstRead = false
             if case .failed(let why) = r { starting = nil; say(line(why, "Couldn't play this")) }
         }
     }
-    private func began(_ gen: Int, _ refs: [TrackRef], _ source: String, _ key: String, _ lead: TrackRef?) {
+    private func began(_ gen: Int, _ refs: [TrackRef], _ source: String, _ key: String, _ lead: TrackRef?, _ here: @escaping @MainActor () -> Void) {
         guard playGen == gen else { return }
         firstRead = false
         // 036 AC-5: the first release plays on from its start, the tracks before it not played.
         let app = AppModel.shared
         var refs = refs
         if let lead, refs.first?.type == "a", let head = app.started([lead], .artist).first { refs = Picks.playFrom(refs, head, chosen: app.chosenLists.contains(.artist)) }
-        startQueue(refs, source, key)
+        startQueue(refs, source, key, here)
     }
     private func more(_ gen: Int, _ ref: TrackRef) { if playGen == gen { out.append(AppModel.shared.started([ref], .artist)) } }
 
@@ -191,17 +199,18 @@ import Observation
 
     var onAir: OnAir { let r = AppModel.shared.radio; return .of(starting: r.starting, playing: ref?.radio, index: r.index?.scenes ?? [], mine: AppModel.shared.ownRadios ?? []) }
 
-    func startScene(_ id: Int64, _ name: String, _ rows: [RecRow], _ key: String) {
+    func startScene(_ id: Int64, _ name: String, _ rows: [RecRow], _ key: String, here: (@MainActor () -> Void)? = nil) {
         // Decision 6: the radios' one setting, from the picks held now. A guest's start counts nowhere (037 AC-4).
         let app = AppModel.shared
         if !app.guest, Scenes.starts(key, ref?.releaseKey, starting != nil) { let db = g.db; Task { await db.scenePlays.count(id, wallClockMs()) } }
-        play(app.started(Recs.refs(rows, origin: Origins.scene), how: app.radiosStart.how, ask: app.radioAsk(id)).map { var t = $0; t.scene = id; t.sceneName = name; return t }, "Playing from \(name)", key)
+        play(app.started(Recs.refs(rows, origin: Origins.scene), how: app.radiosStart.how, ask: app.radioAsk(id)).map { var t = $0; t.scene = id; t.sceneName = name; return t }, "Playing from \(name)", key, here: here)
     }
     /// Play on a radio: its rows shuffled; owned stay, played after the rest. `shown`: the rows its open list draws, played as filtered. The ring is the last press's alone.
     func playScene(_ h: SceneHit, shown: [RecRow]? = nil) {
         let app = AppModel.shared
         if app.radio.starting == h.id { return }
         app.radio.starting = h.id
+        let here = claim()
         Task {
             var rows = shown
             if rows == nil { rows = await app.sceneRadio(h.id)?.rows }
@@ -216,7 +225,7 @@ import Observation
             guard app.radio.starting == h.id else { return }
             app.radio.starting = nil
             let list = Scenes.playable(rows, owned: app.guest ? [] : app.owned)
-            if let first = list.first { startScene(h.id, h.name, list, first.key) } else { say(Scenes.nothing) }
+            if let first = list.first { startScene(h.id, h.name, list, first.key, here: here) } else { say(Scenes.nothing) }
         }
     }
     func pressRadio(_ h: SceneHit) { if onAir.playing == h.id { toggle() } else { playScene(h) } }

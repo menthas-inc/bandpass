@@ -96,6 +96,11 @@ public enum TideText: CaseIterable, Sendable {
     }
 }
 
+extension Font {
+    /// The same faces at a size of the Mac's denser scale (039).
+    public static func tide(_ size: CGFloat, weight: Int = 400, mono: Bool = false) -> Font { TideText.custom(size: size, weight: weight, mono: mono, relativeTo: .body) }
+}
+
 extension View {
     /// A text style: its face, size and line spacing. Colour is the caller's.
     public func tide(_ style: TideText) -> some View {
