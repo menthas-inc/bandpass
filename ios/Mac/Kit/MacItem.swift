@@ -35,6 +35,17 @@ struct MacItem: Identifiable, Equatable {
         self.key = key; self.type = type; self.itemId = itemId; self.bandId = bandId; self.albumId = albumId; self.trackId = trackId; self.title = title; self.artist = artist; self.artId = artId
     }
 
+    /// The record a track that plays is on, for the player's Buy.
+    init(playing ref: TrackRef) {
+        self.init(key: ref.releaseKey, type: ref.type, itemId: ref.tralbumId, bandId: ref.bandId, albumId: ref.albumId, trackId: ref.trackId,
+                  title: ref.type == "a" && !ref.album.isEmpty ? ref.album : ref.title, artist: ref.artist, artId: ref.artId)
+    }
+    /// One track of an album page, for its own Buy.
+    init(track t: ReleaseTrack, of r: Release, bandId: Int64) {
+        self.init(key: "t\(t.id)", type: "t", itemId: t.id, bandId: bandId, albumId: r.type == "a" ? r.id : r.albumId, trackId: t.id, title: t.title, artist: r.artist, artId: r.artId)
+        origin = Origins.album
+    }
+
     /// A story of the feed: its line is who bought it, as the prototype's `feedLine`.
     @MainActor init(_ r: FeedEntry.Row, _ app: AppModel) {
         let i = r.item

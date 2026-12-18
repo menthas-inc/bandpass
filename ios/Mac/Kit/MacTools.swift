@@ -182,7 +182,8 @@ struct MacStatus: View {
     @State private var slow = false
     var body: some View {
         let again: Bool = { if case .noConnection = status { return true }; return status == .failed }()
-        Group {
+        // A stack, not a Group: a Group with nothing in it runs no task.
+        VStack(alignment: .leading, spacing: 0) {
             if let text = status == .loading && slow ? BPLogic.StatusLine.slow : statusText(status, failed) { MacNote(text: text, action: again ? "Retry" : nil, run: retry) }
         }
         .task(id: status) {

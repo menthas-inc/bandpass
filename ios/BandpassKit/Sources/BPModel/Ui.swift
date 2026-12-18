@@ -232,6 +232,9 @@ public struct BandItem: Sendable, Equatable, Hashable, Rankable {
     public var albumId: Int64 { release.type == "a" ? release.id : 0 }
     public var supporters: Int { -1 }
     public var purchasable: Bool { true }
+    public var bandId: Int64 { release.bandId }
+    // 0 reads as unknown, as the discography's own parse leaves it.
+    public var releasedAt: Int64? { release.releasedAt > 0 ? release.releasedAt : nil }
 }
 
 public struct BandState: Sendable, Equatable {

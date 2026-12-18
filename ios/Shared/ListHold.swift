@@ -51,8 +51,10 @@ extension AppModel {
     @ObservationIgnored private let app = AppModel.shared
 
     struct Ask: Equatable { var rows: [Row], sel: ListSelection, known: Known }
-    func ask(_ rows: [Row], _ on: SceneOn) -> Ask {
-        Ask(rows: rows, sel: sel, known: Known(owned: app.owned, heard: app.heard, followedFans: app.followedFans, buyers: app.buyers, taste: app.tasteScores, scenes: on))
+    /// `playing` and `bands`: the Mac's; the phone passes neither and ranks as before.
+    func ask(_ rows: [Row], _ on: SceneOn, playing: String? = nil, bands: Set<Int64> = []) -> Ask {
+        Ask(rows: rows, sel: sel, known: Known(owned: app.owned, heard: app.heard, followedFans: app.followedFans, buyers: app.buyers, taste: app.tasteScores, scenes: on,
+                                               playing: playing, followedBands: bands))
     }
     func rank(_ a: Ask) async {
         let r = await offMain { ListRanking.rank(a.rows, a.sel, a.known) }

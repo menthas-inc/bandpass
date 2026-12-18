@@ -13,6 +13,19 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-12-18 · Bandpass for Mac: a larger player, the playing album in the corner, and the prototype's missing pieces
+**Surface:** The native Mac app (spec 039)
+**Was:** The player was 84 points high with a 56 point cover and 38 point Play button. The playing album's tracks were only on its page. No Buy for what plays, no price per track, Shuffle on playlists only, History without orders or filters, and playlists without lengths.
+**Is:**
+- **Player:** 104 points high, with a 72 point cover, an 18 point title, a 48 point Play button and larger icons. It gains Buy beside the heart and a button that shows or hides the album.
+- **Album card:** the playing album's tracks sit in a 320 point card in the bottom right of the page, the playing track marked. A press plays from that track. The card shows while the page keeps 960 points, and not while the Playing pane is open, which lists the same tracks under "On this album" with Buy and Follow.
+- **Buying:** each track of an album and of the wishlist's selected item has its own Buy.
+- **Lists:** Shuffle (and Play where there was none) heads the feed, For you, Like this, the collection, the wishlist's grid, a fan, an artist and History. History has the orders, chips and Filters of the other lists. New chips: "By artists you follow" (collection, a fan) and "You both have" (another fan's collection). An artist's list has the Release date order.
+- **Playlists:** total minutes in the head and each track's length.
+- **Album shelves:** a shelf that can't be read says so, with Try again.
+**Why:** The person's look at the build beside the prototype, 2026-12-18. The album's shelves had never drawn at all, because their reads hung off an empty Group (a fix, not a design change).
+**Design system impact:** none. The card uses the panel's surface, line and radius.
+
 ### 2026-12-17 · Bandpass for Mac: Bandcamp's checkout stands over the window
 **Surface:** The native Mac app's Check out (spec 039)
 **Was:** Check out went to the person's browser, which has a cart of its own.

@@ -5,7 +5,7 @@ import SwiftUI
 // The Mac's measures and its plain controls, from the settled prototype (design/mac/prototype/app.css). The colours are Tide's.
 
 enum Mac {
-    static let bar: CGFloat = 44, player: CGFloat = 84, pad: CGFloat = 30, pageTop: CGFloat = 34
+    static let bar: CGFloat = 44, player: CGFloat = 104, pad: CGFloat = 30, pageTop: CGFloat = 34
     /// Under this width the sidebar, the panel and the cards are narrower, and the panel lies over the page.
     static let narrow: CGFloat = 1180
     static func side(_ w: CGFloat) -> CGFloat { w < narrow ? 188 : 212 }
@@ -72,7 +72,7 @@ struct MacIcon: View {
     @State private var hover = false
     init(_ icon: TideIcon.Name, _ label: String, size: CGFloat = 18, on: Bool = false, action: @escaping () -> Void) { self.icon = icon; self.label = label; self.size = size; self.on = on; self.action = action }
     var body: some View {
-        Button(action: action) { TideIcon(icon, size: size).foregroundStyle(on ? Tide.accent : hover ? Tide.text : Tide.textMuted).frame(width: 30, height: 30) }
+        Button(action: action) { TideIcon(icon, size: size).foregroundStyle(on ? Tide.accent : hover ? Tide.text : Tide.textMuted).frame(width: max(30, size + 12), height: max(30, size + 12)) }
             .buttonStyle(MacFill(rest: .clear, over: Tide.surface2, radius: 8)).onHover { hover = $0 }.accessibilityLabel(label).accessibilityAddTraits(on ? .isSelected : []).help(label)
     }
 }

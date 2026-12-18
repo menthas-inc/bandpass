@@ -10,10 +10,14 @@ struct LikeShelf: View {
     var title = "More like this"
     @MainActor private static var kept: [String: [RecRow]] = [:]
     @State private var rows: [RecRow] = []
+    @State private var failed = false
+    @State private var tries = 0
     private let app = AppModel.shared
     var body: some View {
-        Group {
-            if !rows.isEmpty {
+        // A stack, not a Group: a Group with nothing in it runs no task, so the read never began.
+        VStack(alignment: .leading, spacing: 0) {
+            if failed { MacNote(text: "\(title) couldn't be read", action: "Try again") { tries += 1 } }
+            else if !rows.isEmpty {
                 MacShelf(title: title, count: nil, go: nil, ids: rows.map(\.key)) { key in
                     if let i = rows.firstIndex(where: { $0.key == key }), case let origin = RecOrder().origin {
                         MacCard(item: MacItem(rows[i], app, origin: origin), play: { _ in Playing.shared.play(app.started(Recs.refs(Array(rows[i...]), origin: origin), .like, seeds: item.seed.seeds.map { "\($0.type)\($0.id)" }), "Playing more like \(item.title)", key) })
@@ -21,13 +25,15 @@ struct LikeShelf: View {
                 }
             }
         }
-        .task(id: "\(item.key) \(app.connected?.fanId ?? 0)") {
+        .task(id: "\(item.key) \(app.connected?.fanId ?? 0) \(tries)") {
+            failed = false
             rows = Self.kept[item.key] ?? []
             guard rows.isEmpty, app.connected != nil else { return }
             // A wish that stays: the list is the server's, the arrow keys pass over many.
             try? await Task.sleep(for: .seconds(1))
             if Task.isCancelled { return }
             if case .ok(let page) = await app.g.sync.like(item.seed.seeds) { let got = Array(Like.rows(page, item.seed, app.owned).prefix(30)); Self.kept[item.key] = got; if !Task.isCancelled { rows = got } }
+            else if !Task.isCancelled { failed = true }
         }
     }
 }
@@ -36,21 +42,26 @@ struct LikeShelf: View {
 struct ArtistShelf: View {
     let bandId: Int64, name: String, but: Set<String>
     @State private var releases: [BandRelease] = []
+    @State private var failed = false
+    @State private var tries = 0
     private let app = AppModel.shared
     var body: some View {
-        Group {
-            if !releases.isEmpty {
+        // A stack, not a Group: a Group with nothing in it runs no task, so the read never began.
+        VStack(alignment: .leading, spacing: 0) {
+            if failed { MacNote(text: "More from \(name) couldn't be read", action: "Try again") { tries += 1 } }
+            else if !releases.isEmpty {
                 MacShelf(title: "More from \(name)", count: nil, go: .at(.band(bandId)), ids: releases.map(\.key)) { key in
                     if let r = releases.first(where: { $0.key == key }) { MacCard(item: MacItem(BandItem(release: r), app), play: { _ in Playing.shared.playReleases([r], "Playing \(r.title)", origin: Origins.band) }) }
                 }
             }
         }
-        .task(id: bandId) {
-            releases = []
+        .task(id: "\(bandId) \(tries)") {
+            releases = []; failed = false
             guard bandId > 0 else { return }
             try? await Task.sleep(for: .seconds(1))
             if Task.isCancelled { return }
-            if let b = try? await app.g.bands.band(app.g.press, bandId).band, !Task.isCancelled { releases = b.releases.filter { !but.contains($0.key) } }
+            if let b = try? await app.g.bands.band(app.g.press, bandId).band { if !Task.isCancelled { releases = b.releases.filter { !but.contains($0.key) } } }
+            else if !Task.isCancelled { failed = true }
         }
     }
 }
@@ -60,21 +71,26 @@ struct BuyerShelf: View {
     let type: String, id: Int64
     @State private var fans: [Thumb] = []
     @State private var more = false
+    @State private var failed = false
+    @State private var tries = 0
     private let app = AppModel.shared
     var body: some View {
-        Group {
-            if !fans.isEmpty {
+        // A stack, not a Group: a Group with nothing in it runs no task, so the read never began.
+        VStack(alignment: .leading, spacing: 0) {
+            if failed { MacNote(text: "Buyers couldn't be read", action: "Try again") { tries += 1 } }
+            else if !fans.isEmpty {
                 MacShelf(title: "Buyers", count: "\(fans.count.formatted())\(more ? "+" : "")", go: nil, ids: shown.map { String($0.fanId) }) { key in
                     if let f = fans.first(where: { String($0.fanId) == key }) { FanTile(id: f.fanId, name: f.name.isEmpty ? app.fanNames[f.fanId] ?? "A fan" : f.name, imageId: f.imageId) }
                 }
             }
         }
-        .task(id: "\(type)\(id)") {
-            fans = []
+        .task(id: "\(type)\(id) \(tries)") {
+            fans = []; failed = false
             try? await Task.sleep(for: .seconds(1))
             if Task.isCancelled { return }
             let r = await Collectors.first(app.g.press, type: type, id: id)
-            if case .ok(let p) = r, !Task.isCancelled { more = p.more; fans = p.fans }
+            if case .ok(let p) = r { if !Task.isCancelled { more = p.more; fans = p.fans } }
+            else if !Task.isCancelled { failed = true }
         }
     }
     private var shown: [Thumb] {

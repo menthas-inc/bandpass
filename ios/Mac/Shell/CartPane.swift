@@ -88,7 +88,8 @@ private struct AlbumTip: View {
     @State private var tip: (offer: Offer, lines: [CartLine], album: Release)?
     private let app = AppModel.shared, cart = CartStore.shared
     var body: some View {
-        Group {
+        // A stack, not a Group: a Group with nothing in it runs no task.
+        VStack(alignment: .leading, spacing: 0) {
             if let tip { MacNote(text: "The whole album is \(BuyBox.money(tip.offer.least, tip.offer.currency))", action: "Swap") {
                 cart.add(tip.offer, price: tip.offer.least, artist: tip.album.artist, artId: tip.album.artId) { ok in if ok { for l in tip.lines { if let now = cart.model.row(l.kind, l.itemId) { cart.remove(now.line) } } } }
             }.padding(.leading, 56) }

@@ -42,7 +42,15 @@ struct WishlistPage: View {
 
     private func covers(_ r: MacRanked<CollectionRow>, _ items: [MacItem], _ shown: [CollectionRow], _ status: Status, _ origin: String) -> some View {
         MacScroll(tab: tab, ready: r.ready) {
-            MacHead(title: "Wishlist") { Text(Self.total(shown).map { "\($0) in all" } ?? "") } trailing: { MacButton("Audition", icon: .play) { tab.look.part = nil } }
+            MacHead(title: "Wishlist") { Text(Self.total(shown).map { "\($0) in all" } ?? "") } trailing: {
+                HStack(spacing: 8) {
+                    if let first = items.first(where: \.playable) {
+                        MacButton("Play", icon: .play, main: true) { p.play(playable(Array(shown.drop { $0.key != first.key }), origin, .wishlist), Self.source, first.key) }
+                        MacButton("Shuffle", icon: .shuffle) { app.shuffle(items, Self.source) }
+                    }
+                    MacButton("Audition", icon: .play) { tab.look.part = nil }
+                }
+            }
         } tools: {
             r.tools(shown: items.count, reading: CollectionHold.shared.reading != nil)
         } content: {
@@ -262,7 +270,7 @@ private struct WishStage: View {
 
     private func line(_ r: Release, _ t: ReleaseTrack) -> some View {
         let now = here && p.ref?.trackId == t.id, mine = row.type == "t" && t.id == row.itemId
-        return Button { if now { p.toggle() } else { play(r, t.id) } } label: {
+        return HStack(spacing: 2) { Button { if now { p.toggle() } else { play(r, t.id) } } label: {
             HStack(spacing: 12) {
                 Group { if now, p.sounding { Wave(playing: true) } else { Text("\(max(t.num, 1))").mac(.number).foregroundStyle(Tide.textMuted) } }.frame(width: 20)
                 Text(t.title).mac(.body).foregroundStyle(now ? Tide.accent : t.streamable ? Tide.text : Tide.textDisabled).lineLimit(1)
@@ -273,5 +281,8 @@ private struct WishStage: View {
             .padding(.horizontal, 10).frame(minHeight: 44).background(mine ? Tide.surfaceSelected : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous)).contentShape(Rectangle())
         }
         .buttonStyle(.plain).disabled(!t.streamable).pointerStyle(t.streamable ? .link : nil).accessibilityValue(now ? "Playing" : "")
+            // The prototype's price per track: the track's own offers in the sheet.
+            if !app.owned.contains(r.key), !app.owned.contains("t\(t.id)"), r.purchasable { MacIcon(.cart, "Buy \(t.title)") { CartStore.shared.buying = MacItem(track: t, of: r, bandId: r.bandId > 0 ? r.bandId : row.bandId) } }
+        }
     }
 }

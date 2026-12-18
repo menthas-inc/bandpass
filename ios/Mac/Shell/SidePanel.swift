@@ -68,9 +68,17 @@ private struct NowPlaying: View {
                     Text(ref.title).font(.tide(20, weight: 500)).foregroundStyle(Tide.text).lineLimit(2)
                     if !ref.artist.isEmpty { MacLink(ref.artist, color: Tide.accent, to: .at(.band(ref.bandId))).padding(.top, 4) }
                     if !ref.album.isEmpty, ref.album != ref.title { MacLink(ref.album, color: Tide.textMuted, to: .at(.album(type: ref.type, id: ref.tralbumId, band: ref.bandId))) }
-                    if let ask = app.likeThis {
-                        MacButton("More like this", icon: .moreLike) { ask(.release(type: ref.type, id: ref.tralbumId, albumId: ref.albumId, title: ref.title, artist: ref.artist, album: ref.album)) }.padding(.vertical, 14)
+                    // The prototype's Buy, Follow and More like this.
+                    MacFlow(gap: 8) {
+                        if !app.owned.contains(ref.releaseKey) { MacButton("Buy", icon: .cart, main: true) { CartStore.shared.buying = MacItem(playing: ref) } }
+                        FollowButton(bandId: ref.bandId, name: ref.artist)
+                        if let ask = app.likeThis {
+                            MacButton("More like this", icon: .moreLike) { ask(.release(type: ref.type, id: ref.tralbumId, albumId: ref.albumId, title: ref.title, artist: ref.artist, album: ref.album)) }
+                        }
                     }
+                    .padding(.vertical, 14)
+                    Text("On this album").mac(.small).foregroundStyle(Tide.textMuted).padding(.init(top: 6, leading: 6, bottom: 4, trailing: 6))
+                    AlbumTracks(ref: ref)
                     Text("In your playlists").mac(.small).foregroundStyle(Tide.textMuted).padding(.init(top: 16, leading: 6, bottom: 6, trailing: 6))
                     MacFlow(gap: 8) {
                         ForEach((app.playlists ?? []).prefix(6), id: \.id) { l in

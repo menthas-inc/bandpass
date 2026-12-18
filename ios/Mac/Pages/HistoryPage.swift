@@ -16,49 +16,59 @@ struct HistoryPage: View {
     @State private var hearted = 0
     @State private var bought = 0
     @State private var starts = Weeks.starts(nowMs())
-    @State private var oldest = false
-    @FocusState private var focus: Bool
+    @State private var l = ListHold<Heard>()
 
-    private func item(_ r: HistoryRow) -> MacItem? {
-        guard let title = r.title, let band = r.bandId, let id = Int64(r.key.dropFirst()) else { return nil }
-        var i = MacItem(key: r.key, type: "a", itemId: id, bandId: band, title: title, artist: r.artist ?? "", artId: r.artId ?? 0)
+    /// A heard album as the ranked lists take it: orders, filters and the field as on the other lists (the prototype's History).
+    struct Heard: Rankable, Equatable, Sendable {
+        let row: HistoryRow, id: Int64
+        var key: String { row.key }
+        var type: String { "a" }
+        var albumId: Int64 { id }
+        var supporters: Int { -1 }
+        var purchasable: Bool { true }
+        var bandId: Int64 { row.bandId ?? 0 }
+    }
+
+    private func item(_ h: Heard) -> MacItem {
+        let r = h.row
+        var i = MacItem(key: r.key, type: "a", itemId: h.id, bandId: r.bandId ?? 0, title: r.title ?? "", artist: r.artist ?? "", artId: r.artId ?? 0)
         i.date = r.at / 1000; i.heard = true; i.origin = Origins.album
         return i
     }
 
     var body: some View {
-        let db = app.g.db, starts = starts, q = tab.look.query
+        let db = app.g.db, starts = starts
         let perWeek = Weeks.counts(times, starts)
-        let all = rows.compactMap(item), ordered = oldest ? Array(all.reversed()) : all
-        let items = ordered.filter { ListText.keeps($0.title, $0.artist, q) }
-        let play: (MacItem) -> Void = { i in p.playReleases(Array(items.drop { $0.key != i.key }).map { BandRelease(key: $0.key, type: "a", id: $0.itemId, title: $0.title, artist: $0.artist, artId: $0.artId, bandId: $0.bandId, releasedAt: 0) }, "Playing from History", origin: Origins.album) }
+        let heard = rows.compactMap { r in r.title == nil || r.bandId == nil ? nil : Int64(r.key.dropFirst()).map { Heard(row: r, id: $0) } }
+        let r = MacRanked(tab: tab, l: l, rows: heard, position: "Heard most recently", list: .artist, filters: [.notOwned, .byFollowed], noun: ("album", "albums"), item: item)
+        let items = r.items
+        let play: (MacItem) -> Void = { i in p.playReleases(Array(items.drop { $0.key != i.key }).map(Self.release), "Playing from History", origin: Origins.album) }
         MacScroll(tab: tab, ready: true) {
             VStack(alignment: .leading, spacing: 0) {
-                MacHead(title: "History") { EmptyView() } trailing: { if let first = items.first { MacButton("Play", icon: .play, main: true) { play(first) } } }
+                MacHead(title: "History") { EmptyView() } trailing: {
+                    if let first = items.first {
+                        HStack(spacing: 8) {
+                            MacButton("Play", icon: .play, main: true) { play(first) }
+                            MacButton("Shuffle", icon: .shuffle) { p.playReleases(items.shuffled().map(Self.release), "Playing from History", origin: Origins.album) }
+                        }
+                    }
+                }
                 week(perWeek).padding(.bottom, 8)
             }
         } tools: {
-            MacFlow(ends: true) {
-                MacSegments(items: [(value: false, title: "Heard most recently", icon: nil), (value: true, title: "Heard longest ago", icon: nil)], selection: oldest) { oldest = $0 }
-                HStack(spacing: 8) {
-                    Text(items.count == all.count ? (all.count == 1 ? "1 album" : "\(all.count.formatted()) albums") : "\(items.count.formatted()) of \(all.count.formatted()) albums").mac(.body).foregroundStyle(Tide.textMuted).lineLimit(1).fixedSize()
-                    MacField(prompt: "Filter this list", radius: 15, text: Binding { tab.look.query } set: { tab.look.query = $0 }, focus: $focus).frame(width: 170)
-                    MacSegments(items: [(value: false, title: "Grid", icon: TideIcon.Name.grid), (value: true, title: "List", icon: .table)], selection: tab.look.table) { tab.look.table = $0 }
-                }
-            }
-            .padding(.horizontal, Mac.pad).padding(.vertical, 10).background(Tide.mapBase.opacity(0.94))
+            r.tools(shown: items.count, reading: !read)
         } content: {
-            if all.isEmpty, read { MacEmpty(title: "Nothing heard yet", action: nil) {} }
-            else if items.isEmpty, read { MacEmpty(title: "Nothing here matches", action: "Clear the field") { tab.look.query = "" } }
-            MacItems(items: Array(items), table: tab.look.table, group: .day, play: play)
+            r.content(items, status: read ? .ready : .loading, failed: "Couldn't read", none: "Nothing heard yet", group: .day, retry: {}, play: play)
         }
         .names(.at(.history), "History")
-        .reads(0, { await db.play.history() }) { rows = $0; read = true }
+        .reads(0, { await db.play.history() }) { rows = $0; read = true; l.status = .ready }
         .reads(starts, { await db.play.heardAlbumTimes(starts.first ?? 0) }) { times = $0 }
         .reads(starts, { await db.collection.heartedSince((starts.last ?? 0) / 1000) }) { hearted = $0 }
         .reads(starts, { await db.collection.boughtSince((starts.last ?? 0) / 1000) }) { bought = $0 }
         .onAppear { self.starts = Weeks.starts(nowMs()) }
+        .ranks(r)
     }
+    private static func release(_ i: MacItem) -> BandRelease { BandRelease(key: i.key, type: "a", id: i.itemId, title: i.title, artist: i.artist, artId: i.artId, bandId: i.bandId, releasedAt: 0) }
 
     /// Heard, hearted and bought this week, and the albums heard in each of the last fourteen weeks.
     private func week(_ perWeek: [Int]) -> some View {

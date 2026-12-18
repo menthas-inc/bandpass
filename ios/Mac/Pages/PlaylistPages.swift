@@ -192,9 +192,12 @@ struct PlaylistPage: View {
         let gone = Tracks.unplayable(all, held), ids = all.map(\.trackId), name = pl?.name ?? ""
         let arts = all.map(\.artId).filter { $0 > 0 }.reduce(into: [Int64]()) { if $0.count < 4, !$0.contains($1) { $0.append($1) } }
         let refs = all.filter { gone[$0.trackId] == nil }.map(\.playRef)
+        // A track's length is its record's, where the record is held.
+        let lengths = all.reduce(into: [Int64: Double]()) { d, t in if let s = held["\(t.type)\(t.tralbumId)"]?.tracks.first(where: { $0.id == t.trackId })?.duration, s > 0 { d[t.trackId] = s } }
+        let minutes = Int((lengths.values.reduce(0, +) / 60).rounded())
         MacScroll(tab: tab, ready: tracks != nil) {
             if let pl {
-                MacHero(kind: "Playlist", title: pl.name) { s in PlaylistMosaic(arts: arts, size: s) } facts: { Text(Lists.tracks(all.count)) } actions: {
+                MacHero(kind: "Playlist", title: pl.name) { s in PlaylistMosaic(arts: arts, size: s) } facts: { Text([Lists.tracks(all.count), minutes > 0 ? "\(minutes) min" : nil].compactMap { $0 }.joined(separator: " · ")) } actions: {
                     MacButton("Play", icon: .play, main: true, big: true) { play(refs, name) }.disabled(refs.isEmpty)
                     MacButton("Shuffle", icon: .shuffle, big: true) { play(refs.shuffled(), name) }.disabled(refs.isEmpty)
                     MacButton("Rename", big: true) { asking = .rename(pl) }
@@ -209,7 +212,7 @@ struct PlaylistPage: View {
             else {
                 LazyVStack(spacing: 0) {
                     ForEach(Array(all.enumerated()), id: \.element.trackId) { i, t in
-                        PlaylistRow(t: t, index: i, count: all.count, list: id, name: name, why: gone[t.trackId],
+                        PlaylistRow(t: t, index: i, count: all.count, list: id, name: name, why: gone[t.trackId], length: lengths[t.trackId],
                                     play: { play(Array(all.dropFirst(i).filter { gone[$0.trackId] == nil }.map(\.playRef)), name) },
                                     move: { m in if let to = PlaylistMove.target(m, from: i, of: all.count) { Task { await lists.moveTrack(id, from: i, to: to) } } },
                                     drop: { d in if let from = all.firstIndex(where: { $0.trackId == d.trackId }), d.list == id, let to = PlaylistMove.drop(from: from, onto: i) { Task { await lists.moveTrack(id, from: from, to: to) } } },
@@ -237,14 +240,14 @@ struct PlaylistPage: View {
 
 /// A track of a playlist: its number, cover, title and artist as links, and what a mouse over it brings. Dragged by the row, onto another row of the same playlist.
 private struct PlaylistRow: View {
-    let t: PlaylistTrack, index: Int, count: Int, list: String, name: String, why: String?
+    let t: PlaylistTrack, index: Int, count: Int, list: String, name: String, why: String?, length: Double?
     let play: () -> Void, move: (PlaylistMove) -> Void, drop: (RowDrag) -> Void, remove: () -> Void
     @State private var over = false
     @State private var targeted = false
     var body: some View {
         let pl = Playing.shared, now = pl.ref?.trackId == t.trackId, sounding = now && pl.sounding, starting = pl.starting == "t\(t.trackId)", shown = over || now
         let page = Page.at(.album(type: t.type, id: t.tralbumId, band: t.bandId, track: t.trackId)), app = AppModel.shared
-        MacColumns(cols: [.fixed(30), .fixed(44), .share(2.2, min: 140), .share(1.3, min: 100), .fixed(130)], gap: 12).callAsFunction {
+        MacColumns(cols: [.fixed(30), .fixed(44), .share(2.2, min: 140), .share(1.3, min: 100), .fixed(48), .fixed(130)], gap: 12).callAsFunction {
             ZStack { if sounding { Wave(playing: true) } else { Text("\(index + 1)").mac(.number).foregroundStyle(Tide.textMuted) } }.frame(maxWidth: .infinity)
             Button { app.nav.show(page) } label: { Art(TrackRef.artUrl(t.artId, size: 16).flatMap(URL.init(string:)), radius: 8, size: 44) }.buttonStyle(.plain).pointerStyle(.link).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
@@ -252,6 +255,7 @@ private struct PlaylistRow: View {
                 if let why { Text(why).mac(.small).foregroundStyle(Tide.textMuted).lineLimit(1) }
             }
             MacLink(t.artist, .body, color: Tide.textMuted, to: .at(.band(t.bandId))).frame(maxWidth: .infinity, alignment: .leading)
+            Text(length.map(Tide.clock) ?? "").mac(.number).foregroundStyle(Tide.textMuted).frame(maxWidth: .infinity, alignment: .trailing)
             HStack(spacing: 2) {
                 Spacer(minLength: 0)
                 if why == nil { MacIconFab(icon: sounding ? .pause : .play, label: "\(sounding ? "Pause" : "Play") \(t.title)", shown: shown || starting, action: play) }

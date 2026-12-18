@@ -7,7 +7,7 @@ import SwiftUI
 /// A whole list that is ranked as the phones rank it (AC-15): the collection, the wishlist's grid, an artist's releases, a fan's. A page makes one as it draws, puts `tools`
 /// and `content` in its `MacScroll`, and ends with `.ranks(it)`.
 @MainActor struct MacRanked<Row: Rankable & Equatable & Sendable> {
-    enum Filter { case unheard, albums, notOwned, purchasable }
+    enum Filter { case unheard, albums, notOwned, purchasable, byFollowed, bothHave }
     let tab: TabState, l: ListHold<Row>, rows: [Row]
     /// The list's own order by name: "Newest first".
     let position: String, list: PickList, filters: [Filter]
@@ -17,6 +17,8 @@ import SwiftUI
     var after: Task<Void, Never>?
     /// One filter of the page's own over the ranked items, as the wishlist's Not in cart.
     var extra: (chip: MacChipSpec, keeps: (MacItem) -> Bool)?
+    /// The rows carry a release date: the Release date order is offered.
+    var dated = false
     let item: (Row) -> MacItem
 
     var keys: [String] { unique(rows.map { Taste.key($0.key, $0.type, $0.albumId) }) }
@@ -26,9 +28,10 @@ import SwiftUI
     var items: [MacItem] { let q = tab.look.query; let own = extra.flatMap { $0.chip.on ? $0.keeps : nil }
         return (l.ranked?.items ?? []).map(item).filter { ListText.keeps($0.title, $0.artist, q) && own?($0) != false }
     }
-    var anyFilter: Bool { let s = l.sel; return s.albumsOnly || s.notOwned || s.unheardOnly || s.purchasable || s.hiddenOnly || extra?.chip.on == true || l.scenes.resolve(AppModel.shared, keys).ui?.any == true }
+    var anyFilter: Bool { let s = l.sel; return s.albumsOnly || s.notOwned || s.unheardOnly || s.purchasable || s.hiddenOnly || s.byFollowed || s.bothHave || extra?.chip.on == true || l.scenes.resolve(AppModel.shared, keys).ui?.any == true }
     private var on: SceneOn { l.scenes.resolve(AppModel.shared, keys).on }
-    var ask: ListHold<Row>.Ask { l.ask(rows, on) }
+    /// The record that plays stays under Unheard, as on the feed (the person, 2026-12-18).
+    var ask: ListHold<Row>.Ask { let app = AppModel.shared; return l.ask(rows, on, playing: Playing.shared.ref?.releaseKey, bands: Set(app.followed.map(\.bandId))) }
 
     private func edit(_ f: @escaping (inout ListSelection) -> Void) { l.select({ var n = $0; f(&n); return n }, rows, keys, after: after) }
     private func choose(_ o: ListOrder) {
@@ -38,14 +41,14 @@ import SwiftUI
         }
     }
     func clear() {
-        edit { $0.albumsOnly = false; $0.notOwned = false; $0.unheardOnly = false; $0.purchasable = false; $0.hiddenOnly = false }
+        edit { $0.albumsOnly = false; $0.notOwned = false; $0.unheardOnly = false; $0.purchasable = false; $0.hiddenOnly = false; $0.byFollowed = false; $0.bothHave = false }
         if let e = extra, e.chip.on { e.chip.toggle() }
         l.scenes.resolve(AppModel.shared, keys).ui?.none(); tab.look.query = ""
     }
 
     var orders: [MacOrderItem] {
         let sel = l.sel
-        let all: [(ListOrder, String)] = [(.position, position), (.supporters, "Supporters"), (.following, "Bought by fans you follow")] + (AppModel.shared.connected == nil ? [] : [(.taste, Order.taste.label)]) + [(.random, "Random")]
+        let all: [(ListOrder, String)] = [(.position, position), (.supporters, "Supporters"), (.following, "Bought by fans you follow")] + (dated ? [(.released, Order.released.label)] : []) + (AppModel.shared.connected == nil ? [] : [(.taste, Order.taste.label)]) + [(.random, "Random")]
         return all.map { o, name in .entry(name, chosen: sel.order == o, reversed: sel.reversed, shuffle: o == .random) { choose(o) } }
     }
     var chips: [MacChipSpec] {
@@ -56,6 +59,8 @@ import SwiftUI
             case .albums: MacChipSpec(name: "Albums only", count: c.albums, on: sel.albumsOnly) { edit { $0.albumsOnly.toggle() } }
             case .notOwned: MacChipSpec(name: "Not owned", count: c.notOwned, on: sel.notOwned) { edit { $0.notOwned.toggle() } }
             case .purchasable: MacChipSpec(name: "Purchasable", count: c.purchasable, on: sel.purchasable) { edit { $0.purchasable.toggle() } }
+            case .byFollowed: MacChipSpec(name: "By artists you follow", count: c.byFollowed, on: sel.byFollowed) { edit { $0.byFollowed.toggle() } }
+            case .bothHave: MacChipSpec(name: "You both have", count: c.bothHave, on: sel.bothHave) { edit { $0.bothHave.toggle() } }
             }
         }
     }

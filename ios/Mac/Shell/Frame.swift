@@ -38,6 +38,11 @@ struct MacShell: View {
                                 Color.clear.overlay { MacPage(page: tab.page, tab: tab).id(Place(tab: tab.id, place: tab.place, page: tab.page)).frame(maxWidth: .infinity, maxHeight: .infinity) }
                                 if lapsed { LapsedBand(logIn: logIn) }
                             }
+                            // The playing record in the corner while the page keeps room for it, and not beside the Playing pane, which lists it.
+                            .overlay(alignment: .bottomTrailing) {
+                                let room = w - Mac.side(w) - (panel != nil && !over ? Mac.panel(w) : 0)
+                                if nav.glance, room >= 960, panel != .playing { AlbumGlance().padding(18) }
+                            }
                             .clipped()
                             if let panel, !over { SidePanel(which: panel, over: false) }
                         }

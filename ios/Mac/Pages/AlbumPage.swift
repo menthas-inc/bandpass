@@ -113,7 +113,7 @@ private struct TrackRow: View {
         let ref = Tracks.refsOf(r, bandId: bandId).first { $0.trackId == tr.id }
         let playing = p.ref?.trackId == tr.id && p.ref?.releaseKey == r.key, sounding = playing && p.sounding, starting = p.starting == "track\(tr.id)", shown = over || playing
         let wished = app.wished.contains("t\(tr.id)")
-        MacColumns(cols: [.fixed(30), .share(1, min: 160), .fixed(56), .fixed(130)], gap: 12).callAsFunction {
+        MacColumns(cols: [.fixed(30), .share(1, min: 160), .fixed(56), .fixed(164)], gap: 12).callAsFunction {
             Group { if sounding { Wave(playing: true) } else { Text("\(max(tr.num, 1))").mac(.number).foregroundStyle(Tide.textMuted) } }.frame(maxWidth: .infinity)
             Button { play(r, tr) } label: {
                 HStack(spacing: 10) {
@@ -132,6 +132,8 @@ private struct TrackRow: View {
                 Spacer(minLength: 0)
                 MacIcon(sounding ? .pause : .play, "\(sounding ? "Pause" : "Play") \(tr.title)") { play(r, tr) }.quiet(shown && tr.streamable).disabled(!tr.streamable)
                 MacIcon(.playlistAdd, "Add \(tr.title) to a playlist") { if let ref { app.adding = .init(what: tr.title, refs: [ref]) } }.quiet(shown && tr.streamable).disabled(!tr.streamable)
+                // The prototype's price per track: the track's own offers in the sheet.
+                if !app.owned.contains(r.key), !app.owned.contains("t\(tr.id)"), r.purchasable { MacIcon(.cart, "Buy \(tr.title)") { CartStore.shared.buying = MacItem(track: tr, of: r, bandId: bandId) }.quiet(shown) }
                 Menu {
                     if let ref {
                         Button("Play next") { queue(ref, atEnd: false) }.disabled(!tr.streamable)

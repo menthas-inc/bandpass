@@ -35,7 +35,12 @@ struct FeedPage: View {
         let play: (MacItem) -> Void = { i in p.play(feedRefs(Array(rows.map(\.item).drop { $0.key != i.key }), origin: origin), "Playing from your feed", i.key) }
         MacScroll(tab: tab, ready: view != nil) {
             MacHead(title: "Feed") { age } trailing: {
-                if let first = rows.first { MacButton("Play", icon: .play, main: true) { play(MacItem(first, app)) } }
+                if let first = rows.first {
+                    HStack(spacing: 8) {
+                        MacButton("Play", icon: .play, main: true) { play(MacItem(first, app)) }
+                        MacButton("Shuffle", icon: .shuffle) { app.shuffle(rows.map { MacItem($0, app) }, "Playing from your feed") }
+                    }
+                }
             }
         } tools: {
             tools(sel, v, sc, q, reading, kept: rows.count)

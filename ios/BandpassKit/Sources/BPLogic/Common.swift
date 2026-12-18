@@ -85,6 +85,7 @@ extension ListSelection {
         case .supporters: return reversed ? "Supporters, fewest first" : "Supporters, most first"
         case .following: return reversed ? "Fans you follow, fewest first" : "Fans you follow, most first"
         case .taste: return reversed ? Order.taste.backward : Order.taste.forward
+        case .released: return reversed ? Order.released.backward : Order.released.forward
         case .random: return "Random"
         }
     }

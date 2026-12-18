@@ -11,6 +11,8 @@ import BPModel
         var supporters: Int = -1
         var purchasable: Bool = true
         var hidden: Bool = false
+        var bandId: Int64 = 0
+        var releasedAt: Int64? = nil
         var type: String { String(key.prefix(1)) }
     }
     // In the list's own order (purchase, date added, newest release).
@@ -65,7 +67,7 @@ import BPModel
         #expect(keys(ListRanking.rank(items, ListSelection(notOwned: true), k)) == ["t2", "a3", "a4"])
         #expect(keys(ListRanking.rank(items, ListSelection(unheardOnly: true), k)) == ["a1", "t2", "a4"])
         #expect(keys(ListRanking.rank(items, ListSelection(albumsOnly: true, notOwned: true, unheardOnly: true), k)) == ["a4"])
-        #expect(ListRanking.rank(items, ListSelection(), k).counts == ListCounts(albums: 3, purchasable: 3, notOwned: 3, unheard: 3))
+        #expect(ListRanking.rank(items, ListSelection(), k).counts == ListCounts(albums: 3, purchasable: 3, notOwned: 3, unheard: 3, bothHave: 1))
     }
 
     @Test func privateOnlyKeepsWhatTheFanKeepsPrivateOrHidden() {
@@ -79,5 +81,36 @@ import BPModel
         let k = Known(heard: ["a1"])
         #expect(keys(ListRanking.rank(items, ListSelection(unheardOnly: true), k)) == ["a3", "a4"])
         #expect(ListRanking.rank(items, ListSelection(), k).counts.unheard == 2)
+    }
+
+    @Test func unheardOnlyKeepsThePlayingRecordAndCountsIt() {
+        let k = Known(heard: ["a1", "a3"], playing: "a1")
+        let r = ListRanking.rank(items, ListSelection(unheardOnly: true), k)
+        #expect(keys(r) == ["a1", "t2", "a4"])      // t2 is a track of heard album 1
+        #expect(r.counts.unheard == 3)
+        // A track playing from a heard album is kept by the album's key too.
+        #expect(keys(ListRanking.rank(items, ListSelection(unheardOnly: true), Known(heard: ["a1"], playing: "a1"))).contains("t2"))
+        // Without a playing key nothing changes.
+        #expect(keys(ListRanking.rank(items, ListSelection(unheardOnly: true), Known(heard: ["a1", "a3"]))) == ["a4"])
+    }
+
+    @Test func byFollowedKeepsFollowedBandsAndCounts() {
+        let rows = [I(key: "a1", bandId: 7), I(key: "a2", bandId: 8), I(key: "a3")]
+        let r = ListRanking.rank(rows, ListSelection(byFollowed: true), Known(followedBands: [7]))
+        #expect(r.items.map(\.key) == ["a1"])
+        #expect(r.counts.byFollowed == 1)
+    }
+
+    @Test func bothHaveKeepsWhatIsOwnedToo() {
+        let r = ListRanking.rank(items, ListSelection(bothHave: true), Known(owned: ["a3", "a4"]))
+        #expect(keys(r) == ["a3", "a4"])
+        #expect(r.counts.bothHave == 2)
+    }
+
+    @Test func releaseDateNewestFirstUnknownLastEitherWay() {
+        let rows = [I(key: "a1", releasedAt: 100), I(key: "a2"), I(key: "a3", releasedAt: 300), I(key: "a4", releasedAt: 200)]
+        #expect(rows.count == 4)
+        #expect(ListRanking.rank(rows, ListSelection(order: .released), none).items.map(\.key) == ["a3", "a4", "a1", "a2"])
+        #expect(ListRanking.rank(rows, ListSelection(order: .released, reversed: true), none).items.map(\.key) == ["a1", "a4", "a3", "a2"])
     }
 }

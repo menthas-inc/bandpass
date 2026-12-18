@@ -119,7 +119,7 @@ struct ForYouPage: View {
             MacHead(title: "For you") { EmptyView() } trailing: {
                 HStack(spacing: 8) {
                     MacIcon(.refresh, "Refresh the list") { refresh() }
-                    if let first { MacButton("Play", icon: .play, main: true) { r.play(first) } }
+                    if let first { MacButton("Play", icon: .play, main: true) { r.play(first) }; MacButton("Shuffle", icon: .shuffle) { app.shuffle(r.items, "Playing from For you") } }
                 }
             }
         } tools: {
@@ -184,7 +184,7 @@ struct LikePage: View {
         let first = r.items.first(where: \.playable)
         return MacScroll(tab: tab, ready: true) {
             MacHead(title: l.heading) { if let by = l.seed?.artist, !by.isEmpty { Text(by) } } trailing: {
-                if let first { MacButton("Play", icon: .play, main: true) { r.play(first) } }
+                if let first { HStack(spacing: 8) { MacButton("Play", icon: .play, main: true) { r.play(first) }; MacButton("Shuffle", icon: .shuffle) { app.shuffle(r.items, "Playing \(l.heading)") } } }
             }
         } tools: {
             if r.standing.list { r.tools() }

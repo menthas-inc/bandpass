@@ -25,13 +25,20 @@ struct CollectionPage: View {
     var body: some View {
         let db = app.g.db, list = CollectionStore.list(of: .owned)
         let origin = l.sel.order == .taste ? Origins.taste(Origins.collection) : Origins.collection
-        let r = MacRanked(tab: tab, l: l, rows: rows, position: "Purchase order", list: .owned, filters: [.albums], noun: ("purchase", "purchases"), after: hold.job,
+        let r = MacRanked(tab: tab, l: l, rows: rows, position: "Purchase order", list: .owned, filters: [.albums, .byFollowed], noun: ("purchase", "purchases"), after: hold.job,
                           extra: (MacChipSpec(name: "Not downloaded", count: rows.count { store.here[$0.key] == nil }, on: tab.look.on == "nodl") { tab.look.on = tab.look.on == "nodl" ? nil : "nodl" }, { store.here[$0.key] == nil })) { MacItem($0, app, origin: origin) }
         let items = r.items, status = slowStatus ?? hold.status, n = app.owned.count
         let retry = { slowStatus = nil; hold.load(.owned); l.readSlow(rows, after: hold.job) }
         MacScroll(tab: tab, ready: r.ready) {
             MacHead(title: "Collection") { Text(n == 1 ? "1 purchase" : "\(n.formatted()) purchases") } trailing: {
-                MacSegments(items: Seg.allCases.map { (value: $0, title: $0.rawValue, icon: nil) }, selection: seg) { tab.look.part = $0.rawValue }.accessibilityElement(children: .contain).accessibilityLabel("Show")
+                HStack(spacing: 8) {
+                    // The prototype's head: what Everything shows, from its top or shuffled.
+                    if seg == .everything, let first = items.first(where: \.playable) {
+                        MacButton("Play", icon: .play, main: true) { p.play(playable(items.compactMap { byKey[$0.key] }, origin, .owned), "Playing from your collection", first.key) }
+                        MacButton("Shuffle", icon: .shuffle) { app.shuffle(items, "Playing from your collection") }
+                    }
+                    MacSegments(items: Seg.allCases.map { (value: $0, title: $0.rawValue, icon: nil) }, selection: seg) { tab.look.part = $0.rawValue }.accessibilityElement(children: .contain).accessibilityLabel("Show")
+                }
             }
         } tools: {
             if seg == .everything { r.tools(shown: items.count, reading: hold.reading != nil) }

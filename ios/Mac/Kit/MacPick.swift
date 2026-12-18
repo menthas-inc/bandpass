@@ -68,12 +68,21 @@ struct PickBar: View {
 extension AppModel {
     /// A press on Play over the picked: in the order they were picked, each on the track its list says.
     func play(picked items: [MacItem]) {
-        let on = items.filter(\.playable), name = on.count == 1 ? on[0].title : "\(on.count) selected"
+        let on = items.filter(\.playable)
+        start(on, "Playing \(on.count == 1 ? on.first?.title ?? "" : "\(on.count) selected")", key: "picked")
+    }
+    /// Shuffle on a page's head: what the list shows, in a random order.
+    func shuffle(_ items: [MacItem], _ source: String) {
+        let on = items.filter(\.playable).shuffled()
+        start(on, source, key: on.first?.key ?? "shuffle")
+    }
+    private func start(_ on: [MacItem], _ source: String, key: String) {
+        guard let first = on.first else { return }
         // An artist's list does not know a release's featured track: those are read one after the other, as its own Play does.
         if on.contains(where: { $0.trackId == 0 }) {
-            Playing.shared.playReleases(on.map { BandRelease(key: $0.key, type: $0.type, id: $0.itemId, title: $0.title, artist: $0.artist, artId: $0.artId, bandId: $0.bandId, releasedAt: $0.date) }, "Playing \(name)", origin: on[0].origin)
+            Playing.shared.playReleases(on.map { BandRelease(key: $0.key, type: $0.type, id: $0.itemId, title: $0.title, artist: $0.artist, artId: $0.artId, bandId: $0.bandId, releasedAt: $0.date) }, source, origin: first.origin)
         } else {
-            Playing.shared.play(on.map(\.lead), "Playing \(name)", "picked")
+            Playing.shared.play(on.map(\.lead), source, key)
         }
     }
     /// The picked as tracks for a playlist: the track each list plays, read only where it does not know it.

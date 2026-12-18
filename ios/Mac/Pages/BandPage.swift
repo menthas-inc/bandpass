@@ -26,7 +26,7 @@ struct BandPage: View {
 
     var body: some View {
         let origin = l.sel.order == .taste ? Origins.taste(Origins.band) : Origins.band
-        let r = MacRanked(tab: tab, l: l, rows: (band?.releases ?? []).map(BandItem.init), position: "Newest first", list: .artist, filters: [.unheard, .albums, .notOwned]) { var i = MacItem($0, app); i.origin = origin; return i }
+        let r = MacRanked(tab: tab, l: l, rows: (band?.releases ?? []).map(BandItem.init), position: "Newest first", list: .artist, filters: [.unheard, .albums, .notOwned], dated: true) { var i = MacItem($0, app); i.origin = origin; return i }
         let items = r.items, byKey = Dictionary((band?.releases ?? []).map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a })
         MacScroll(tab: tab, ready: r.ready) {
             if let b = band { hero(b, items.compactMap { byKey[$0.key] }, origin) }
@@ -52,6 +52,7 @@ struct BandPage: View {
                 Face(name: b.name, url: imageUrl(b.imageId, size: 10), radius: isLabel ? 18 : s / 2, size: s)
             } facts: { Text(line) } actions: {
                 MacButton("Play", icon: .play, main: true, big: true) { p.playReleases(shown, "Playing \(b.name)", origin: origin) }.disabled(shown.isEmpty)
+                MacButton("Shuffle", icon: .shuffle, big: true) { p.playReleases(shown.shuffled(), "Playing \(b.name)", origin: origin) }.disabled(shown.isEmpty)
                 FollowButton(bandId: b.id, name: b.name, imageId: b.imageId, big: true)
                 if let like = app.likeThis, !b.releases.isEmpty { MacButton("More like this", icon: .moreLike, big: true) { like(.band(b)) } }
             }

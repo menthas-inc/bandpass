@@ -143,13 +143,23 @@ public protocol Rankable: Sendable {
     var purchasable: Bool { get }
     /// Private or hidden on the fan's Bandcamp page.
     var hidden: Bool { get }
+    /// The band's id where the row carries one: 0 when it does not (By artists you follow keeps none of those).
+    var bandId: Int64 { get }
+    /// Release date in unix seconds where the row carries one.
+    var releasedAt: Int64? { get }
 }
-extension Rankable { public var hidden: Bool { false } }
+extension Rankable {
+    public var hidden: Bool { false }
+    public var bandId: Int64 { 0 }
+    public var releasedAt: Int64? { nil }
+}
 
 public enum ListOrder: Sendable, Equatable, Hashable, CaseIterable {
     case position, supporters, following
     /// Spec 026: the fan's own score.
     case taste
+    /// Release date, newest first.
+    case released
     /// One shuffle a `ListSelection.seed`.
     case random
 }
@@ -159,10 +169,13 @@ public struct ListSelection: Sendable, Equatable, Hashable {
     public var albumsOnly: Bool, purchasable: Bool, notOwned: Bool, unheardOnly: Bool
     /// Only what the fan keeps private or hidden (the person, 2026-12-05).
     public var hiddenOnly: Bool
+    /// Mac: only bands the person follows; only what the person owns too (another fan's collection).
+    public var byFollowed: Bool, bothHave: Bool
     /// Which shuffle Random shows.
     public var seed: Int64
     public init(order: ListOrder = .position, reversed: Bool = false, albumsOnly: Bool = false, purchasable: Bool = false, notOwned: Bool = false, unheardOnly: Bool = false,
-                hiddenOnly: Bool = false, seed: Int64 = 0) {
+                hiddenOnly: Bool = false, seed: Int64 = 0, byFollowed: Bool = false, bothHave: Bool = false) {
+        self.byFollowed = byFollowed; self.bothHave = bothHave
         self.order = order; self.reversed = reversed; self.albumsOnly = albumsOnly; self.purchasable = purchasable; self.notOwned = notOwned
         self.unheardOnly = unheardOnly; self.hiddenOnly = hiddenOnly; self.seed = seed
     }
@@ -176,14 +189,22 @@ public struct Known: Sendable, Equatable {
     public var taste: [String: Int]
     /// Spec 033: the scenes on, kept by taste key; the other filters' counts are over the whole list.
     public var scenes: SceneOn
-    public init(owned: Set<String> = [], heard: Set<String> = [], followedFans: Set<Int64> = [], buyers: [String: [Int64]] = [:], taste: [String: Int] = [:], scenes: SceneOn = SceneOn()) {
+    /// The item key now playing: Unheard only never hides it (nil on the iPhone, which keeps its own behaviour).
+    public var playing: String?
+    /// Band ids the person follows, for By artists you follow.
+    public var followedBands: Set<Int64>
+    public init(owned: Set<String> = [], heard: Set<String> = [], followedFans: Set<Int64> = [], buyers: [String: [Int64]] = [:], taste: [String: Int] = [:], scenes: SceneOn = SceneOn(),
+                playing: String? = nil, followedBands: Set<Int64> = []) {
+        self.playing = playing; self.followedBands = followedBands
         self.owned = owned; self.heard = heard; self.followedFans = followedFans; self.buyers = buyers; self.taste = taste; self.scenes = scenes
     }
 }
 
 public struct ListCounts: Sendable, Equatable, Hashable {
     public var albums: Int, purchasable: Int, notOwned: Int, unheard: Int, hidden: Int
-    public init(albums: Int, purchasable: Int, notOwned: Int, unheard: Int, hidden: Int = 0) {
+    public var byFollowed: Int, bothHave: Int
+    public init(albums: Int, purchasable: Int, notOwned: Int, unheard: Int, hidden: Int = 0, byFollowed: Int = 0, bothHave: Int = 0) {
+        self.byFollowed = byFollowed; self.bothHave = bothHave
         self.albums = albums; self.purchasable = purchasable; self.notOwned = notOwned; self.unheard = unheard; self.hidden = hidden
     }
 }

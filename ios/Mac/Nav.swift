@@ -16,6 +16,8 @@ import Observation
     var panel: Panel?
     /// The sheet of shortcuts (AC-44).
     var keys = false
+    /// The playing record's tracks in the window's corner, while there is room (the person, 2026-12-18).
+    var glance = true
     /// What up and down do on the page in front; only the wishlist has it.
     @ObservationIgnored var arrows: ((Int) -> Void)?
     /// Nothing but the background is drawn until the saved tabs are read (AC-8), so no page reads twice.

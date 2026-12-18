@@ -123,7 +123,7 @@ struct FanPage: View {
         let g = app.g, db = g.db, name = MacFans.name(id), pick = app.allFans.first { $0.fanId == id }, lo = listOwned, lw = listWished
         let hold = wish ? wished : owned, rows = wish ? wishedRows : ownedRows
         let origin = hold.sel.order == .taste ? Origins.taste(Origins.fan) : Origins.fan
-        let r = MacRanked(tab: tab, l: hold, rows: rows, position: wish ? "Date added" : "Newest first", list: .fan, filters: [.unheard, .notOwned, .purchasable, .albums]) { MacItem($0, app, origin: origin) }
+        let r = MacRanked(tab: tab, l: hold, rows: rows, position: wish ? "Date added" : "Newest first", list: .fan, filters: [.unheard, .notOwned, .purchasable, .albums, .byFollowed] + (wish ? [] : [.bothHave])) { MacItem($0, app, origin: origin) }
         let items = r.items, image = imageUrl(MacFans.image(id), size: 9)
         MacScroll(tab: tab, ready: r.ready) {
             VStack(alignment: .leading, spacing: 0) {
@@ -131,6 +131,7 @@ struct FanPage: View {
                     Text(facts(pick))
                 } actions: {
                     MacButton("Play", icon: .play, main: true, big: true) { play(items, name) }.disabled(items.isEmpty)
+                    MacButton("Shuffle", icon: .shuffle, big: true) { app.shuffle(items, "Playing from \(name)") }.disabled(items.isEmpty)
                     FollowButton(fanId: id, name: name, big: true)
                 }
                 if !wish, !most.isEmpty {

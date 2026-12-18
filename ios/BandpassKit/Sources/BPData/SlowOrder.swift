@@ -9,7 +9,7 @@ public enum SlowOrder {
     /// The items this order cannot place yet; none for an order that needs no call.
     public static func missing(_ items: [any Rankable], _ order: ListOrder, known: Set<String>) -> [any Rankable] {
         switch order {
-        case .position, .random: return []
+        case .position, .random, .released: return []
         case .supporters: return items.filter { $0.supporters < 0 && !known.contains($0.key) }
         case .following: return items.filter { !known.contains($0.key) }
         // Spec 026: the scores are the Bandpass server's; nothing of Bandcamp's is read for them.
