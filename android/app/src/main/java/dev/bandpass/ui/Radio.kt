@@ -112,8 +112,8 @@ fun RadioScreen(s: RadioState, press: RadioPress, onBack: () -> Unit, onType: (S
     val page = rememberLazyListState(); val found = rememberLazyListState()
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), if (typed) found else page, bottomRoom()) {
         item(key = "top") {
-            if (onLogIn == null) TopRow(onBack) else GuestTop(onLogIn)
-            Text("Radio", style = t("screenTitle"), modifier = pad.semantics { heading() })
+            if (onLogIn == null) BackTitle("Radio", onBack, Modifier.padding(8.dp))
+            else { GuestTop(onLogIn); Text("Radio", style = t("screenTitle"), modifier = pad.semantics { heading() }) }
             SearchField(s.text, "Find a radio", s.enabled, onType = onType)
             if (s.failed) StatusLine(Status.Failed, onRetry, failed = if (s.page.groups.isEmpty()) dev.bandpass.Net.away(Scenes.AWAY) else Scenes.OWN_AWAY)
             s.line?.takeUnless { s.failed }?.let { Text(it, style = t("secondary"), color = Tide.textMuted, modifier = pad.padding(vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }) }
@@ -152,8 +152,7 @@ fun YourRadiosScreen(own: List<SceneHit>, air: OnAir, press: RadioPress, onBack:
     ) {
         item(key = "top", span = { GridItemSpan(maxLineSpan) }) {
             Column {
-                Row(Modifier.offset(x = (-12).dp).padding(vertical = 8.dp)) { IconAction(R.drawable.ic_back, "Back", onBack) }
-                Text("Your radios", style = t("screenTitle"), modifier = Modifier.semantics { heading() })
+                BackTitle("Your radios", onBack, Modifier.offset(x = (-12).dp).padding(vertical = 8.dp))
                 Text("${own.size} from your collection, most of yours first", style = t("secondary"), color = Tide.textMuted, modifier = Modifier.padding(top = 8.dp))
             }
         }

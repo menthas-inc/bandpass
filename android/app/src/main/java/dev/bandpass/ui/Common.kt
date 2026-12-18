@@ -14,6 +14,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.semantics.heading
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -73,6 +76,16 @@ fun IconAction(@DrawableRes icon: Int, label: String, onClick: () -> Unit, modif
         contentAlignment = Alignment.Center,
     ) { Icon(painterResource(icon), contentDescription = null, tint = if (enabled) tint else Tide.textDisabled, modifier = Modifier.size(size)) }
 }
+
+/** Back and the screen's title on one row; [end] takes what sits at the row's far end. */
+@Composable
+fun BackTitle(title: String?, onBack: () -> Unit, modifier: Modifier = Modifier.padding(horizontal = 8.dp), titleModifier: Modifier = Modifier, end: @Composable RowScope.() -> Unit = {}) =
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        IconAction(R.drawable.ic_back, "Back", onBack)
+        if (title == null) Spacer(Modifier.weight(1f))
+        else Text(title, style = t("screenTitle"), modifier = Modifier.weight(1f).semantics { heading() }.then(titleModifier))
+        end()
+    }
 
 @Composable
 fun Heart(state: Hearts.State, itemName: String, onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 24.dp) {

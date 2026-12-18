@@ -339,8 +339,7 @@ fun HistoryScreen(rows: List<HistoryRow>, now: Long, onBack: () -> Unit, onOpen:
     val weeks = remember(rows) { rows.groupBy { Weeks.startOf(it.at) } }
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), state = rememberListPosition("history", ready = rows.isNotEmpty()), contentPadding = bottomRoom()) {
         item {
-            Row(Modifier.padding(horizontal = 8.dp)) { IconAction(R.drawable.ic_back, "Back", onBack) }
-            Text("History", style = t("screenTitle"), modifier = pad.semantics { heading() })
+            BackTitle("History", onBack)
             if (rows.isEmpty()) Placeholder("Nothing heard yet. An album is here once one of its tracks plays past the heard mark.")
         }
         weeks.forEach { (start, heard) ->
@@ -448,8 +447,7 @@ fun AdminScreen(
     onRadioStart: (dev.bandpass.feed.RadioStart) -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState())) {
-        Row(Modifier.padding(horizontal = 8.dp)) { IconAction(R.drawable.ic_back, "Back", onBack) }
-        Text("Settings", style = t("screenTitle"), modifier = pad.semantics { heading() })
+        BackTitle("Settings", onBack)
         Section("Pacing")
         Line("Calls this hour", "%,d of 2,000".format(s.hour))
         Line("Calls today", "%,d of 5,000".format(s.day))

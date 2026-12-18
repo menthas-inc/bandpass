@@ -13,6 +13,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-12-18 · Android: Back and the screen's title on one row
+**Surface:** The Android app's screens with a title under Back (Feed, My collection, History, Recent lists, Settings, Following, Fans to follow, Radio, Your radios, a list's heading in For you and Like this)
+**Was:** Back on its own row, the title on the next.
+**Is:** One row: Back, the title beside it filling the width, the row's other controls (Feed's age and Refresh, a list's Filters) at its end (`BackTitle` in `ui/Common.kt`). A list with its own head (a radio's), a release, a band, a kind and the guest's Radio keep their layout.
+**Why:** The person, 2026-12-18: the two rows can be one.
+**Design system impact:** none.
+
 ### 2026-12-18 · Bandpass for Mac: the scrubber's wave follows the sound, and the other device is a band
 **Surface:** The native Mac app's player (spec 039, spec 038)
 **Was:** The played part of the scrubber was a fixed sine. "Playing on Pixel 9" and Switch here sat in the player's right corner, in small type. The album card's title was text and named the track.

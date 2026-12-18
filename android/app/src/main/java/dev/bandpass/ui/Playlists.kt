@@ -83,8 +83,7 @@ fun PlaylistsScreen(
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), state = rememberListPosition("playlists", ready = all.isNotEmpty()), contentPadding = bottomRoom()) {
         item {
             Column {
-                Row(Modifier.padding(horizontal = 8.dp)) { IconAction(R.drawable.ic_back, "Back", onBack) }
-                Text("My collection", style = t("screenTitle"), modifier = pad.semantics { heading() })
+                BackTitle("My collection", onBack)
                 CollectionTabs(CollectionTab.Playlists, onTab)
                 NewPlaylist(onCreate, Modifier.padding(top = 12.dp))
                 if (all.isEmpty()) Placeholder("No playlists yet. Name one above, or add a track from the player or an album.")

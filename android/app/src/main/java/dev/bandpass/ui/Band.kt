@@ -237,8 +237,7 @@ fun FollowingScreen(s: FollowingState, onBack: () -> Unit, onOrder: (FollowOrder
     var menu by remember { mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), state = rememberListPosition("following", ready = s.bands.isNotEmpty()), contentPadding = bottomRoom()) {
         item {
-            Row(Modifier.padding(horizontal = 8.dp)) { IconAction(R.drawable.ic_back, "Back", onBack) }
-            Text("Following", style = t("screenTitle"), modifier = pad.semantics { heading() })
+            BackTitle("Following", onBack)
             Text("${s.bands.size} artists and labels", style = t("caption"), color = Tide.textMuted, modifier = pad.padding(top = 4.dp))
             Box(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
                 val name = s.order.label + if (s.reversed) ", reversed" else ""

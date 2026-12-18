@@ -109,13 +109,10 @@ fun FeedScreen(
     val sel = s.selection
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), state = list, contentPadding = bottomRoom()) {
         item {
-            Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconAction(R.drawable.ic_back, "Back", onBack)
-                Spacer(Modifier.weight(1f))
+            BackTitle("Feed", onBack) {
                 Text(s.age, style = t("secondary"), color = Tide.textMuted)
                 IconAction(R.drawable.ic_refresh, "Refresh the feed", onRefresh)
             }
-            Text("Feed", style = t("screenTitle"), modifier = pad.semantics { heading() })
         }
         item {
             Row(pad.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

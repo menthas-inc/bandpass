@@ -121,8 +121,7 @@ fun CollectionScreen(
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         item(span = { if (owned) full else GridItemSpan(1) }) {
             Column {
-                Row(Modifier.padding(horizontal = 8.dp)) { IconAction(R.drawable.ic_back, "Back", onBack) }
-                Text("My collection", style = t("screenTitle"), modifier = pad.semantics { heading() })
+                BackTitle("My collection", onBack)
                 CollectionTabs(s.tab, onTab)
                 Controls(s, onSelect)
                 TasteLine(s.taste, onTasteRetry)

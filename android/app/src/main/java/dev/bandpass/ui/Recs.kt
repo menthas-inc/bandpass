@@ -117,16 +117,15 @@ fun RecList(
     if (s.announce) LaunchedEffect(s.key) { withFrameNanos { }; runCatching { focus.requestFocus() } }
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), state = list, contentPadding = bottomRoom()) {
         item {
-            Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconAction(R.drawable.ic_back, "Back", onBack)
-                Spacer(Modifier.weight(1f))
+            val arrive = if (s.announce) Modifier.focusRequester(focus).focusable() else Modifier
+            // A list with its own head keeps the title below; a plain heading sits beside Back.
+            BackTitle(if (head == null) s.heading else null, onBack, titleModifier = arrive) {
                 if (s.standing.list && (!guest || s.choices != null)) Box(contentAlignment = Alignment.Center) {
                     Box(Modifier.size(sz("controlVisual")).clip(CircleShape).background(Tide.surface1))
                     IconAction(R.drawable.ic_filters, if (guest) "Order" else "Filters", { sheet = true }, size = 20.dp)
                 }
             }
-            val arrive = if (s.announce) Modifier.focusRequester(focus).focusable() else Modifier
-            if (head != null) head(arrive) else Text(s.heading, style = t("screenTitle"), modifier = pad.semantics { heading() }.then(arrive))
+            if (head != null) head(arrive)
             // Over a list: its note, and Retry beside it when the list is a kept one and asking again can help (020 AC-26).
             if (s.standing.list) s.standing.note?.let { note ->
                 Row(pad.padding(top = 4.dp).then(live), verticalAlignment = Alignment.CenterVertically) {
@@ -241,8 +240,7 @@ private fun RecSheet(s: RecsState, onSelect: ((RecSelection) -> RecSelection) ->
 fun RecentScreen(links: List<LikeLink>, now: Long, onBack: () -> Unit, onOpen: (LikeLink) -> Unit) {
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), state = rememberListPosition("recent", ready = links.isNotEmpty()), contentPadding = bottomRoom()) {
         item {
-            Row(Modifier.padding(horizontal = 8.dp)) { IconAction(R.drawable.ic_back, "Back", onBack) }
-            Text("Recent lists", style = t("screenTitle"), modifier = pad.semantics { heading() })
+            BackTitle("Recent lists", onBack)
             if (links.isEmpty()) Placeholder("No lists yet. Like this on a release makes one.")
         }
         items(links, key = { it.id }) { l ->
