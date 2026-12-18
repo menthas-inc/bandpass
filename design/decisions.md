@@ -13,6 +13,13 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-12-18 · Bandpass for Mac: heard first on a card, and an owned mark in the select box's place
+**Surface:** The native Mac app's cover cards (spec 039)
+**Was:** The select box first, the heard mark after it; nothing on the cover said a release was owned.
+**Is:** The heard mark is first, so it keeps its place. In the box's place an owned release shows the owned icon on the box's dark square (`MacOwnedMark`); with the mouse on the card, or while anything is selected, the box takes its place.
+**Why:** The person, 2026-12-18.
+**Design system impact:** none.
+
 ### 2026-12-18 · Android: Back and the screen's title on one row
 **Surface:** The Android app's screens with a title under Back (Feed, My collection, History, Recent lists, Settings, Following, Fans to follow, Radio, Your radios, a list's heading in For you and Like this)
 **Was:** Back on its own row, the title on the next.

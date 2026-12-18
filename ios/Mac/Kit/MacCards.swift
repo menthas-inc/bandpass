@@ -113,7 +113,16 @@ struct MacCard: View {
             // The buttons lie over the cover's, not in it: a button inside a button's label gets no click of its own.
             Button { app.nav.show(item.page) } label: { MacCover(url: item.art, radius: 10).contentShape(Rectangle()) }
                 .buttonStyle(.plain).pointerStyle(.link).accessibilityLabel(item.title).accessibilityAddTraits(.isLink)
-                .overlay(alignment: .topLeading) { HStack(spacing: 2) { PickBox(item: item, shown: over); if item.heard { MacHeard(title: item.title).allowsHitTesting(false) } }.padding(4) }
+                .overlay(alignment: .topLeading) {
+                    // Heard first, so it keeps its place; owned holds the box's place until the mouse is on the card.
+                    HStack(spacing: 2) {
+                        if item.heard { MacHeard(title: item.title).allowsHitTesting(false).padding(4) }
+                        ZStack {
+                            PickBox(item: item, shown: over)
+                            if app.owned.contains(item.key), !over, picked?.any != true { MacOwnedMark().allowsHitTesting(false).padding(4) }
+                        }
+                    }.padding(4)
+                }
                 .overlay(alignment: .bottomTrailing) { MacPlay(item: item, now: now, shown: shown, play: play).padding(8) }
                 .overlay(alignment: .topTrailing) {
                     HStack(spacing: 6) {
@@ -155,6 +164,14 @@ private struct MacHeard: View {
     var body: some View {
         TideIcon(.headphonesHeard, size: 14).foregroundStyle(Tide.ink).frame(width: 22, height: 22).background(Tide.mark, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             .accessibilityElement(children: .ignore).accessibilityLabel("\(title), heard")
+    }
+}
+
+/// Owned, in the select box's place; the price line says it in words, so a screen reader skips it.
+private struct MacOwnedMark: View {
+    var body: some View {
+        TideIcon(.owned, size: 14).foregroundStyle(Tide.text).frame(width: 22, height: 22).background(Tide.mapBase.opacity(0.82), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .accessibilityHidden(true)
     }
 }
 
