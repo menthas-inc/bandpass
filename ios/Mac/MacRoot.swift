@@ -10,6 +10,7 @@ struct MacRoot: View {
     @Bindable private var app = AppModel.shared
     @State private var frames = TideFrames()
     @State private var width: CGFloat = 1440
+    @State private var height: CGFloat = 900
     @State private var loggingIn = false
     private let p = Playing.shared
     var body: some View {
@@ -28,8 +29,8 @@ struct MacRoot: View {
                 if loggingIn { LoginPage(onClose: { loggingIn = false }).transition(.opacity) }
             } else { Tide.mapBase.ignoresSafeArea() }
         }
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .environment(\.tideFrames, frames).environment(\.windowWidth, width).environment(\.guest, false).environment(\.sounding, p.sounding)
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { width = $0.width; height = $0.height }
+        .environment(\.tideFrames, frames).environment(\.windowWidth, width).environment(\.windowHeight, height).environment(\.guest, false).environment(\.sounding, p.sounding)
         .environment(\.hearts, HeartUi(state: { p.heart($0) }, press: { item, _ in p.press(item) }))
         .tideTheme()
         .task { await TabKeeper.shared.start() }

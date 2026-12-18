@@ -161,13 +161,15 @@ private struct Bill<Actions: View>: View {
     let art: Int64, over: String, title: String, artist: String, page: Page, band: Int64, sub: String
     @ViewBuilder let actions: Actions
     @State private var width: CGFloat = 0
+    @Environment(\.windowHeight) private var h
     var body: some View {
-        let url = TrackRef.artUrl(art, size: 16).flatMap(URL.init(string:)), side = min(max(width * 0.34, 150), 260)
+        // A short window keeps the cover and the name smaller, so the card leaves room for the page under it.
+        let short = h < Mac.short, url = TrackRef.artUrl(art, size: 16).flatMap(URL.init(string:)), side = min(max(width * 0.34, 150), short ? 180 : 260)
         HStack(alignment: .bottom, spacing: 28) {
             Button { AppModel.shared.nav.show(page) } label: { Art(url, radius: 16, size: side).shadow(color: .black.opacity(0.4), radius: 20, y: 14) }.buttonStyle(.plain).pointerStyle(.link).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
                 Text(over).mac(.body).foregroundStyle(Tide.text)
-                Button { AppModel.shared.nav.show(page) } label: { Text(title).font(.tide(width < 560 ? 30 : 38, weight: 500)).tracking(-0.6).foregroundStyle(Tide.text).lineLimit(3).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }
+                Button { AppModel.shared.nav.show(page) } label: { Text(title).font(.tide(width < 560 || short ? 30 : 38, weight: 500)).tracking(-0.6).foregroundStyle(Tide.text).lineLimit(3).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }
                     .buttonStyle(.plain).pressable().padding(.vertical, 8).accessibilityAddTraits(.isHeader)
                 MacLink(artist, .title, color: Tide.accent, to: .at(.band(band)))
                 if !sub.isEmpty { Text(sub).mac(.body).foregroundStyle(Tide.text).lineLimit(2).padding(.top, 10) }

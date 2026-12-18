@@ -64,6 +64,8 @@ struct DownloadMark: View {
     let key: String, title: String
     /// Over a cover it is round; in a row and the player it is plain.
     var round = false, shown = true
+    /// The plain icon's size: the player's is larger.
+    var size: CGFloat = 18
     private let store = DownloadStore.shared
     var body: some View {
         if store.can(key) {
@@ -78,7 +80,7 @@ struct DownloadMark: View {
     }
     /// What is on this Mac is marked at rest too.
     @ViewBuilder private func icon(_ i: TideIcon.Name, _ label: String, on: Bool, _ run: @escaping () -> Void) -> some View {
-        if round { MacFab(icon: i, label: label, size: 30, main: false, shown: shown || on, action: run) } else { MacIcon(i, label, on: on, action: run).quiet(shown || on) }
+        if round { MacFab(icon: i, label: label, size: 30, main: false, shown: shown || on, action: run) } else { MacIcon(i, label, size: size, on: on, action: run).quiet(shown || on) }
     }
 }
 
@@ -100,6 +102,6 @@ struct DownloadPlaying: View {
     let ref: TrackRef
     var body: some View {
         let keys = [ref.releaseKey, "t\(ref.trackId)", "a\(ref.albumId)"]
-        if let key = keys.first(where: DownloadStore.shared.can) { DownloadMark(key: key, title: ref.title) }
+        if let key = keys.first(where: DownloadStore.shared.can) { DownloadMark(key: key, title: ref.title, size: 24) }
     }
 }

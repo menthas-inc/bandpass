@@ -9,11 +9,11 @@ import SwiftUI
 struct PlayerBar: View {
     @Environment(\.windowWidth) private var w
     var body: some View {
-        // The prototype's three columns, 1 : 1.5 : 1, from the window's width (940 and up keeps each over its least).
-        let unit = (w - 72) / 3.5
+        // The prototype's three columns, 1 : 1.5 : 1, from the window's width; narrow, the middle gives up its spare room to the title (1 : 1.2 : 1).
+        let mid: CGFloat = w < Mac.narrow ? 1.2 : 1.5, unit = (w - 72) / (2 + mid)
         HStack(spacing: 20) {
             Now().frame(width: unit, alignment: .leading)
-            Transport().frame(width: unit * 1.5)
+            Transport().frame(width: unit * mid)
             Right().frame(width: unit, alignment: .trailing)
         }
         .padding(.horizontal, 16).frame(height: Mac.player).frame(maxWidth: .infinity).background(Flat.player)
@@ -26,19 +26,20 @@ private func cover(_ ref: TrackRef) -> URL? { TrackRef.artUrl(ref.artId, size: 1
 
 private struct Now: View {
     private let app = AppModel.shared, p = Playing.shared
+    @Environment(\.windowWidth) private var w
     var body: some View {
         if let ref = p.ref {
             HStack(spacing: 12) {
-                Button { app.nav.panel = .playing } label: { Art(cover(ref), radius: 12, size: 72) }
+                Button { app.nav.panel = .playing } label: { Art(cover(ref), radius: 12, size: w < Mac.narrow ? 56 : 72) }
                     .buttonStyle(.plain).pressable().accessibilityLabel("Show what is playing")
                 VStack(alignment: .leading, spacing: 2) {
                     MacLink(ref.title, .title, to: .at(.album(type: ref.type, id: ref.tralbumId, band: ref.bandId, track: ref.trackId)))
                     if !ref.artist.isEmpty { MacLink(ref.artist, color: Tide.textMuted, to: .at(.band(ref.bandId))) }
                 }
                 Spacer(minLength: 0)
-                ItemHeart(ref.heart, name: ref.title, size: 22)
+                ItemHeart(ref.heart, name: ref.title, size: 26)
                 // The prototype's price(k, -1): the record that plays, its offers in the sheet.
-                if !app.owned.contains(ref.releaseKey) { MacIcon(.cart, "Buy \(ref.title)", size: 20) { CartStore.shared.buying = MacItem(playing: ref) } }
+                if !app.owned.contains(ref.releaseKey) { MacIcon(.cart, "Buy \(ref.title)", size: 24) { CartStore.shared.buying = MacItem(playing: ref) } }
             }
         } else {
             Text("Nothing playing").mac(.body).foregroundStyle(Tide.textMuted)
@@ -48,15 +49,16 @@ private struct Now: View {
 
 private struct Transport: View {
     private let p = Playing.shared
+    @Environment(\.windowWidth) private var w
     var body: some View {
         let ref = p.ref, live = ref != nil
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                MacIcon(.previousAlbum, "Previous record", size: 21) { p.shown.albumStep(-1) }
-                MacIcon(.previous, "Previous", size: 22) { p.shown.previous() }
+            HStack(spacing: w < Mac.narrow ? 12 : 22) {
+                MacIcon(.previousAlbum, "Previous record", size: 25) { p.shown.albumStep(-1) }
+                MacIcon(.previous, "Previous", size: 26) { p.shown.previous() }
                 Go(title: ref?.title ?? "", live: live)
-                MacIcon(.next, "Next", size: 22) { p.shown.next() }
-                MacIcon(.nextAlbum, "Next record", size: 21) { p.shown.albumStep(1) }
+                MacIcon(.next, "Next", size: 26) { p.shown.next() }
+                MacIcon(.nextAlbum, "Next record", size: 25) { p.shown.albumStep(1) }
             }
             .disabled(!live)
             if live { Position() }
@@ -68,7 +70,7 @@ private struct Transport: View {
 private struct Go: View {
     let title: String, live: Bool
     private let p = Playing.shared
-    var body: some View { PlayButton(title: title, playing: p.shown.playing, starting: p.isStarting, diameter: 48, enabled: live) { p.toggle() } }
+    var body: some View { PlayButton(title: title, playing: p.shown.playing, starting: p.isStarting, diameter: 56, enabled: live) { p.toggle() } }
 }
 
 /// Alone in reading the position, which moves twice a second.
@@ -83,17 +85,18 @@ struct Position: View {
 
 private struct Right: View {
     private let app = AppModel.shared, p = Playing.shared
+    @Environment(\.windowWidth) private var w
     var body: some View {
-        HStack(spacing: 4) {
-            if !p.remote, p.ref != nil, !p.source.isEmpty { From(source: Playing.list(p.source)) }
+        // A narrow window keeps the sizes and gives up the room between.
+        HStack(spacing: w < Mac.narrow ? 4 : 12) {
             if let ref = p.ref {
                 if let ask = app.likeThis {
-                    MacIcon(.moreLike, "More like this", size: 20) { ask(.release(type: ref.type, id: ref.tralbumId, albumId: ref.albumId, title: ref.title, artist: ref.artist, album: ref.album)) }
+                    MacIcon(.moreLike, "More like this", size: 24) { ask(.release(type: ref.type, id: ref.tralbumId, albumId: ref.albumId, title: ref.title, artist: ref.artist, album: ref.album)) }
                 }
-                MacIcon(.playlistAdd, "Add to playlist", size: 20) { app.adding = .init(what: ref.title, refs: [ref]) }
+                MacIcon(.playlistAdd, "Add to playlist", size: 24) { app.adding = .init(what: ref.title, refs: [ref]) }
                 DownloadPlaying(ref: ref)
             }
-            if p.ref != nil { MacIcon(.cover, app.nav.glance ? "Hide the album" : "Show the album", size: 20, on: app.nav.glance) { app.nav.glance.toggle() } }
+            if p.ref != nil { MacIcon(.cover, app.nav.glance ? "Hide the album" : "Show the album", size: 24, on: app.nav.glance) { app.nav.glance.toggle() } }
             if !p.remote { VolumeControl() }
         }
     }
@@ -118,27 +121,14 @@ struct RemoteBand: View {
     }
 }
 
-/// "from <source>", leading to the tab that plays it.
-private struct From: View {
-    let source: String
-    private let nav = AppModel.shared.nav
-    var body: some View {
-        let tab = nav.queues.active.flatMap { id in nav.tabs.all.first { $0.id == id } }
-        HStack(spacing: 4) {
-            Text("from").mac(.tiny).foregroundStyle(Tide.textMuted)
-            if let tab { Button { nav.tabs.select(tab.id) } label: { Text(source).mac(.tiny).foregroundStyle(Tide.accent).lineLimit(1) }.buttonStyle(.plain).pressable().accessibilityLabel("Go to the tab that plays \(source)") }
-            else { Text(source).mac(.tiny).foregroundStyle(Tide.textMuted).lineLimit(1) }
-        }
-    }
-}
-
 private struct VolumeControl: View {
     private let p = Playing.shared
+    @Environment(\.windowWidth) private var w
     var body: some View {
-        HStack(spacing: 6) {
-            TideIcon(.volume, size: 19).foregroundStyle(Tide.textMuted).accessibilityHidden(true)
+        HStack(spacing: 8) {
+            TideIcon(.volume, size: 23).foregroundStyle(Tide.textMuted).accessibilityHidden(true)
             Slider(value: Binding(get: { Double(p.player.volume) }, set: { p.player.volume = Float($0) }), in: 0...1) { if !$0 { MacVolume.keep(p.player.volume) } }
-                .frame(width: 100).tint(Tide.text).accessibilityLabel("Volume")
+                .frame(width: w < Mac.narrow ? 72 : 100).tint(Tide.text).accessibilityLabel("Volume")
         }
     }
 }

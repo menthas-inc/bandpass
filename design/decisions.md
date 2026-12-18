@@ -13,6 +13,20 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-12-18 · Bandpass for Mac: the player's icons larger and further apart
+**Surface:** The native Mac app's player (spec 039)
+**Was:** Heart 22, cart and the right-hand icons 20, the transport 21 to 22 with 10 points between, the play button 48, the right-hand icons 4 points apart.
+**Is:** Heart 26, cart and the right-hand icons (Like this, Add to playlist, Download, Album) 24, volume 23; the transport 25 to 26 with 22 points between and the play button 56; 12 points between the right-hand icons. The "from <source>" line is gone from the player (the tab's own sound mark and Home's Carry on still say where the music comes from).
+**Why:** The person, 2026-12-18: the player is taller now and the icons looked small, with room on a Mac for more space; and remove the "from your feed" line.
+**Design system impact:** none.
+
+### 2026-12-18 · Bandpass for Mac: small windows, as a "Larger" display gives them
+**Surface:** The native Mac app's window (spec 039)
+**Was:** Laid out for 1180 points and up, narrower only in the sidebar, panel and cards; at least 940 by 600. At 1024 by 570 (a 13-inch screen at "Larger") the page heads took most of the height, Home's first card filled the view and the player cut the title to three letters.
+**Is:** At least 940 by 520. Under 720 points high the page title is 34 (from 46), a hero title 38 (from 52), a section 28 (from 36), with less room over and under the page head, and Home's covers stop at 180 with their names at 30. Under 1180 wide the player's cover is 56, the volume slider 72, the right-hand icons 4 apart, the transport 12 apart and its column 1.2 parts of 3.2 rather than 1.5 of 3.5, so the title has room.
+**Why:** The person, 2026-12-18: the app should still look right for someone whose display is set to "Larger".
+**Design system impact:** none.
+
 ### 2026-12-18 · Bandpass for Mac: heard first on a card, and an owned mark in the select box's place
 **Surface:** The native Mac app's cover cards (spec 039)
 **Was:** The select box first, the heard mark after it; nothing on the cover said a release was owned.

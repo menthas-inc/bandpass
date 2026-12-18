@@ -11,26 +11,39 @@ enum Mac {
     static func side(_ w: CGFloat) -> CGFloat { w < narrow ? 188 : 212 }
     static func panel(_ w: CGFloat) -> CGFloat { w < narrow ? 300 : 324 }
     static func card(_ w: CGFloat) -> CGFloat { w < narrow ? 150 : 168 }
-    static let minWidth: CGFloat = 940, minHeight: CGFloat = 600
+    /// 1024 x 640 points is a 13-inch screen at "Larger" in Displays, less the menu bar and the Dock.
+    static let minWidth: CGFloat = 940, minHeight: CGFloat = 520
+    /// Under this height the page titles are smaller and sit higher, so a list shows more than its head.
+    static let short: CGFloat = 720
+    static func pageTop(_ h: CGFloat) -> CGFloat { h < short ? 18 : pageTop }
+}
+
+/// A text role at its size: the large ones step down in a short window.
+private struct MacType: ViewModifier {
+    let t: MacText
+    @Environment(\.windowHeight) private var h
+    func body(content: Content) -> some View { content.font(t.font(short: h < Mac.short)).tracking(t.tracking) }
 }
 
 extension EnvironmentValues {
     /// The window's width, set once at the root.
     @Entry var windowWidth: CGFloat = 1440
+    /// The window's height, set once at the root.
+    @Entry var windowHeight: CGFloat = 900
 }
 
 enum MacText {
     case page, hero, section, title, body, strong, small, tiny, number
-    var font: Font {
+    func font(short: Bool = false) -> Font {
         switch self {
-        case .page: .tide(46, weight: 500); case .hero: .tide(52, weight: 500); case .section: .tide(36, weight: 500); case .title: .tide(18, weight: 500)
+        case .page: .tide(short ? 34 : 46, weight: 500); case .hero: .tide(short ? 38 : 52, weight: 500); case .section: .tide(short ? 28 : 36, weight: 500); case .title: .tide(18, weight: 500)
         case .body: .tide(14); case .strong: .tide(14, weight: 500); case .small: .tide(13); case .tiny: .tide(12.5); case .number: .tide(12, mono: true)
         }
     }
     var tracking: CGFloat { switch self { case .page: -0.92; case .hero: -1.04; case .section: -0.54; default: 0 } }
 }
 extension View {
-    func mac(_ t: MacText) -> some View { font(t.font).tracking(t.tracking) }
+    func mac(_ t: MacText) -> some View { modifier(MacType(t: t)) }
     /// A finger over whatever can be pressed, as everywhere in the prototype.
     func pressable() -> some View { contentShape(Rectangle()).pointerStyle(.link) }
 }

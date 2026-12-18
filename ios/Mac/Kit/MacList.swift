@@ -12,6 +12,7 @@ struct MacScroll<Head: View, Tools: View, Content: View>: View {
     @ViewBuilder let content: Content
     @State private var width: CGFloat = 1000
     @State private var position = ScrollPosition()
+    @Environment(\.windowHeight) private var windowHeight
     /// Moves with every scroll, so nothing is drawn by it.
     @State private var now = Where()
     private struct Seen: Equatable { var y = 0.0, room = 0.0 }
@@ -21,7 +22,7 @@ struct MacScroll<Head: View, Tools: View, Content: View>: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
-                head.padding(.horizontal, Mac.pad).padding(.top, Mac.pageTop)
+                head.padding(.horizontal, Mac.pad).padding(.top, Mac.pageTop(windowHeight))
                 Section { VStack(alignment: .leading, spacing: 0) { content }.padding(.horizontal, Mac.pad).padding(.bottom, 72) } header: { tools }
             }
         }
@@ -45,6 +46,7 @@ struct MacHead<Sub: View, Trailing: View>: View {
     let title: String
     @ViewBuilder let sub: Sub
     @ViewBuilder let trailing: Trailing
+    @Environment(\.windowHeight) private var h
     var body: some View {
         HStack(alignment: .bottom, spacing: 14) {
             VStack(alignment: .leading, spacing: 5) {
@@ -54,7 +56,7 @@ struct MacHead<Sub: View, Trailing: View>: View {
             Spacer(minLength: 14)
             trailing
         }
-        .padding(.bottom, 32)
+        .padding(.bottom, h < Mac.short ? 18 : 32)
     }
 }
 
