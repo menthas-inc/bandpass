@@ -77,6 +77,7 @@ final class AVEngine: PlayerEngine {
     private func make(_ e: EngineItem) -> AVPlayerItem {
         let item = AVPlayerItem(url: e.url)
         item.preferredForwardBufferDuration = Self.aheadSeconds
+        Listening.attach(item)
         let uid = e.uid
         watchers[uid] = item.observe(\.status) { [weak self] i, _ in
             guard i.status == .failed else { return }

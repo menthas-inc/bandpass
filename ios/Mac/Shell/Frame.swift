@@ -50,6 +50,7 @@ struct MacShell: View {
                     }
                 }
             }
+            RemoteBand()
             PlayerBar()
         }
         .background(Tide.mapBase)

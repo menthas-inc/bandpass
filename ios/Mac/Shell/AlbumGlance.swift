@@ -8,22 +8,28 @@ import SwiftUI
 /// The record that plays, its tracks at hand: the extension's album drawer as a corner of the window (the person, 2026-12-18).
 struct AlbumGlance: View {
     private let app = AppModel.shared, p = Playing.shared
+    /// The record's own title, once read: a track remembers its album's name only sometimes.
+    @State private var read: (key: String, title: String)?
     var body: some View {
         if let ref = p.ref {
+            let record = MacItem(playing: AlbumTracks.record(ref)), title = read?.key == record.key ? read?.title ?? record.title : record.title
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 10) {
                     Button { app.nav.show(AlbumTracks.page(ref)) } label: { Art(TrackRef.artUrl(ref.artId, size: 16).flatMap(URL.init(string:)), radius: 8, size: 44) }
-                        .buttonStyle(.plain).pressable().accessibilityLabel("Open \(ref.album.isEmpty ? ref.title : ref.album)")
+                        .buttonStyle(.plain).pressable().accessibilityLabel("Open \(title)")
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(ref.album.isEmpty ? ref.title : ref.album).mac(.strong).foregroundStyle(Tide.text).lineLimit(1)
-                        Text(ref.artist).mac(.small).foregroundStyle(Tide.textMuted).lineLimit(1)
+                        MacLink(title, .strong, to: AlbumTracks.page(ref))
+                        MacLink(ref.artist, .small, color: Tide.textMuted, to: .at(.band(ref.bandId)))
                     }
                     Spacer(minLength: 0)
+                    // The record, not the track: its heart and its offers.
+                    ItemHeart(record.heart, name: title, size: 18)
+                    if !app.owned.contains(record.key) { MacIcon(.cart, "Buy \(title)") { CartStore.shared.buying = record } }
                     MacIcon(.close, "Hide the album") { app.nav.glance = false }
                 }
                 .padding(.init(top: 10, leading: 10, bottom: 8, trailing: 6))
                 .overlay(alignment: .bottom) { Rectangle().fill(Tide.outline).frame(height: 1) }
-                AlbumTracks(ref: ref, rows: 7).padding(6)
+                AlbumTracks(ref: ref, rows: 7) { read = ($0.key, $0.title) }.padding(6)
             }
             .frame(width: 320)
             .background(Flat.side, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -39,12 +45,20 @@ struct AlbumTracks: View {
     let ref: TrackRef
     /// How many rows show before the list scrolls; nil draws them all.
     var rows: Int?
+    /// Told the record once it is read.
+    var onRead: (Release) -> Void = { _ in }
     private let app = AppModel.shared, p = Playing.shared
     @State private var release: Release?
 
     /// A track of an album is shown as its album.
     static func page(_ r: TrackRef) -> Page { r.type == "t" && r.albumId > 0 ? .at(.album(type: "a", id: r.albumId, band: r.bandId, track: r.trackId)) : .at(.album(type: r.type, id: r.tralbumId, band: r.bandId, track: r.trackId)) }
-    private var key: String { ref.type == "t" && ref.albumId > 0 ? "a\(ref.albumId)" : ref.releaseKey }
+    private var key: String { Self.record(ref).releaseKey }
+    /// A track of an album stands for its album.
+    static func record(_ r: TrackRef) -> TrackRef {
+        guard r.type == "t", r.albumId > 0 else { return r }
+        var a = r; a.type = "a"; a.tralbumId = r.albumId
+        return a
+    }
 
     var body: some View {
         let list = release?.tracks ?? []
@@ -58,12 +72,12 @@ struct AlbumTracks: View {
             } else { column(list) }
         }
         .task(id: key) {
-            if release?.key == key { return }
+            if let r = release, r.key == key { onRead(r); return }
             release = nil
             let g = app.g, type = String(key.prefix(1)), id = Int64(key.dropFirst()) ?? 0
             guard let r = await Tracks.releaseOf(g.releases, type, id, ref.bandId), !Task.isCancelled else { return }
             let whole = await Tracks.wholeOf(g.releases, r, bandId: ref.bandId)
-            if !Task.isCancelled { release = whole }
+            if !Task.isCancelled { release = whole; onRead(whole) }
         }
     }
     private struct Pin: Equatable { var track: Int64, count: Int }

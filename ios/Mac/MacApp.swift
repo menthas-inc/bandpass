@@ -1,11 +1,14 @@
 import AppKit
 import BPHost
+import BPPlay
 import BPTheme
 import SwiftUI
 
 @main
 struct MacApp: App {
     @NSApplicationDelegateAdaptor(MacDelegate.self) private var delegate
+    // The scrubber's wave follows the sound: every item gets the tap, before the first is made.
+    init() { Listening.on = true }
     var body: some Scene {
         // One window, not a group: closing it keeps the app alive and the Dock brings it back.
         Window("Bandpass", id: "main") { MacRoot().frame(minWidth: Mac.minWidth, minHeight: Mac.minHeight) }

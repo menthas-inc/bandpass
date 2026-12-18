@@ -13,6 +13,16 @@ Anything with a visual result. Newest at the top, under the date. Technical deci
 **Design system impact:** Update the story-card card in the design system; none to the brand.
 ```
 
+### 2026-12-18 · Bandpass for Mac: the scrubber's wave follows the sound, and the other device is a band
+**Surface:** The native Mac app's player (spec 039, spec 038)
+**Was:** The played part of the scrubber was a fixed sine. "Playing on Pixel 9" and Switch here sat in the player's right corner, in small type. The album card's title was text and named the track.
+**Is:**
+- **Wave:** while this Mac plays, the wave is built from the sound itself. Each of eight bands of frequency (40 Hz to 16 kHz, from a 2,048-sample FFT of what plays) adds a sine, long for the low bands and short for the high ones, as tall as the band is loud. Paused, it is a line. Reduce Motion, or a Mac acting as a remote, keep the old sine.
+- **Other device:** "Playing on Pixel 9" (or "Was playing on…") is a band the width of the window over the player, 48 points high: accent tint, an accent rule on top, the words in 14 medium, Switch here as the main button.
+- **Album card:** the title is the album's name and opens the album page; the album's heart and Buy sit beside Close.
+**Why:** The person, 2026-12-18. The corner strip was missed, and they asked for a wave that reacts to live audio.
+**Design system impact:** none. The iPhone's scrubber is unchanged (the sound is an optional input only the Mac passes).
+
 ### 2026-12-18 · Bandpass for Mac: a larger player, the playing album in the corner, and the prototype's missing pieces
 **Surface:** The native Mac app (spec 039)
 **Was:** The player was 84 points high with a 56 point cover and 38 point Play button. The playing album's tracks were only on its page. No Buy for what plays, no price per track, Shuffle on playlists only, History without orders or filters, and playlists without lengths.

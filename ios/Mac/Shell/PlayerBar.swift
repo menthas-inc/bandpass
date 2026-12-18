@@ -76,7 +76,8 @@ struct Position: View {
     private let p = Playing.shared
     var body: some View {
         let s = p.shown
-        WavyScrubber(position: s.progress.seconds, duration: s.progress.duration ?? 0, playing: s.playing, inline: true) { s.seek(to: $0) }
+        // What sounds here draws the wave; a remote's music sounds elsewhere, so it keeps the sine.
+        WavyScrubber(position: s.progress.seconds, duration: s.progress.duration ?? 0, playing: s.playing, inline: true, sound: p.remote ? nil : { Listening.shared.levels(8) }) { s.seek(to: $0) }
     }
 }
 
@@ -84,11 +85,7 @@ private struct Right: View {
     private let app = AppModel.shared, p = Playing.shared
     var body: some View {
         HStack(spacing: 4) {
-            if let w = p.link.strip(sounding: p.shown.wantsToPlay), p.remote {
-                // 038 AC-20: whose music this is, and the one button; a press gives it to the tab in front.
-                Text(w.words).mac(.small).foregroundStyle(Tide.accent).lineLimit(1)
-                MacButton(w.button) { p.claim()(); Task { await p.link.takeHere() } }.padding(.leading, 4)
-            } else if p.ref != nil, !p.source.isEmpty { From(source: Playing.list(p.source)) }
+            if !p.remote, p.ref != nil, !p.source.isEmpty { From(source: Playing.list(p.source)) }
             if let ref = p.ref {
                 if let ask = app.likeThis {
                     MacIcon(.moreLike, "More like this", size: 20) { ask(.release(type: ref.type, id: ref.tralbumId, albumId: ref.albumId, title: ref.title, artist: ref.artist, album: ref.album)) }
@@ -98,6 +95,25 @@ private struct Right: View {
             }
             if p.ref != nil { MacIcon(.cover, app.nav.glance ? "Hide the album" : "Show the album", size: 20, on: app.nav.glance) { app.nav.glance.toggle() } }
             if !p.remote { VolumeControl() }
+        }
+    }
+}
+
+/// 038 AC-20: whose music this is, and the one button, as a band the width of the window over the player (the person, 2026-12-18: the strip in the corner was missed).
+/// A press gives the music to the tab in front.
+struct RemoteBand: View {
+    private let p = Playing.shared
+    var body: some View {
+        if let w = p.link.strip(sounding: p.shown.wantsToPlay), p.remote {
+            HStack(spacing: 12) {
+                TideIcon(w.quiet ? .pause : .volume, size: 18).foregroundStyle(Tide.accent).accessibilityHidden(true)
+                Text(w.words).mac(.strong).foregroundStyle(Tide.text).lineLimit(1)
+                Spacer(minLength: 0)
+                MacButton(w.button, main: true) { p.claim()(); Task { await p.link.takeHere() } }
+            }
+            .padding(.horizontal, 20).frame(height: 48).frame(maxWidth: .infinity).background(Tide.accentTint)
+            .overlay(alignment: .top) { Rectangle().fill(Tide.accent).frame(height: 1) }
+            .accessibilityElement(children: .contain).accessibilityLabel("Other device")
         }
     }
 }
